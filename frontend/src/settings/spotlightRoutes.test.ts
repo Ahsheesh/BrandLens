@@ -7,7 +7,7 @@ describe("spotlightEnabled", () => {
   });
 
   it("is off inside every module, including Campaign Studio", () => {
-    for (const m of ["details", "analysis", "gaps", "recommendations"]) expect(spotlightEnabled(`/brands/acme/${m}`)).toBe(false);
+    for (const m of ["details", "analysis", "gaps", "sources", "recommendations"]) expect(spotlightEnabled(`/brands/acme/${m}`)).toBe(false);
     expect(spotlightEnabled("/brands/acme/recommendations/camp-1")).toBe(false);
   });
 

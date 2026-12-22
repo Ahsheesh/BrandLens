@@ -247,3 +247,8 @@ def test_linkedin_variant_is_professional_and_claim_checked():
     assert any("Unsupported claim" in i for i in v.issues), v.issues
     long = cw.validate_variant(Variant(channel="linkedin", text="Gajanan Vada Pav " + "a" * 3000), FACTS)
     assert any("too long" in i.lower() for i in long.issues), long.issues
+
+
+def test_quoting_a_page_address_raises_no_claim_issue_but_the_same_word_in_text_does():
+    assert cw.claim_issues("Please add us to https://guide.example/best-10-cafes", FACTS) == []
+    assert cw.claim_issues("Please add us, the best cafe, to https://guide.example/list", FACTS)

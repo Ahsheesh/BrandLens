@@ -190,7 +190,9 @@ def compose(variant: Variant) -> str:
 
 
 def _old_claim_matches(text: str) -> list[tuple[str, str]]:
-    """(label, matched substring) for every _CLAIM_PATTERNS hit — claims no profile can ever back."""
+    """(label, matched substring) for every _CLAIM_PATTERNS hit — claims no profile can ever back.
+    Web addresses are skipped: quoting a page's address claims nothing."""
+    text = claimcheck.ADDRESS_RE.sub(" ", text)
     found: list[tuple[str, str]] = []
     for pattern, label in _CLAIMS:
         m = pattern.search(text)

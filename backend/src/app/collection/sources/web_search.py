@@ -1,4 +1,4 @@
-"""AI answers with web search on, each with the pages it cites (docs/METRICS_v2.md §11).
+"""AI answers with web search on, each with the pages it cites (docs/METRICS_v2.md §12).
 
 One adapter per service, all returning a `SearchAnswer`, so the Source Map never sees a provider's
 own response shape.

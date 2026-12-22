@@ -1,0 +1,206 @@
+/* Source Map (pages/brand/SourcesPage) and answer replay. The two panes reuse .gaps-layout. */
+
+.source-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.source-link > div {
+  flex: 1 1 320px;
+}
+
+.source-link p {
+  margin: var(--space-1) 0 0;
+}
+
+.source-run {
+  margin-bottom: var(--space-5);
+}
+
+.source-run > h2,
+.source-run > p {
+  margin: 0;
+}
+
+.source-run-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: var(--space-3) var(--space-5);
+  align-items: end;
+  margin: var(--space-4) 0 var(--space-3);
+}
+
+.source-run .progress {
+  margin: var(--space-3) 0;
+}
+
+.source-run-foot,
+.source-meta,
+.source-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.source-meta {
+  margin-bottom: var(--space-3);
+}
+
+.source-checks {
+  margin-left: auto;
+}
+
+.source-lead {
+  margin: var(--space-4) 0;
+  font-size: var(--fs-lg);
+  color: var(--text-h);
+}
+
+.source-pages {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-page.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.source-page p {
+  margin: var(--space-2) 0 0;
+}
+
+.source-page-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: start;
+}
+
+.source-place {
+  min-width: 1.4em;
+  font-family: var(--display);
+  font-size: var(--fs-xl);
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.source-page-title h3 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
+
+.source-page-title p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The likely range (band) and the measured share (dot) on a 0–100% track. */
+.source-range {
+  position: relative;
+  height: calc(8px * var(--z));
+  margin-top: var(--space-3);
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.source-range-band {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 2px;
+  background: var(--chart-band);
+}
+
+.source-range-dot {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--chart-self);
+}
+
+.source-page-actions {
+  margin-top: var(--space-3);
+}
+
+.source-foot {
+  margin-top: var(--space-5);
+}
+
+/* ---------- answer replay ---------- */
+
+.replay .sample-question {
+  margin-top: 0;
+}
+
+.replay-cite {
+  display: inline-block;
+  min-width: 1.6em;
+  margin: 0 2px;
+  padding: 1px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  text-align: center;
+  color: var(--accent-text);
+}
+
+.replay-cite.is-selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.replay-wrong {
+  text-decoration: underline wavy var(--err);
+  text-underline-offset: 4px;
+}
+
+.replay-wrong-list,
+.replay-pages {
+  margin: var(--space-3) 0 0;
+  padding-left: 1.6em;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.replay > .sample-legend {
+  display: flex;
+  margin: var(--space-4) 0 0;
+}
+
+.replay-pages .is-selected {
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .source-run-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source-page-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .source-page-head .badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .source-checks {
+    margin-left: 0;
+  }
+}

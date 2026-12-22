@@ -457,6 +457,7 @@ agrees with an earlier one.
 | opportunity, priors | `recommendation/opportunity.py` | `tests/unit/recommendation/test_opportunity.py` |
 | Truth Check | `analysis/truth_check.py`, `analysis/places.py` | `tests/unit/analysis/test_truth_check.py` |
 | rival discovery | `analysis/rivals.py` | `tests/unit/analysis/test_rivals.py` |
+| Source Map (§12) | `analysis/source_map.py`, `gap_detector.source_gaps` | `test_source_map.py`, `test_gap_detector.py` |
 | rescoring | `tracking/rescore.py` | `tests/unit/tracking/test_rescore.py` |
 | impact ledger | `tracking/impact_ledger.py` | `test_impact_ledger.py` |
 | bundles | `tracking/bundle.py` | `test_bundle.py` |
@@ -492,3 +493,46 @@ run stored no alias table and its brand setup is gone, the Visibility Index chec
 
 **On the pilot data**, no Visibility Index changed: none of the stored answers names a tracked brand in prose. Intervals
 became a little wider, MDEs rose by about 30%, and the latest live run's top expected gain fell from +4.6 to +2.2.
+
+---
+
+## 12. Source Map (`backend/src/app/analysis/source_map.py`, `pipeline/source_check.py`)
+
+A **source check** asks the brand's scored questions with web search **on**, reads the pages the answers cite, and ranks
+them. Tracking runs keep search off (DESIGN §7, decision 14). The two are different measurements, so a source check is a
+record of its own: it never enters the Visibility Index, a run's gaps, the trend or the impact ledger.
+
+**Influence** of a page. Let $Q$ be the questions with at least one answer, and $s_q$ the share of question $q$'s
+answers that cite the page. Influence is the mean of $s_q$ over $Q$. A question with more answers does not count more.
+
+**95% range.** The Wilson interval of that mean with $n = |Q|$, the number of *questions*. Answers to one question
+resemble each other, so counting answers would claim too much. A share between 0 and 1 varies no more than a yes/no
+result with the same mean, so the range errs on the wide side. A bootstrap was rejected because it claims certainty at
+the ends: a page cited for 5 of 5 questions would get 100% to 100%, where Wilson gives 57% to 100%.
+
+**Place.** Best place = 1 + the pages whose whole range lies above this one's; worst place = the number of pages − those
+whose whole range lies below. The list order alone is not evidence that one page matters more than the next.
+
+**Source gap.** One per page, with evidence = the answers that cite it. All of these must hold:
+
+1. It is cited for at least 2 questions. One question may be chance.
+2. The whole page was read. "Not named" is never inferred from a page that was refused, unreadable or cut short.
+3. It names a tracked rival and does not name the brand (the same alias matching as for answers).
+4. It is not a rival's own page: its site name does not carry a rival's name, nor its path when that is the only rival on it.
+
+The action is always `get_listed_on_page`. Its expected gain is not estimated (uptake prior 0.0), because nothing links a
+listing to a later answer yet. A later check can show that a page now names the brand, or that answers name it more
+often; neither shows that one caused the other.
+
+**Wrong facts** in the answer replay use Truth Check's rules (§6.1) against today's confirmed facts, and are computed on
+read.
+
+**Limits.**
+
+- With the Tavily service, Tavily chooses the pages and the AI writes from them, so influence describes Tavily's search.
+- Answers come from developer APIs. The consumer apps may search and cite differently.
+- If a service returns a citation mark without an address, that page is missing; the check counts such answers.
+- Cited is not the same as decisive: influence says how often a page is used, not that it determined the answer.
+- **As of 22 December 2026 no real answer from any of these services has been checked against the parsers.** Checks from
+  such a service carry `provider_tested: false` and the UI says so. Service ids move to `web_search.TESTED` once
+  `scripts/probe_web_search.py` has been run on them and its output compared by hand.

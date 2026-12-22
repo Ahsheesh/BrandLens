@@ -1,5 +1,5 @@
 /** The four module pages (and Campaign Studio, which lives under Recommendations). */
-const MODULE_ROUTE = /^\/brands\/[^/]+\/(details|analysis|gaps|recommendations)(\/|$)/;
+const MODULE_ROUTE = /^\/brands\/[^/]+\/(details|analysis|gaps|sources|recommendations)(\/|$)/;
 
 /**
  * Whether the cursor glow on the dot grid is shown here. It runs on the landing, the brand list and

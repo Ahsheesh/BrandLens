@@ -1,7 +1,7 @@
 # Marathi glossary (मराठी शब्दसूची)
 
-Used by `src/i18n/mr/*.ts` — all 7 namespaces: `common`, `dashboard`, `pages`, `hub`, `brandinfo`,
-`modules`, `board`.
+Used by `src/i18n/mr/*.ts` — all 8 namespaces: `common`, `dashboard`, `pages`, `hub`, `brandinfo`,
+`modules`, `board`, `sources`.
 
 **Register: professional written Marathi (प्रमाण मराठी).** The tone matches the English copy — an
 analytics product report. We use **तुम्ही**, the written `-े` endings (झाले, केले, ब्रँडचे) rather
@@ -110,3 +110,5 @@ Postpositions after a `{var}` are written as a separate word (`{ais} ला`, `{
 5. `hub.tab.board` — **शिफारसी** for the "Board" phone tab (one word, fits the 360px bar).
 6. `board.campaign.*` — **मोहीम** for "campaign"; "कॅम्पेन" is the alternative if users find मोहीम too formal.
 7. `board.campaign.preview.fb*` — the Facebook/LinkedIn mock buttons use लाइक / कमेंट / शेअर / रिपोस्ट; check against the apps' own Marathi UI if needed.
+| Source Map / source check | स्रोत नकाशा / स्रोत तपासणी | |
+| cited page | संदर्भ दिलेले पान | |

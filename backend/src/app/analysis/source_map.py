@@ -2,7 +2,7 @@
 
 Pure: no I/O, no LLM calls. The input is a *source check*: a brand's scored questions asked with
 web search on, and what the cited pages say. It is a different measurement from a tracking run
-(search off), so nothing here enters the Visibility Index. Definitions: docs/METRICS_v2.md §11.
+(search off), so nothing here enters the Visibility Index. Definitions: docs/METRICS_v2.md §12.
 
 **Influence** of a page = the share of a question's answers that cite it, averaged over questions,
 so a question that happened to get more answers does not count more. The 95% range is the Wilson

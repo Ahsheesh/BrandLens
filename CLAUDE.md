@@ -50,7 +50,7 @@ All docs go in lowercase `docs/`.
 
 Python 3.11 + FastAPI backend, React 19 + Vite + TypeScript frontend. **With `DATABASE_URL` set, brands (with their
 questions, boards, facts and rival choices), runs, answers, jobs, schedules, impact events and the AI request log are in
-PostgreSQL; without it they are files under
+PostgreSQL, as are source checks; without it they are files under
 `DATA_DIR`** (`backend/data` locally, `/data` in Docker). Campaigns and accounts are always files. Both
 modes must keep working: the offline demo has no database. **Jobs and the scheduler are threads inside the API process**,
 with no message broker.
@@ -78,15 +78,21 @@ Backend packages, in `backend/src/app/`:
 | `interface/` | FastAPI routes, response schemas, job manager |
 | `config/`, `paths.py` | Settings from env; the only owner of `DATA_DIR` |
 
-`normalization/`, `core/` and `collection/sources/` are empty.
+`normalization/` and `core/` are empty.
+
+**Source checks** (the Source Map, `pipeline/source_check.py`) are separate from runs: they ask with web search on and read
+the cited pages. Nothing from them may reach the Visibility Index or a run's gaps. `collection/sources/` holds the search
+services, the page reader and the made-up web for the offline demo.
 
 Frontend, in `frontend/src/`: `pages/brand/` holds the brand hub, its four modules (Details, Analysis, Gaps, Board) and
 Campaign Studio. `components/` is grouped by surface, `api/` has the client and types, `styles/tokens.css` is the design
 system. Charts are inline SVG; there is no UI kit or chart library.
 
 Easy to get wrong:
-- Of the five gap types, only presence, prominence and competitive can fire. The runner never passes the data that the
-  source and representation rules need.
+- A run can find presence, prominence and competitive gaps, plus representation gaps once the owner has confirmed facts.
+  Source gaps come only from source checks (`gap_detector.source_gaps`), never from `detect_gaps`.
+- Open a web page that the app didn't write itself only through `collection/sources/page_reader.py`. It blocks private
+  network addresses and obeys robots.txt.
 - The template questions that name the brand are **off by default**. They are asked only if a customer enables them.
 - Send every request to a real AI through `collection/trace.py` (`traced_query`), with its own purpose. Requests sent any
   other way are missing from usage and from the daily limits that schedules rely on.

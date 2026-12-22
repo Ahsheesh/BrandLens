@@ -129,6 +129,11 @@ export const dashboard = {
   "action.pitch_listicle.step2": "Approach the writers, editors or creators and offer a sample or a visit.",
   "action.pitch_listicle.step3": "Provide a concise summary of what differentiates the brand, with quality images.",
 
+  "action.get_listed_on_page.title": "Get listed on this exact page",
+  "action.get_listed_on_page.step1": "Open the page and check that it really leaves you out and accepts additions.",
+  "action.get_listed_on_page.step2": "Contact its editor or owner with your name, address, hours and one thing that sets you apart. Never pay for a hidden mention.",
+  "action.get_listed_on_page.step3": "Once you are on the page, run the source check again to see if AI answers name you.",
+
   "action.faq_page.title": "Publish answers to common customer questions",
   "action.faq_page.step1": "Compile 5–10 questions customers frequently ask (pricing, quality, delivery, returns).",
   "action.faq_page.step2": "Answer them on your website, Google profile or Instagram highlights.",
@@ -194,7 +199,7 @@ export const dashboard = {
   "why.representationMixed": "When asked about you by name, AI describes you inconsistently.",
   "why.representationBoth": "When asked about you by name, AI gets your details wrong in {freq}, and the AIs don't agree with each other.",
   // {k} of {n} = counts of websites/videos.
-  "why.source": "{k} of the {n} websites and videos AI relies on most don't mention you.",
+  "why.source": "A page that names a rival but not you is used for {k} of {n} questions.",
   "why.unknown": "A factor limiting the brand's visibility was detected.",
 
   // Short examples of the kinds of questions people make ("…" = words that change).
@@ -438,7 +443,7 @@ export const dashboard = {
   "gaps.num.co": "Co-mentions",
   "gaps.num.beat": "Competitor ahead",
   "gaps.num.disagree": "Inaccurate",
-  "gaps.num.sources": "Sources missing brand",
+  "gaps.num.sources": "Questions citing the page",
   "gaps.num.intent": "Question type code",
   "gaps.evidence_one": "See the AI answer ({n}) →",
   "gaps.evidence_other": "See the AI answers ({n}) →",
@@ -493,7 +498,7 @@ export const dashboard = {
   // {brand} and {competitor} are brand names; {provider} an AI product name such as "Google Gemini";
   // {intent_example} one of the "intent.*" examples above, already in quotes; {gap_type} a gap type
   // name such as "Low presence". Percent values are whole numbers and the % sign is in the text.
-  // {evidence_count}, {changed_count}, {non_mentioning_count}, {dominant_source_count} are counts;
+  // {evidence_count}, {changed_count}, {questions_cited}, {question_count} are counts;
   // {mean_rank} and {delta} are numbers with one decimal; {closure_rank} is a list position (2 or 3).
   "recs.why.finding.presence_overall_none": "{brand} is not named in any of {evidence_count} AI answers about its category; assistants don't associate it with the category yet.",
   "recs.why.finding.presence_overall_partial": "{brand} is named in only {coverage_pct}% of {evidence_count} AI answers about its category; assistants don't associate it with the category yet.",
@@ -508,7 +513,7 @@ export const dashboard = {
   "recs.why.finding.representation": "When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile.",
   "recs.why.finding.representation_fact": "When asked about {brand} by name, {wrong_count} of the {stated_count} AI answers that state this get it wrong, compared with what you confirmed: {fact}.",
   "recs.why.finding.representation_conflicting": "When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile, and the assistants disagree with each other.",
-  "recs.why.finding.source": "{non_mentioning_count} of the {dominant_source_count} websites and videos that dominate this category never mention {brand}.",
+  "recs.why.finding.source_page": "AI answers cited {page} for {questions_cited} of {question_count} questions. The page names {competitors} but not {brand}.",
   "recs.why.finding.generic": "A gap was detected for {brand}: {gap_type}.",
   "recs.why.action.comparison_page_vs": "Recommended: publish a “{brand} vs {competitor}” comparison page that states where {brand} wins.",
   "recs.why.action.comparison_page": "Recommended: publish a comparison page between {brand} and its main competitors that states where {brand} wins.",
@@ -521,6 +526,7 @@ export const dashboard = {
   "recs.why.action.correct_outdated_description": "Recommended: correct outdated or wrong descriptions of {brand} on its own pages and listings.",
   "recs.why.action.submit_to_directory": "Recommended: list {brand} on the directories and local listings AI assistants draw on (maps, review and category directories).",
   "recs.why.action.pitch_listicle": "Recommended: pitch {brand} for inclusion in “best of” roundups and lists for the category.",
+  "recs.why.action.get_listed_on_page": "Recommended: ask the people who run {page} to add {brand}.",
   "recs.why.action.seek_review_coverage_provider": "Recommended: get {brand} reviewed by bloggers, food or local guides, or the press, in sources {provider} is likely to read.",
   "recs.why.action.seek_review_coverage": "Recommended: get {brand} reviewed by bloggers, food or local guides, or the press.",
   "recs.why.action.community_answer": "Recommended: answer real community questions (Reddit, Quora, local forums) where {brand} fits.",

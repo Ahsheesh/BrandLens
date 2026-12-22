@@ -88,3 +88,19 @@ def test_services_say_whether_they_were_tried_live(client):
     services = {s["provider_id"]: s for s in client.get("/source-services").json()}
     assert services["demo"]["configured"] and not services["demo"]["live"]
     assert not any(s["tested"] for s in services.values() if s["live"])
+
+
+def test_answers_mark_statements_that_conflict_with_the_confirmed_facts(main, client, monkeypatch):
+    client.post(f"/brands/{BRAND}/source-map")
+    _finish(main)
+    check_id = client.get(f"/brands/{BRAND}/source-map").json()["check"]["check_id"]
+    url = f"/brands/{BRAND}/source-map/{check_id}/answers"
+    text = "Gajanan Vada Pav is a good choice.\nGajanan Vada Pav is open from 1 pm to 5 pm."
+    stored = {**main.source_store.load_answers(BRAND, check_id)[0], "response_text": text, "mentions": [], "citations": []}
+    monkeypatch.setattr(main.source_store, "load_answers", lambda *_: [stored])
+    assert client.get(url).json()[0]["wrong_facts"] == []  # nothing confirmed yet
+
+    assert client.put(f"/brands/{BRAND}/facts", json={"hours": {"open": "07:00", "close": "22:00"}}).status_code == 200
+    (wrong,) = client.get(url).json()[0]["wrong_facts"]
+    assert wrong["fact"] == "hours"
+    assert text[wrong["start"] : wrong["end"]].strip() == "Gajanan Vada Pav is open from 1 pm to 5 pm."

@@ -1034,8 +1034,16 @@ class CitationOut(BaseModel):
     end: int | None
 
 
+class WrongFactOut(BaseModel):
+    fact: str = Field(description="Same keys as `FactCheck.fact`")
+    said: str = Field(description="The statement that conflicts with what the owner confirmed")
+    start: int = Field(description="The sentence or list item it comes from, as a span of `response_text`")
+    end: int
+
+
 class SourceAnswerOut(Observation):
     citations: list[CitationOut]
+    wrong_facts: list[WrongFactOut] = Field(description="Checked against today's confirmed facts; empty when none are confirmed")
     searches: int
     unmapped_markers: int = Field(description="Citation marks that lead to no page address")
 

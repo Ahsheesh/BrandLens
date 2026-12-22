@@ -8,6 +8,7 @@ import { dashboard as enDashboard } from "./en/dashboard";
 import { hub as enHub } from "./en/hub";
 import { modules as enModules } from "./en/modules";
 import { pages as enPages } from "./en/pages";
+import { sources as enSources } from "./en/sources";
 import { board as hiBoard } from "./hi/board";
 import { brandinfo as hiBrandinfo } from "./hi/brandinfo";
 import { common as hiCommon } from "./hi/common";
@@ -15,6 +16,7 @@ import { dashboard as hiDashboard } from "./hi/dashboard";
 import { hub as hiHub } from "./hi/hub";
 import { modules as hiModules } from "./hi/modules";
 import { pages as hiPages } from "./hi/pages";
+import { sources as hiSources } from "./hi/sources";
 import { board as mrBoard } from "./mr/board";
 import { brandinfo as mrBrandinfo } from "./mr/brandinfo";
 import { common as mrCommon } from "./mr/common";
@@ -22,6 +24,7 @@ import { dashboard as mrDashboard } from "./mr/dashboard";
 import { hub as mrHub } from "./mr/hub";
 import { modules as mrModules } from "./mr/modules";
 import { pages as mrPages } from "./mr/pages";
+import { sources as mrSources } from "./mr/sources";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -45,7 +48,8 @@ export type MessageKey =
   | NsKeys<"hub", typeof enHub>
   | NsKeys<"brandinfo", typeof enBrandinfo>
   | NsKeys<"modules", typeof enModules>
-  | NsKeys<"board", typeof enBoard>;
+  | NsKeys<"board", typeof enBoard>
+  | NsKeys<"sources", typeof enSources>;
 
 /** Base of a plural pair: "common.count.questions" when both "..._one" and "..._other" exist. */
 export type PluralKey = {
@@ -84,6 +88,7 @@ const DICTS: Record<Lang, Map<string, string>> = {
     brandinfo: enBrandinfo,
     modules: enModules,
     board: enBoard,
+    sources: enSources,
   }),
   hi: merge({
     common: hiCommon,
@@ -93,6 +98,7 @@ const DICTS: Record<Lang, Map<string, string>> = {
     brandinfo: hiBrandinfo,
     modules: hiModules,
     board: hiBoard,
+    sources: hiSources,
   }),
   mr: merge({
     common: mrCommon,
@@ -102,6 +108,7 @@ const DICTS: Record<Lang, Map<string, string>> = {
     brandinfo: mrBrandinfo,
     modules: mrModules,
     board: mrBoard,
+    sources: mrSources,
   }),
 };
 

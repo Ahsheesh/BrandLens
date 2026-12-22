@@ -89,7 +89,7 @@ GapType = Literal["presence", "prominence", "representation", "competitive", "so
 
 @dataclass(frozen=True)
 class SourcePage:
-    """One web page AI answers cited, as the SOURCE rule sees it (docs/METRICS_v2.md §11).
+    """One web page AI answers cited, as the SOURCE rule sees it (docs/METRICS_v2.md §12).
     Built by `source_map.build_source_map` from a source check, never from a tracking run."""
 
     page_id: str

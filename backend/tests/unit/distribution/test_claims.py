@@ -128,3 +128,8 @@ def test_issue_message_names_the_token_and_reason():
     tokens = c.extract_tokens("₹20 only")
     msg = c.issue_message(tokens[0])
     assert "₹20" in msg and "brand profile" in msg
+
+
+def test_a_web_address_is_not_a_claim_but_the_words_around_it_are():
+    text = "Your page https://guide.example/best-10-cafes-2026 lists the best 10 cafes"
+    assert [t.text for t in c.extract_tokens(text)] == ["best", "10"]

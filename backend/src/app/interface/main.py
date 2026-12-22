@@ -969,15 +969,29 @@ def get_source_map(brand_key: str, check_id: str | None = Query(default=None)) -
 
 @app.get("/brands/{brand_key}/source-map/{check_id}/answers", tags=["source map"], response_model=list[SourceAnswerOut])
 def get_source_answers(brand_key: str, check_id: str) -> list[dict[str, Any]]:
-    """The full answers of one check, with the pages each one cites."""
-    _brand_or_404(brand_key)
+    """The full answers of one check, with the pages each one cites and the statements that
+    conflict with the owner's confirmed facts (Truth Check's rules; no AI is called)."""
+    from app.analysis.truth_check import check_answer
+    from app.brands import facts
+
+    brand = _brand_or_404(brand_key)
     try:
         answers = source_store.load_answers(brand_key, check_id)
     except ValueError:
         answers = None
     if answers is None:
         raise HTTPException(status_code=404, detail=f"No source check '{check_id}' for '{brand_key}'")
-    return answers
+    confirmed = facts.for_check(brand)
+
+    def wrong(answer: dict[str, Any]) -> list[dict[str, Any]]:
+        if not confirmed:
+            return []
+        claims = check_answer(
+            answer["response_text"], answer["query_text"], confirmed, brand.alias_table(), brand.params.category
+        )
+        return [{"fact": c.fact, "said": c.said, "start": c.start, "end": c.end} for c in claims if c.verdict == "wrong"]
+
+    return [{**a, "wrong_facts": wrong(a)} for a in answers]
 
 
 @app.post(

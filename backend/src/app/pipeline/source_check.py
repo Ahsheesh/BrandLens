@@ -2,7 +2,7 @@
 pages the answers cite, and rank those pages by how often they are used.
 
 Kept apart from `runner.run_pipeline` on purpose: tracking runs keep search off (DESIGN §7,
-decision 13), so nothing here reaches the Visibility Index. The analysis steps it calls are pure;
+decision 14), so nothing here reaches the Visibility Index. The analysis steps it calls are pure;
 the I/O (AI requests, page reads, storage) is here.
 """
 

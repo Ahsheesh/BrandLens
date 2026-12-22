@@ -13,6 +13,7 @@ import { gapKey, parseRefs, sameRefs, scopeObservations } from "../../components
 import { ModuleShell } from "../../components/module/ModuleShell";
 import { brandHref } from "../../components/module/modules";
 import { TransitionLink } from "../../components/module/transition";
+import { SourceMapLink } from "../../components/sources/SourceMapLink";
 import { TruthCheckCard } from "../../components/truth/TruthCheckCard";
 import { T, useFormat, useT } from "../../i18n";
 import { Details } from "../../settings/details";
@@ -147,6 +148,7 @@ export function GapsModule() {
   if (!runId) {
     return (
       <ModuleShell id="gaps">
+        <SourceMapLink brandKey={brandKey} />
         <EmptyState
           icon="chart"
           title={t("dashboard.empty.title")}
@@ -180,6 +182,7 @@ export function GapsModule() {
         </div>
       )}
 
+      <SourceMapLink brandKey={brandKey} />
       <TruthCheckCard brandKey={brandKey} runId={runId} gaps={gaps} labelOf={labelOf} />
 
       <div className="gaps-layout">

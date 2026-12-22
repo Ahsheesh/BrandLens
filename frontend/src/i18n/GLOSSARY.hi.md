@@ -1,7 +1,7 @@
 # Hindi glossary (हिंदी शब्दावली)
 
-This file covers the Hindi UI strings in all 7 namespaces: `src/i18n/hi/common.ts`, `hi/dashboard.ts`,
-`hi/pages.ts`, `hi/hub.ts`, `hi/brandinfo.ts`, `hi/modules.ts` and `hi/board.ts`.
+This file covers the Hindi UI strings in all 8 namespaces: `src/i18n/hi/common.ts`, `hi/dashboard.ts`,
+`hi/pages.ts`, `hi/hub.ts`, `hi/brandinfo.ts`, `hi/modules.ts`, `hi/board.ts` and `hi/sources.ts`.
 
 **Register: professional business Hindi.** The tone matches the English copy — an analytics
 product report — and reads like a well-made Indian banking or analytics app. It always uses "आप",
@@ -89,6 +89,8 @@ and AI responses.
 | opportunity / uptake | अवसर / मानी गई पूर्ति दर | Analytical view only |
 | coverage matrix | प्रश्नों की पहुँच (eyebrow कवरेज) | not the Coverage metric, so Devanagari |
 | profile | प्रोफ़ाइल | sample brand = उदाहरण ब्रांड |
+| Source Map / source check | स्रोत नक्शा / स्रोत जाँच | |
+| cited page | हवाला दिया गया पेज | |
 
 ## Notes
 
