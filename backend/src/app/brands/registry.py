@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import re
 import threading
@@ -30,6 +31,27 @@ MAX_COMPETITORS = 10
 _MAX_LIST_ITEM_LEN = 120
 
 
+# AI answers (Groq's above all) often put a no-break space inside a name, "Ashok Vada\u202fPav".
+_SPACES = (" ", "\u00a0", "\u202f")
+_MAX_SPACED_WORDS = 4  # 3 gaps = 27 spellings; longer names get one spelling per kind of space
+
+
+def _space_variants(alias: str) -> tuple[str, ...]:
+    """The alias as written, then the same name with no-break spaces.
+
+    This lives in the alias table rather than in MentionDetector because every run stores the
+    table it was measured with: old runs keep re-checking exactly as recorded, and new ones get
+    a new comparability key."""
+    words = alias.split(" ")
+    gaps = len(words) - 1
+    if len(words) > _MAX_SPACED_WORDS:
+        return tuple(space.join(words) for space in _SPACES)
+    return tuple(
+        words[0] + "".join(space + word for space, word in zip(combo, words[1:], strict=True))
+        for combo in itertools.product(_SPACES, repeat=gaps)
+    )
+
+
 @dataclass(frozen=True)
 class BrandConfig:
     brand_key: str
@@ -43,8 +65,11 @@ class BrandConfig:
         return self.params.brand
 
     def alias_table(self) -> tuple[EntityAlias, ...]:
-        table = [EntityAlias(SELF_ENTITY_ID, "self", self.self_aliases)]
-        table.extend(EntityAlias(cid, "competitor", aliases) for cid, aliases in self.competitors.items())
+        def spelled(aliases: tuple[str, ...]) -> tuple[str, ...]:
+            return tuple(dict.fromkeys(v for alias in aliases for v in _space_variants(alias)))
+
+        table = [EntityAlias(SELF_ENTITY_ID, "self", spelled(self.self_aliases))]
+        table.extend(EntityAlias(cid, "competitor", spelled(aliases)) for cid, aliases in self.competitors.items())
         return tuple(table)
 
     def competitor_ids(self) -> frozenset[str]:
@@ -113,10 +138,10 @@ _PILOTS: tuple[BrandConfig, ...] = (
         ("Gajanan Vada Pav", "Gajanan"),
         _competitor_map(
             ("Ashok Vada Pav", "Kirti College Vada Pav"),
-            ("Aaram Vada Pav", "Aaram"),
+            ("Aaram Vada Pav", "Aaram", "Aram Vada Pav", "Aram"),
             ("Graduate Vada Pav",),
             ("Jumbo King", "Jumboking"),
-            ("Goli Vada Pav",),
+            ("Goli Vada Pav", "Goli"),
         ),
     ),
     _pilot(

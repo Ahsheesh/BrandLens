@@ -16,11 +16,11 @@ ANSWERS = Path(__file__).resolve().parents[2] / "fixtures" / "answers"
 
 
 @pytest.mark.parametrize(("fixture", "names"), [
-    ("gemini_alternatives_to_ashok", ["Aram Vada Pav", "Shree Samarth", "Shiv Vada Pav"]),
+    ("gemini_alternatives_to_ashok", ["Shree Samarth", "Shiv Vada Pav"]),
     ("gemini_category_bullets",
      ["Anand Vada Pav", "True Tramm Trunk", "SodaBottleOpenerWala", "Bhau Vada Pav", "Dheeraj Vada Pav"]),
     ("gemini_label_then_name", ["Dheeraj Vada Pav"]),
-    ("gemini_numbered_headings", ["Aram Vada Pav", "A1 Vada Pav", "Shree Durga Sandwich & Vada Pav"]),
+    ("gemini_numbered_headings", ["A1 Vada Pav", "Shree Durga Sandwich & Vada Pav"]),
     ("groq_clarification", []),
 ])
 def test_real_answers_yield_shops_and_no_tips_or_labels(fixture, names):
@@ -67,9 +67,9 @@ def test_unscored_answers_and_dismissed_names_are_left_out():
 
 
 def test_a_misspelt_tracked_rival_is_not_a_new_one():
-    found = discover_rivals(_run([(q, ["Aram Vada Pav"]) for q in range(4)]), ALIASES, "vada pav outlet")
+    found = discover_rivals(_run([(q, ["Aarram Vada Pav"]) for q in range(4)]), ALIASES, "vada pav outlet")
     assert found["rivals"] == []
-    assert found["spellings"] == [{"name": "Aram Vada Pav", "entity_id": "aaram_vada_pav", "answers": 4}]
+    assert found["spellings"] == [{"name": "Aarram Vada Pav", "entity_id": "aaram_vada_pav", "answers": 4}]
 
 
 def test_a_dish_list_with_one_shop_in_it_yields_no_dishes():
