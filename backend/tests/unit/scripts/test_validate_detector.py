@@ -109,3 +109,13 @@ def test_merge_rejects_labels_from_another_export(tool, tmp_path, capsys):
     other.write_text("row_id,label\nsomething-else,yes\n", encoding="utf-8")
     assert tool("merge", "--sheet", sheet, "--a", other) == 1
     assert "not in the sheet" in capsys.readouterr().out
+
+
+def test_kappa_is_undefined_when_everyone_used_one_label(tool, tmp_path):
+    _store_run("run1", [("gemini", "Which city are you in?")])
+    sheet = tmp_path / "sheet.csv"
+    tool("export", "--out", sheet)
+    labels = _labels(tmp_path / "all_no.csv", _rows(sheet), set())
+    tool("merge", "--sheet", sheet, "--a", labels, "--b", labels)
+    tool("score", "--sheet", sheet, "--out", tmp_path / "result.md")
+    assert "Cohen's kappa: **undefined**" in (tmp_path / "result.md").read_text(encoding="utf-8")

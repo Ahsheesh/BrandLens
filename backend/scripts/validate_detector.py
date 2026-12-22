@@ -407,12 +407,11 @@ def cmd_score(args: argparse.Namespace) -> int:
     )
 
     print()
-    band = kappa_band(kappa.kappa)
-    degenerate_note = "  (degenerate: both annotators used a single label throughout)" if kappa.degenerate else ""
-    print(
-        f"Cohen's kappa: {kappa.kappa:.2f} ({band}) — n={kappa.n}, "
-        f"po={kappa.observed_agreement:.2f}, pe={kappa.expected_agreement:.2f}{degenerate_note}"
-    )
+    # When both people gave every row the same label, kappa is 0/0: undefined, not perfect.
+    kappa_value = "undefined" if kappa.degenerate else f"{kappa.kappa:.2f}"
+    band = "both used a single label throughout" if kappa.degenerate else kappa_band(kappa.kappa)
+    kappa_detail = f"n={kappa.n}, po={kappa.observed_agreement:.2f}, pe={kappa.expected_agreement:.2f}"
+    print(f"Cohen's kappa: {kappa_value} ({band}) — {kappa_detail}")
     print(f"Disagreements between annotator_a/annotator_b: {consensus.disagreement_count} of {kappa.n}")
 
     markdown = [
@@ -421,8 +420,7 @@ def cmd_score(args: argparse.Namespace) -> int:
         "",
         table,
         "",
-        f"Cohen's kappa: **{kappa.kappa:.2f}** ({band}) — n={kappa.n}, po={kappa.observed_agreement:.2f}, "
-        f"pe={kappa.expected_agreement:.2f}{' (degenerate)' if kappa.degenerate else ''}",
+        f"Cohen's kappa: **{kappa_value}** ({band}) — {kappa_detail}",
         "",
         f"Disagreements: {consensus.disagreement_count} of {kappa.n} rows "
         f"({unresolved} still unresolved / not yet adjudicated).",
