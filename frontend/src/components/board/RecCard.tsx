@@ -479,7 +479,7 @@ function LiveCardBody({ card, title, brandKey, runId, entities, labelOf, observa
                       </div>
                     )}
                     <div>
-                      <dt>{t(isV2 && rec.confidence_method === "bootstrap_gap_holds" ? "board.card.tech.confidenceVi" : "board.card.tech.confidence")}</dt>
+                      <dt>{t(isV2 && rec.confidence_method !== undefined && rec.confidence_method !== "evidence_count" ? "board.card.tech.confidenceVi" : "board.card.tech.confidence")}</dt>
                       <dd>{fmt.percent(rec.confidence ?? 0)}</dd>
                     </div>
                     {isV2 && rec.mde != null && (

@@ -10,6 +10,9 @@ It explains:
 
 The code is the source of truth. File references are given in each section.
 
+**Current metric version: v2.1** (22 Dec 2026). §11 lists what changed from v2.0, why, and by how much. Stored v2.0
+runs keep their numbers and are still verified with the v2.0 formulas.
+
 All numbers below come from the live runs stored for the Gajanan Vada Pav pilot (25–30 Sep 2026): Gemini 3.1
 Flash Lite and Groq `gpt-oss-120b`, 17 scored questions, 3 samples. They were recomputed with
 `scripts/rescore_history.py` and `scripts/verify_bundle.py`.
@@ -117,7 +120,7 @@ ignored, so lazy or restarted numbering ("1. 1. 1.") can't create ties.
 |---|---|---|
 | listed at slot *s* | the name is in an item's lead | `1/log2(1+s)`, slot capped at 10 |
 | unlisted | the answer has a list, but the name only appears in an intro, another option's description or a tip | 0.2 |
-| prose | the answer has fewer than 2 option items | weight of its order among tracked names (v1 rank) |
+| prose | the answer has fewer than 2 option items | 0.5 (v2.0: weight of its order among tracked names) |
 | passing | inside parentheses | × 0.25 |
 | absent | | 0 |
 
@@ -156,7 +159,7 @@ keeps them identical on every platform.
 | Head-to-head | per competitor, answers where you are placed above it vs below it (ties not counted) | Analytical |
 | Per AI, per question type | VI on each provider's / intent's answers | Analytical |
 | Answer rate | share of answers that offered options at all | Analytical |
-| MDE (design) | smallest change a rerun of the same questions and models could detect (within-run noise only, optimistic) | Analytical |
+| MDE (design) | smallest change a rerun of the same questions and models could detect (within-run noise only, optimistic); none when never named | Analytical |
 | Legacy composite | v1, kept for comparison | Analytical |
 
 The rating word comes from the **low end** of the interval, on VI bands:
@@ -174,8 +177,10 @@ The category leader in the pilot (Ashok) sits at 26–30.
 run id). It resamples questions, not answers, because answers to the same question are correlated (DESIGN §6.1).
 
 - `low_information` is set when you are named in fewer than 3 questions.
-- When you are never named, the bootstrap collapses to [0, 0]. The interval is then widened by the rule of three to
-  [0, 300/Q].
+- The interval is the wider of that bootstrap and a Student-t interval over questions, and its upper end is at least
+  the upper 95% Wilson bound on the share of questions naming you × your average VI in those (v2.1).
+- When you are never named, the bootstrap collapses to [0, 0]. The interval is then [0, 300/Q] (rule of three).
+- It is approximate: in simulations with 17 questions it held the true value 91–92% of the time (v2.0: 86–88%).
 
 **Cells.** Everything is aggregated into one cell per (question, provider, model version). A cell holds per-entity
 sums of weight, weight², times named, and times first, plus head-to-head counts. Cells are stored with the snapshot,
@@ -220,28 +225,32 @@ Each matched question gives one paired difference, VI_after(q) − VI_before(q).
 
 - **Interval:** the wider of a Student-t interval (Q−1 degrees of freedom) and a percentile bootstrap. With 4–17
   questions the bootstrap alone undercovers, and the t interval alone assumes normality.
-- **MDE** = 2.80 × sd(differences) / √Q. This is the smallest true change detected 80% of the time at the 5% level.
+- **MDE** = 1.2 × (t₉₇.₅ + t₈₀) × sd(differences) / √Q, with Q−1 degrees of freedom. This is the smallest true change
+  detected about 80% of the time at the 5% level. The 1.2 is calibrated by simulation: the test uses the wider of two
+  intervals, and a real rise makes answers more variable.
 
 | verdict | rule |
 |---|---|
 | rose after / fell after | 95% interval excludes 0 |
-| probably rose / dipped a little | only the 80% interval excludes 0 |
+| leaning up / leaning down, could be chance | only the 80% interval excludes 0 (an unchanged brand gets this about 1 time in 6) |
 | no clear change | neither excludes 0 |
+| not named before or after | named in neither run: interval ±300/Q, no MDE |
 | too little to compare | fewer than 4 matched questions, or under 50% of cells matched |
 
 **Trend.**
 
 - For 2–3 runs it is the matched comparison of the last two admissible runs.
-- For 4+ runs it is a Theil–Sen slope on VI, with the v1 bootstrap, over the trailing runs whose cells overlap the
-  latest by at least 70%.
+- For 4+ runs it is the average per-question slope over the trailing runs whose cells overlap the latest by at least
+  70%. Its interval is the wider of one over questions and one over runs, so a jump that hits every question at once
+  (a model change) does not pass for a trend.
 - The chart breaks its line where consecutive runs overlap by less than 70%.
 
 **Error rates** (`tests/unit/analysis/test_matching.py`):
 
 - **Simulated A/A test** (300 pairs of runs of an unchanged brand, 17 questions × 2 AIs × 3 samples): "rose" or
   "fell" fired 21 times, a **7% false-alarm rate** against the nominal 5%. "Probably up/down" fired 50 times (17%,
-  nominal 20%).
-- **Power:** a real lift of 1.5 × MDE was detected as "rose after" in **81%** of 150 trials, and a further 10% leaned up.
+  nominal 15%: the 20% outside the 80% interval, less the 5% that get a clear verdict).
+- **Power:** a real lift equal to the reported MDE was detected in 77–84% of 800 trials each, for 6 to 33 questions.
 - **Real A/A pair:** runs `8dd474ba` → `10d17478` had no action between them. Overlap was 100% and the verdict
   "no detectable change" (Δ −0.4 VI, MDE 2.8).
 
@@ -252,9 +261,9 @@ Each matched question gives one paired difference, VI_after(q) − VI_before(q).
 The deterministic gap rules (DESIGN §5.2) and every `gap_id` (AC-7) are unchanged. What changed is how a
 recommendation is valued:
 
-- **Opportunity** (VI points) = Σ over the gap's cells of (answers in the cell / all answers) × max(0, target − you).
-  - The target is the median VI of the competitors named in that cell. For a competitive gap, it is that competitor's
-    VI.
+- **Opportunity** (VI points) = (answers in the gap's scope / all answers) × max(0, target − you).
+  - The target is the median VI of all tracked competitors over that scope, absences counted as 0. For a competitive
+    gap, it is that competitor's VI.
   - It reads as: "matching the typical competitor here would add this much to your overall index". It is measured
     from the answers, not simulated.
 - **Expected gain** = opportunity × the action's **uptake prior**, the share of the gap the action is assumed to close.
@@ -269,8 +278,8 @@ recommendation is valued:
 
   Third-party sources are weighted above own-site content because the assistants answer from their training data and
   the sources it was built from.
-- **Confidence** = probability the gap is real: the share of 500 seeded bootstrap resamples (over the gap's questions)
-  in which the v2 analogue of the gap rule still holds. It is no longer a function of sample size.
+- **Confidence** = how stable the finding is: the share of 500 seeded bootstrap resamples (over the gap's questions) in
+  which the gap rule itself still fires. It is not the probability that the gap is real.
 - **Priority** = expected gain × confidence / effort.
 - **below_mde** is set when the expected gain is smaller than the reference MDE. The reference MDE comes from the
   matched comparison with the previous comparable run, so it includes real run-to-run drift; without one, the design
@@ -278,15 +287,16 @@ recommendation is valued:
 
 On the latest live run:
 
-- The top recommendation (a directory listing for the overall presence gap) is **+4.6 VI points**, where v1 said +44.
-  - The typical competitor scores 31.9 on those answers and Gajanan 2.1.
-  - Opportunity 18.3 × 25% uptake.
+- The top recommendation (a directory listing for the overall presence gap) is **+2.2 VI points** (v2.0 said +4.6, v1 +44).
+  - The typical competitor scores 11.1 on those answers and Gajanan 2.1.
+  - Opportunity 9.0 × 25% uptake.
 - Most other recommendations fall below the MDE. That is the honest answer for a brand this small, measured on
   17 questions.
 
-**Learning.** As the impact ledger (§7) accumulates settled outcomes, `calibrated_priors` updates each prior. Each
-measured uptake (measured gain ÷ opportunity, clipped to [0, 1]) is shrunk towards the prior, which counts as 3
-pseudo-observations. The next run's recommendations use the updated priors, and the priors used are stored with the run.
+**Learning.** As the impact ledger (§7) accumulates settled outcomes, `calibrated_priors` updates each prior. An
+action's measured uptake (total measured change ÷ total opportunity, falls included) is shrunk towards the prior, which
+counts as 3 pseudo-observations, and the result is limited to [0, 1]. Outcomes with a reused baseline, and predictions
+made under another metric version, are left out. The next run's recommendations use the updated priors, and the priors used are stored with the run.
 
 ---
 
@@ -297,21 +307,27 @@ through `board.save_board`. The prediction is frozen at that moment (expected ga
 Moving the card out of Done closes the entry. Every new run appends an `evaluation` event, so there is an audit trail
 of what the app said when. The ledger is stored at `DATA_DIR/impact/<brand>.jsonl`.
 
-**Evaluation** compares the last admissible run *before* the action with the latest admissible run *after* it:
+**Evaluation** compares the last admissible run *before* the action with the **first** comparable admissible run
+*after* it. That gives the entry's one verdict. Later runs are shown as a reading, without a verdict: judging again after
+every run finds a "change" in an unchanged brand about 1 time in 4 over eight runs.
 
 1. **Primary estimate.** The matched change in your VI on the questions the action's gaps target. Some scopes have too
    few questions for a verdict (a question type often has 3). Then the overall index is used, and the card says so
    (`basis: overall`).
 2. **Robustness checks**, reported next to the estimate and never folded into it:
    - **untargeted questions**: the same comparison on your other questions, which gives a difference-in-differences
-     read;
+     read, with its own 95% interval;
    - **market drift**: the mean change in competitors' VI on the same answers. A model update that reshuffles everyone
      shows up here;
-   - **placebo rate**: how often the same test fired between earlier consecutive runs when nothing was done. This is
+   - **placebo rate**: how often the same test fired between earlier consecutive runs when nothing was done
+     (pairs with a finished action between them are skipped). This is
      the brand's empirical false-alarm rate.
 3. **Confounded**: another finished action with an overlapping scope fell inside the same window. Both changes are then
    reported, and neither gets a verdict.
-4. **Prediction check**: expected gain against the measured change, converted to overall-index points.
+4. **Reused baseline**: the run before the action is the one that first found the gap. Gaps are found when a score is
+   low, partly by chance, so the next score tends to rise anyway. A rise is then reported without a verdict. To avoid
+   this, run one more check between choosing an action and doing it.
+5. **Prediction check**: expected gain against the measured change, converted to overall-index points.
 
 **Why difference-in-differences against competitors is not the primary estimate.** When you move up a list,
 competitors move down a slot. A competitor control would therefore exaggerate your gain. It also adds the competitors'
@@ -394,6 +410,8 @@ agrees with an earlier one.
   a long time.
 - **Rescored history uses today's competitor list**, which is what makes it comparable but may differ from what an old
   run's detector saw.
+- **The verdict can come early.** The first comparable run after an action decides, even if it is a day later and the
+  AI has not had time to pick up the change. Planned experiments with a fixed date are the answer to this.
 - **Gap rules are unchanged** (v1 thresholds on detector ranks). Rewriting them on list slots is future work.
 
 ---
@@ -415,3 +433,28 @@ agrees with an earlier one.
 | frontend view model | `frontend/src/components/dashboard/visibility.ts` | `visibility.test.ts` |
 
 All `analysis/*` modules are covered by the purity test (no I/O, no LLM; CLAUDE.md).
+
+---
+
+## 11. What changed in v2.1
+
+`MetricConfig.version` is part of the config hash, so v2.0 and v2.1 numbers are never mixed. History is rescored under
+v2.1 when it is read; the stored records are not edited, and `verify_bundle.py` recomputes a v2.0 run with the v2.0
+formulas (test: `tests/fixtures/run_metrics_v2_0.zip`, made by the earlier code).
+
+| change | why | evidence |
+|---|---|---|
+| Prose answers weigh 0.5 | "Try A, B, C, D or Gajanan" scored as a first place, because A–D were untracked | one answer: 100 → 50 |
+| Wider interval for few questions | the bootstrap was too narrow, most of all for rarely named brands | coverage 86–88% → 91–92% |
+| MDE formula | the old figure was detected 43–70% of the time, not 80% | now 77–84% |
+| Named in neither run | reported "no change, detectable to 0.0 points" | ±300/Q, no MDE |
+| Opportunity target | the median of only the competitors *named* in each cell; equally visible brands showed a 10-point gap | under 1 point |
+| Confidence | used another rule than the detector: 100% where the detector's rule held in 39% of resamples | same rule |
+| Learned uptake | falls counted as 0 while rises counted in full, so noise raised the priors | falls count |
+| One verdict per action | repeated judging | 5% false alarms once, 25% over eight runs |
+| Reused baseline | regression to the mean | unchanged brands looked up 38% of the time, 11% with a fresh baseline |
+| Placebo rate | included pairs of runs with an action between them | skipped |
+| Trend by question | the old bootstrap hid real trends behind differences between questions | a steady rise over 5 runs: 14% → about 50% detected |
+
+**On the pilot data**, no Visibility Index changed: none of the stored answers names a tracked brand in prose. Intervals
+became a little wider, MDEs rose by about 30%, and the latest live run's top expected gain fell from +4.6 to +2.2.

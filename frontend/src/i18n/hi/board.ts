@@ -8,7 +8,7 @@ import type { board as enBoard } from "../en/board";
 export const board: Record<keyof typeof enBoard, string> = {
   "eyebrow": "सिफ़ारिशें",
   "title": "सिफ़ारिश इंजन",
-  "intro": "आगे करने लायक सबसे अच्छे कदम — कम से कम प्रयास में सबसे अधिक लाभ वाले पहले। हर कदम पूरा होने पर उसे चिह्नित करते जाएँ।",
+  "intro": "आगे करने लायक सबसे अच्छे कदम — कम से कम प्रयास में सबसे अधिक लाभ वाले पहले। कोई कदम शुरू करने से पहले एक नया विश्लेषण चलाएँ, ताकि बदलाव निष्पक्ष रूप से मापा जा सके, और हर कदम पूरा होने पर उसे चिह्नित करते जाएँ।",
   "meta.run": "{date} के विश्लेषण से",
 
   // Statuses
@@ -116,7 +116,7 @@ export const board: Record<keyof typeof enBoard, string> = {
   "card.tech.formulaVi": "{p} = {gain} अपेक्षित VI अंक × {conf} ÷ प्रयास {effort}",
   "card.tech.opportunity": "अवसर",
   "card.tech.opportunityValue": "{opp} VI अंक (यहाँ सामान्य प्रतिस्पर्धी {target}, आप {self}) · मानी गई पूर्ति दर {uptake}",
-  "card.tech.confidenceVi": "गैप के वास्तविक होने की संभावना",
+  "card.tech.confidenceVi": "यह निष्कर्ष कितना स्थिर है",
   "card.tech.mde": "न्यूनतम पहचान-योग्य बदलाव (MDE)",
   "card.tech.mdeValue": "{mde} VI अंक",
   "finding.presenceNone": "जब लोग आपके जैसे व्यवसाय के बारे में पूछते हैं, तो AI असिस्टेंट आपका उल्लेख नहीं करते।",

@@ -205,7 +205,7 @@ export interface Recommendation {
   self_vi_scope?: number | null;
   scope_share?: number | null;
   uptake_prior?: number | null;
-  confidence_method?: "evidence_count" | "bootstrap_gap_holds";
+  confidence_method?: "evidence_count" | "bootstrap_gap_holds" | "bootstrap_rule_fires";
   /** True when the expected gain is smaller than what a follow-up run can detect. */
   below_mde?: boolean | null;
   mde?: number | null;
@@ -359,7 +359,9 @@ export type MatchedVerdict =
   | "no_detectable_change"
   | "leaning_down"
   | "fell_after"
-  | "insufficient_data";
+  | "insufficient_data"
+  /** Named in neither run: no information about change, not "no change". */
+  | "not_named";
 
 /** Paired comparison of two runs on their shared question × AI × model cells (VI points). */
 export interface MatchedComparison {
@@ -379,7 +381,7 @@ export interface MatchedComparison {
 
 export interface TrendVerdictV2 {
   status: MatchedVerdict | "improving" | "declining" | "no_clear_trend";
-  method: "none" | "matched" | "theil_sen";
+  method: "none" | "matched" | "question_slopes";
   direction: "up" | "down" | null;
   n_points: number;
   segment_run_ids: string[];
@@ -390,7 +392,7 @@ export interface TrendVerdictV2 {
   slope: { x_unit: "day" | "run" | null; value: number | null; ci_low: number | null; ci_high: number | null; per_week: number | null } | null;
 }
 
-export type ImpactStatus = MatchedVerdict | "waiting" | "no_baseline" | "confounded";
+export type ImpactStatus = MatchedVerdict | "waiting" | "no_baseline" | "confounded" | "baseline_reused";
 
 /** GET /brands/{key}/impact — one completed action and what was measured after it. */
 export interface ImpactEntry {
@@ -409,12 +411,16 @@ export interface ImpactEntry {
   evaluation: {
     status: ImpactStatus;
     basis?: "targeted" | "overall" | null;
+    /** "reused": the run before the action is the one that first found its gap. */
+    baseline?: "fresh" | "reused" | "unknown" | null;
+    /** The newest run's change when it isn't the one judged: a reading, not a verdict. */
+    latest_reading?: { run_id: string; questions: number; delta: number | null; ci95: [number, number] | null } | null;
     pre_run_id: string | null;
     post_run_id: string | null;
     primary?: MatchedComparison | null;
     scope_share?: number | null;
     measured_overall?: number | null;
-    untargeted?: { questions: number; delta: number | null; ci95: [number, number] | null; verdict: MatchedVerdict; difference_in_differences?: number | null } | null;
+    untargeted?: { questions: number; delta: number | null; ci95: [number, number] | null; verdict: MatchedVerdict; difference_in_differences?: number | null; difference_ci95?: [number, number] | null } | null;
     market_drift?: number | null;
     placebo?: { pairs: number; fired: number; rate: number | null } | null;
     confounded_by?: string[] | null;

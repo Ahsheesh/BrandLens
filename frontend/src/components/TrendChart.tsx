@@ -106,9 +106,9 @@ function verdictMessage(v: TrendVerdict, fmt: Formatter): Worded & { detail?: Wo
   }
 }
 
-// Metrics v2: a matched comparison verdict for 2–3 runs, the v1 Theil–Sen wording for 4+.
+// Metrics v2: a matched comparison verdict for 2–3 runs, the slope wording for 4+.
 function verdictMessageV2(v: TrendVerdictV2, fmt: Formatter): Worded & { detail?: Worded } {
-  if (v.method === "theil_sen" && v.slope) {
+  if (v.method === "question_slopes" && v.slope) {
     const weekly = v.slope.x_unit === "day" && v.slope.per_week != null;
     const as: TrendVerdict = {
       status: v.status as TrendVerdict["status"],
@@ -133,7 +133,7 @@ function verdictMessageV2(v: TrendVerdictV2, fmt: Formatter): Worded & { detail?
     key: CHANGE_KEY[c.verdict],
     detail: c.ci95
       ? {
-          key: "dashboard.v2.changeDetail",
+          key: c.mde == null ? "dashboard.v2.changeDetailNoMde" : "dashboard.v2.changeDetail",
           vars: {
             delta: fmt.number(c.delta ?? 0, 1),
             lo: fmt.number(c.ci95[0], 1),

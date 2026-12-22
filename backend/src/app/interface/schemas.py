@@ -518,13 +518,14 @@ class MatchedComparison(_OpenModel):
     ci80: list[float] | None
     mde: float | None
     verdict: Literal[
-        "rose_after", "leaning_up", "no_detectable_change", "leaning_down", "fell_after", "insufficient_data"
+        "rose_after", "leaning_up", "no_detectable_change", "leaning_down", "fell_after", "insufficient_data",
+        "not_named",
     ]
 
 
 class TrendVerdictV2(_OpenModel):
     status: str = Field(description="A matched verdict (2–3 runs) or improving / declining / no_clear_trend")
-    method: Literal["none", "matched", "theil_sen"]
+    method: Literal["none", "matched", "question_slopes"]
     direction: Literal["up", "down"] | None
     n_points: int
     segment_run_ids: list[str]
@@ -545,14 +546,21 @@ class ImpactEvaluation(_OpenModel):
     ledger_id: str | None
     status: str = Field(
         description="waiting (no run since) | no_baseline | insufficient_data | confounded | rose_after | "
-        "leaning_up | no_detectable_change | leaning_down | fell_after"
+        "leaning_up | no_detectable_change | leaning_down | fell_after | not_named | baseline_reused (up, but the "
+        "run before the action is the one that found the gap)"
     )
     pre_run_id: str | None
     post_run_id: str | None
     basis: Literal["targeted", "overall"] | None = Field(
         default=None, description="overall when the targeted questions were too few for a verdict"
     )
+    baseline: Literal["fresh", "reused", "unknown"] | None = Field(
+        default=None, description="reused: the run before the action is the one that first found its gap"
+    )
     primary: MatchedComparison | None = None
+    latest_reading: dict[str, Any] | None = Field(
+        default=None, description="The newest run's change, when it isn't the one judged. Not a verdict"
+    )
     scope_share: float | None = None
     measured_overall: float | None = Field(default=None, description="Scoped change x scope share, overall VI points")
     untargeted: dict[str, Any] | None = None

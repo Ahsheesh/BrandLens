@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -87,3 +88,11 @@ def test_an_old_run_without_stored_aliases_skips_detection_but_checks_the_rest(r
     assert statuses["detection"] == statuses["recommendations"] == "skipped"
     assert statuses["v1_score"] == statuses["v2_metrics"] == statuses["gaps"] == "pass"
     assert report["ok"]
+
+
+def test_a_run_stored_under_metrics_v20_still_verifies_with_its_own_formulas():
+    """Made by the code before v2.1 (commit 8880e5a), with prose answers, gaps and v2.0 gains."""
+    data = (Path(__file__).parents[2] / "fixtures" / "run_metrics_v2_0.zip").read_bytes()
+    report = verify_bundle(data)
+    assert set(_statuses(report).values()) == {"pass"}, report["checks"]
+    assert report["manifest"]["metric_version"] == "v2.0"

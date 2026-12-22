@@ -11,7 +11,8 @@ paired difference, VI_after(q) − VI_before(q); the change is their mean (every
 counts equally, as in a paired test; `vi_before`/`vi_after` are averaged the same way), with the
 interval and MDE from `stats.paired_summary`. The share of cells matched (`overlap`) is
 reported, and a comparison with too few matched questions or too little overlap is
-`insufficient_data` rather than a guess.
+`insufficient_data` rather than a guess. An entity named in neither run is `not_named`: a wide
+interval (rule of three) and no MDE, never "no change, detectable to 0.0 points".
 """
 
 from __future__ import annotations
@@ -102,6 +103,11 @@ def match(
 
     sa, na, named_a = _pool((a[k] for k in keys), entity_id)
     sb, nb, named_b = _pool((b[k] for k in keys), entity_id)
+    if diffs and not named_a and not named_b:
+        # Absent from both runs: every difference is 0, which says nothing about precision. Rule
+        # of three: up to 3/Q of the questions could name it without this comparison seeing one.
+        bound = r6(min(100.0, 300.0 / len(diffs)))
+        summary = {**summary, "never_named": True, "ci95": [-bound, bound], "ci80": None, "mde": None}
     providers: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
     for k in keys:
         providers[k[1]].append(k)

@@ -43,7 +43,7 @@ from app.analysis.types import (
     Gap,
     Observation,
 )
-from app.analysis.visibility import METRIC_VERSION, MetricConfig, compute_visibility
+from app.analysis.visibility import LEGACY_VERSION, METRIC_VERSION, MetricConfig, compute_visibility
 from app.tracking.snapshot import alias_table_signature
 
 FORMAT = "brandlens-run-bundle/1"
@@ -143,7 +143,7 @@ def build_bundle(snapshot: dict, observations: list[dict], *, current_alias_tabl
         "created_at": datetime.now(UTC).isoformat(),
         "code_sha": code_sha(),
         "python_version": platform.python_version(),
-        "metric_version": METRIC_VERSION,
+        "metric_version": (metrics_v2 or {}).get("metric_version") or METRIC_VERSION,
         "files": {name: _sha256(data) for name, data in encoded.items()},
     }
     buf = io.BytesIO()
@@ -225,7 +225,7 @@ def verify_bundle(data: bytes) -> dict:
     if manifest.get("python_version") != platform.python_version():
         warnings.append(f"bundle made with Python {manifest.get('python_version')}, verifying with "
                         f"{platform.python_version()}: numbers should still match")
-    if manifest.get("metric_version") != METRIC_VERSION:
+    if manifest.get("metric_version") not in (METRIC_VERSION, LEGACY_VERSION):
         warnings.append(f"bundle metric version {manifest.get('metric_version')}, this code {METRIC_VERSION}")
 
     snapshot = json.loads(raw["snapshot.json"])
@@ -268,7 +268,8 @@ def verify_bundle(data: bytes) -> dict:
     checks.append(_check("v1_score", "fail" if diff else "pass", diff or f"composite {v1.composite_score:.2f}"))
 
     # v2 metrics
-    cfg = MetricConfig(**{**config["metric_config"], "slot_weights": tuple(config["metric_config"]["slot_weights"])})
+    # The run's own config: its version picks the formulas it was computed with.
+    cfg = MetricConfig.from_dict(config["metric_config"])
     v2 = compute_visibility(scored, alias_table, SELF, competitors, cfg=cfg, seed_basis=str(snapshot.get("run_id")))
     v2["alias_signature"] = alias_table_signature(alias_table)
     stored_v2 = {k: v for k, v in (results.get("v2") or {}).items() if k != "rescored"}

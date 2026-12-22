@@ -2,7 +2,10 @@
 
 "Proof of working" without causal overclaiming (PRD §4, §11.6). For one completed action
 (an impact-ledger entry), comparing the last admissible run *before* it was done with the
-latest admissible run *after*:
+*first* admissible run after it that can be compared. That comparison gives the one verdict.
+Judging again after every new run would find a "change" in an unchanged brand about one time in
+four over eight runs, so later runs are only reported as a reading (`latest_reading`), without
+a verdict.
 
 - **Primary estimate**: the matched paired change in the brand's VI on the cells the
   action's gaps are about (the gaps' scope), with its interval, MDE and verdict
@@ -11,11 +14,17 @@ latest admissible run *after*:
   testable read rather than a guaranteed "insufficient data".
 - **Robustness checks**, reported next to it, never folded into it:
     - *untargeted*: the same comparison on the brand's other cells; when they moved just as
-      much, the change is probably not about this action (a difference-in-differences read);
+      much, the change is probably not about this action (a difference-in-differences read,
+      with its own 95% interval);
     - *market drift*: the mean change in competitors' VI on the same cells — a model update
       that reshuffles everyone shows up here;
     - *placebo rate*: how often the same comparison fired ("rose"/"fell") between earlier
       consecutive runs when nothing was done — the empirical false-alarm rate for this brand.
+      Pairs with a finished action between them are left out.
+- **Baseline reused**: the run before the action is the one that first found the gap. A gap is
+  found when a score happens to be low, so the next score tends to be higher whatever is done.
+  A rise from such a baseline is reported but gets no verdict; a run between finding the gap
+  and acting on it gives a fair one.
 - **Confounded**: another action was completed inside the same window with an overlapping
   scope; the change can't be attributed to either one.
 - **Prediction check**: the expected gain recorded when the action was marked done vs the
@@ -32,12 +41,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from itertools import pairwise
 
-from app.analysis.matching import in_scope, market_drift, match
-from app.analysis.stats import MIN_MATCHED_QUESTIONS, r6
+from app.analysis.matching import DEFAULT_BASE_SEED, in_scope, market_drift, match
+from app.analysis.stats import MIN_MATCHED_QUESTIONS, difference_ci95, paired_summary, r6, rng_for
 
 WAITING = "waiting"
 CONFOUNDED = "confounded"
 NO_BASELINE = "no_baseline"
+BASELINE_REUSED = "baseline_reused"
 
 
 def parse_time(value: object) -> datetime | None:
@@ -84,6 +94,34 @@ def _usable(runs: Sequence[Mapping]) -> list[Mapping]:
     return [r for r in runs if r.get("admissible", True) and r.get("cells") and parse_time(r.get("completed_at"))]
 
 
+def _baseline(entry: Mapping, before: Sequence[Mapping], pre: Mapping) -> str:
+    """"fresh" when the entry's gaps were already known before the baseline run, "reused" when the
+    baseline is the run that found them, "unknown" when the runs don't carry their gap ids."""
+    wanted = set(entry.get("gap_ids") or ())
+    if not wanted or pre.get("gap_ids") is None:
+        return "unknown"
+    if not wanted & set(pre["gap_ids"]):
+        return "fresh"  # found by another run
+    earlier = before[: next(i for i, r in enumerate(before) if r is pre)]
+    if earlier and earlier[-1].get("gap_ids") is None:
+        return "unknown"
+    return "fresh" if earlier and wanted & set(earlier[-1]["gap_ids"]) else "reused"
+
+
+def _difference(primary: Mapping, other: Mapping, seed_basis: str, n_bootstrap: int) -> tuple[float | None, list[float] | None]:
+    """Targeted minus untargeted change, with its 95% interval. When both cover the same questions
+    (an action aimed at one AI) the questions are paired; otherwise they are separate samples."""
+    if primary["delta"] is None or other["delta"] is None:
+        return None, None
+    a = {q: v["after"] - v["before"] for q, v in primary["per_question"].items()}
+    b = {q: v["after"] - v["before"] for q, v in other["per_question"].items()}
+    diff = r6(primary["delta"] - other["delta"])
+    if set(a) == set(b):
+        rng = rng_for(DEFAULT_BASE_SEED, seed_basis, "did")
+        return diff, paired_summary([a[q] - b[q] for q in sorted(a)], rng, n_bootstrap)["ci95"]
+    return diff, difference_ci95(list(a.values()), list(b.values()))
+
+
 def evaluate(
     entry: Mapping,
     runs: Sequence[Mapping],
@@ -96,8 +134,8 @@ def evaluate(
     """Evaluate one ledger entry against the brand's runs (oldest first).
 
     entry: {"ledger_id", "done_at", "closed_at"?, "scopes": [scope, ...], "prediction"?: {...}}
-    runs:  [{"run_id", "completed_at", "admissible", "cells"}, ...]
-    other_entries: the brand's other entries (for the confounding check).
+    runs:  [{"run_id", "completed_at", "admissible", "cells", "gap_ids"?}, ...]
+    other_entries: the brand's other entries (for the confounding check and the placebo rate).
     """
     competitor_ids = sorted(competitor_ids)
     done_at = parse_time(entry.get("done_at"))
@@ -119,16 +157,28 @@ def evaluate(
         return {**base, "status": NO_BASELINE}
     if not after:
         return {**base, "pre_run_id": pre["run_id"], "status": WAITING}
-    post = after[-1]
-    seed_basis = f"{entry.get('ledger_id')}|{post['run_id']}"
 
-    pre_cells, post_cells = _scoped(pre["cells"], scopes), _scoped(post["cells"], scopes)
-    targeted = match(pre_cells, post_cells, self_id, seed_basis=seed_basis, n_bootstrap=n_bootstrap)
-    basis, primary = "targeted", targeted
-    if targeted["questions"] < MIN_MATCHED_QUESTIONS and len(pre_cells) < len(pre["cells"]):
-        basis = "overall"
-        pre_cells, post_cells = list(pre["cells"]), list(post["cells"])
-        primary = match(pre_cells, post_cells, self_id, seed_basis=seed_basis + "|overall", n_bootstrap=n_bootstrap)
+    def compare(post: Mapping) -> tuple[str, dict, dict, list, list]:
+        """(basis, primary, targeted, pre cells, post cells) against one later run."""
+        basis_seed = f"{entry.get('ledger_id')}|{post['run_id']}"
+        a, b = _scoped(pre["cells"], scopes), _scoped(post["cells"], scopes)
+        targeted = match(a, b, self_id, seed_basis=basis_seed, n_bootstrap=n_bootstrap)
+        if targeted["questions"] >= MIN_MATCHED_QUESTIONS or len(a) == len(pre["cells"]):
+            return "targeted", targeted, targeted, a, b
+        a, b = list(pre["cells"]), list(post["cells"])
+        overall = match(a, b, self_id, seed_basis=basis_seed + "|overall", n_bootstrap=n_bootstrap)
+        return "overall", overall, targeted, a, b
+
+    # The first run that can be compared decides, once; none yet -> show the newest attempt.
+    for post in after:
+        basis, primary, targeted, pre_cells, post_cells = compare(post)
+        if primary["verdict"] != "insufficient_data":
+            break
+    seed_basis = f"{entry.get('ledger_id')}|{post['run_id']}"
+    latest_reading = None
+    if post is not after[-1]:
+        newest = compare(after[-1])[1]
+        latest_reading = {"run_id": after[-1]["run_id"], **{k: newest[k] for k in ("questions", "delta", "ci95")}}
     total_pre = sum(c["n"] for c in pre["cells"])
     scope_share = sum(c["n"] for c in pre_cells) / total_pre if total_pre else 0.0
 
@@ -137,13 +187,18 @@ def evaluate(
     if basis == "targeted" and outside_pre and outside_post:
         u = match(outside_pre, outside_post, self_id, seed_basis=seed_basis + "|untargeted", n_bootstrap=n_bootstrap)
         untargeted = {k: u[k] for k in ("questions", "delta", "ci95", "verdict")}
-        if primary["delta"] is not None and u["delta"] is not None:
-            untargeted["difference_in_differences"] = r6(primary["delta"] - u["delta"])
+        did, did_ci = _difference(primary, u, seed_basis, n_bootstrap)
+        if did is not None:
+            untargeted["difference_in_differences"] = did
+            untargeted["difference_ci95"] = did_ci
 
     # Placebo: consecutive earlier runs with no action in between.
+    action_times = [t for o in (entry, *other_entries) if (t := parse_time(o.get("done_at"))) is not None]
     fired = pairs = 0
     placebo_scopes = scopes if basis == "targeted" else [{}]
     for a, b in pairwise(before):
+        if any(parse_time(a["completed_at"]) < t <= parse_time(b["completed_at"]) for t in action_times):
+            continue
         p = match(_scoped(a["cells"], placebo_scopes), _scoped(b["cells"], placebo_scopes), self_id,
                   seed_basis=f"placebo|{a['run_id']}|{b['run_id']}", n_bootstrap=n_bootstrap)
         if p["verdict"] == "insufficient_data":
@@ -161,13 +216,20 @@ def evaluate(
 
     measured_overall = r6(primary["delta"] * scope_share) if primary["delta"] is not None else None
     prediction = dict(entry.get("prediction") or {})
-    status = CONFOUNDED if confounders and primary["verdict"] != "insufficient_data" else primary["verdict"]
+    baseline = _baseline(entry, before, pre)
+    status = primary["verdict"]
+    if confounders and status != "insufficient_data":
+        status = CONFOUNDED
+    elif baseline == "reused" and status in ("rose_after", "leaning_up"):
+        status = BASELINE_REUSED
     return {
         **base,
         "pre_run_id": pre["run_id"],
         "post_run_id": post["run_id"],
         "status": status,
         "basis": basis,
+        "baseline": baseline,
+        "latest_reading": latest_reading,
         "primary": {k: v for k, v in primary.items() if k != "per_question"},
         "targeted": {k: targeted[k] for k in ("questions", "delta", "ci95", "mde", "verdict")},
         "scope_share": r6(scope_share),

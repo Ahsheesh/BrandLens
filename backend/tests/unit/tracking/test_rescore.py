@@ -43,7 +43,7 @@ def _sha(path) -> str:
 def test_a_new_run_stores_v2_metrics_and_everything_needed_to_recompute(data_dir):
     snap = _run()
     m = snap["metrics_v2"]
-    assert m["metric_version"] == "v2.0" and m["cells"] and m["alias_signature"] == snap["alias_signature"]
+    assert m["metric_version"] == "v2.1" and m["cells"] and m["alias_signature"] == snap["alias_signature"]
     assert snap["detection_config"]["presence_threshold"] == 0.10
     assert snap["bootstrap"] == {"seed": 42, "iterations": 1000}
     assert {row["entity_id"] for row in snap["alias_table"]} == set(snap["entities"])
