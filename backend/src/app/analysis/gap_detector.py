@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 
 from app.analysis.types import (
     DetectionConfig,
     Gap,
     Observation,
-    PromptedObservation,
     SourcePage,
 )
 
@@ -176,45 +176,29 @@ def source_gaps(pages: list[SourcePage], min_questions: int = MIN_SOURCE_QUESTIO
     ]
 
 
-def _representation_gap(
-    prompted_observations: list[PromptedObservation],
-    expected_attributes: frozenset[str],
-    config: DetectionConfig,
-) -> Gap | None:
-    """REPRESENTATION — prompted responses disagree with the brand's actual profile, or with each other."""
-    if not prompted_observations:
-        return None
+def _representation_gaps(fact_checks: Sequence[Mapping], config: DetectionConfig) -> list[Gap]:
+    """REPRESENTATION — brand-named answers contradict a fact the owner confirmed. One gap per
+    fact, from `truth_check.check_run(..., by_name_only=True)`.
 
-    disagree_with_profile = [
-        obs
-        for obs in prompted_observations
-        if obs.claimed_attributes and expected_attributes and not (obs.claimed_attributes & expected_attributes)
+    The rate is wrong / (wrong + right): answers that don't state the fact, or state it in a way
+    the rules can't settle, are not counted as agreeing. Evidence is the wrong answers only."""
+    return [
+        Gap(
+            gap_type="representation",
+            evidence_refs=tuple(check["evidence_refs"]),
+            detail={
+                "fact": check["fact"],
+                "disagreement_rate": check["wrong_share"],
+                "wrong_count": check["wrong"],
+                "stated_count": check["stated"],
+                "readings": check["readings"],
+                "ci": list(check["ci"]),
+            },
+        )
+        for check in fact_checks
+        if check["stated"] >= config.representation_min_claim_bearing
+        and check["wrong_share"] >= config.representation_disagreement_threshold
     ]
-    disagreement_rate = len(disagree_with_profile) / len(prompted_observations)
-
-    claim_bearing = [obs for obs in prompted_observations if obs.claimed_attributes]
-    distinct_claim_sets = {obs.claimed_attributes for obs in claim_bearing}
-    # A rate, not "more than one distinct set": with many answers a single paraphrase would
-    # otherwise always fire. Needs enough claim-bearing answers for the rate to mean anything.
-    n_claim_bearing = len(claim_bearing)
-    disagree_with_each_other = (
-        n_claim_bearing >= config.representation_min_claim_bearing
-        and len(distinct_claim_sets) / n_claim_bearing > config.representation_distinct_rate_threshold
-    )
-
-    if disagreement_rate < config.representation_disagreement_threshold and not disagree_with_each_other:
-        return None
-
-    evidence = disagree_with_profile if disagree_with_profile else prompted_observations
-    return Gap(
-        gap_type="representation",
-        evidence_refs=tuple(obs.observation_id for obs in evidence),
-        detail={
-            "disagreement_rate": disagreement_rate,
-            "disagree_with_each_other": disagree_with_each_other,
-            "distinct_claim_sets": [sorted(s) for s in distinct_claim_sets],
-        },
-    )
 
 
 def detect_gaps(
@@ -223,14 +207,13 @@ def detect_gaps(
     competitor_entity_ids: frozenset[str],
     config: DetectionConfig | None = None,
     *,
-    prompted_observations: list[PromptedObservation] | None = None,
-    expected_attributes: frozenset[str] = frozenset(),
+    fact_checks: Sequence[Mapping] = (),
 ) -> list[Gap]:
     """Run the four rules over a tracking run's answers (DESIGN §5.2) and return every gap found.
 
     `observations` is the same unprompted-subset list passed to Scorer.
-    `prompted_observations` is optional: omitting it skips REPRESENTATION detection. The fifth
-    rule, SOURCE, is `source_gaps`.
+    `fact_checks` is Truth Check's per-fact summary of the brand-named answers; empty when the
+    owner has confirmed no facts, which skips its rule. The fifth rule, SOURCE, is `source_gaps`.
     """
     config = config or DetectionConfig()
     gaps: list[Gap] = []
@@ -243,9 +226,6 @@ def detect_gaps(
 
     gaps.extend(_competitive_gaps(observations, self_entity_id, competitor_entity_ids, config))
 
-    if prompted_observations is not None:
-        representation_gap = _representation_gap(prompted_observations, expected_attributes, config)
-        if representation_gap is not None:
-            gaps.append(representation_gap)
+    gaps.extend(_representation_gaps(fact_checks, config))
 
     return gaps

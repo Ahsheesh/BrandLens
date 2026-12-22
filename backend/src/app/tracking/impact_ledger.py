@@ -29,13 +29,14 @@ from pathlib import Path
 from app import db, paths
 from app.analysis.impact import evaluate
 from app.analysis.types import Gap
+from app.analysis.visibility import MetricConfig
 from app.db import tables
 from app.recommendation.opportunity import calibrated_priors, scope_of
 
 log = logging.getLogger(__name__)
 
 _LOCK = threading.RLock()
-VERDICTS = frozenset({"rose_after", "leaning_up", "no_detectable_change", "leaning_down", "fell_after"})
+VERDICTS = frozenset({"rose_after", "leaning_up", "no_detectable_change", "leaning_down", "fell_after", "not_named"})
 
 
 def _now() -> str:
@@ -191,6 +192,7 @@ def _runs(brand_key: str) -> list[dict]:
             "completed_at": light.get("collection_completed_at"),
             "admissible": (light.get("admission") or {}).get("admissible", True),
             "cells": m["cells"],
+            "gap_ids": [g.get("gap_id") for g in light.get("gaps") or [] if isinstance(g, dict)],
         })
     return runs
 
@@ -231,11 +233,16 @@ def record_evaluations(brand_key: str, run_id: str) -> None:
 
 
 def outcomes(evaluated: list[dict]) -> list[dict]:
-    """Settled outcomes (a clear verdict, not confounded) for prior calibration."""
+    """Settled outcomes for prior calibration: a verdict, not confounded, and a fair baseline
+    (a reused one is biased towards a rise). Predictions made under an older metric version are
+    left out: their opportunity was calculated differently, so the ratio would mix two scales."""
+    current = MetricConfig().config_hash()
     out = []
     for item in evaluated:
         ev = item.get("evaluation") or {}
-        if ev.get("status") not in VERDICTS:
+        if ev.get("status") not in VERDICTS or ev.get("baseline") == "reused":
+            continue
+        if (item.get("prediction") or {}).get("metric_config_hash") != current:
             continue
         out.append({
             "action": item.get("action"),

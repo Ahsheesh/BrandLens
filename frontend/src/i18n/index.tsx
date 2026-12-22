@@ -212,6 +212,10 @@ export type Formatter = {
   relativeTime(iso: string): string;
   /** ISO timestamp -> "25 Sept 2026". Empty string for invalid input. */
   date(iso: string): string;
+  /** ISO timestamp -> "Mon, 28 Dec, 9:00 am" in the given time zone. Empty string for invalid input. */
+  dateTime(iso: string, timeZone: string): string;
+  /** US dollars, with enough decimals for amounts under a cent: 0.0123 -> "$0.0123". */
+  usd(n: number): string;
 };
 
 const RT_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -252,6 +256,28 @@ function makeFormatter(lang: Lang): Formatter {
     date(iso) {
       const d = new Date(iso);
       return Number.isNaN(d.getTime()) ? "" : dtf.format(d);
+    },
+    dateTime(iso, timeZone) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone,
+      }).format(d);
+    },
+    usd(n) {
+      const digits = n > 0 && n < 1 ? 4 : 2;
+      return new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: "USD",
+        currencyDisplay: "narrowSymbol",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: digits,
+      }).format(n);
     },
   };
 }

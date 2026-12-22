@@ -202,10 +202,22 @@ def test_v2_two_runs_use_the_matched_comparison():
     assert out["comparison"]["questions"] == 6
 
 
-def test_v2_four_overlapping_runs_use_theil_sen():
+def test_v2_four_overlapping_runs_use_the_average_question_slope():
     out = compute_trend_v2([_v2_run(i, i) for i in range(4)], n_bootstrap=200)
-    assert out["method"] == "theil_sen" and out["n_points"] == 4
-    assert out["slope"]["value"] > 0
+    assert out["method"] == "question_slopes" and out["n_points"] == 4
+    assert out["status"] == "improving" and out["slope"]["questions"] == 6
+    assert out["slope"]["value"] == pytest.approx(100 * 0.5 / 3, abs=1e-4)  # one more mention per question per day
+
+
+def test_v2_a_jump_shared_by_every_question_is_not_a_trend():
+    # A model change lifts all questions in one run only: the run averages don't follow a line.
+    out = compute_trend_v2([_v2_run(i, n) for i, n in enumerate((1, 1, 1, 3, 1))], n_bootstrap=200)
+    assert out["method"] == "question_slopes" and out["status"] == "no_clear_trend"
+
+
+def test_v2_never_named_has_no_slope():
+    out = compute_trend_v2([_v2_run(i, 0) for i in range(5)])
+    assert out["method"] == "matched" and out["status"] == "not_named"
 
 
 def test_v2_segment_stops_at_a_model_change():

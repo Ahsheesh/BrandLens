@@ -67,6 +67,10 @@ TEMPLATES: dict[str, str] = {
         "When asked about {brand} directly, {disagreement_pct}% of answers describe it "
         "inconsistently with its real profile, and the assistants disagree with each other."
     ),
+    "finding.representation_fact": (
+        "When asked about {brand} by name, {wrong_count} of the {stated_count} AI answers that state its {fact} "
+        "get it wrong, compared with what you confirmed."
+    ),
     "finding.source_page": (
         "AI answers cited {page} for {questions_cited} of {question_count} questions. "
         "The page names {competitors} but not {brand}."
@@ -211,6 +215,15 @@ def _humanize(key: str) -> str:
     return key.replace("_", " ")
 
 
+_FACT_LABEL = {"location": "location", "hours": "opening hours", "closed_days": "closed days"}
+
+
+def fact_label(fact: str) -> str:
+    """English name of a Truth Check fact key ("price:vada pav" -> "price for vada pav")."""
+    kind, _, name = fact.partition(":")
+    return f"{kind} for {name}" if kind == "price" else f"{name} service" if kind == "service" else _FACT_LABEL.get(fact, fact)
+
+
 def finding(gap: Gap, brand: str, names: dict[str, str], n_evidence: int) -> tuple[str, Params]:
     """(finding key, its params) for a gap."""
     d = gap.detail
@@ -244,6 +257,12 @@ def finding(gap: Gap, brand: str, names: dict[str, str], n_evidence: int) -> tup
         params["co_occurrence_pct"] = _pct(d.get("co_occurrence_rate", 0.0))
         params["beat_pct"] = _pct(d.get("beat_rate", 0.0))
         return "finding.competitive", params
+    if gap.gap_type == "representation" and d.get("fact"):
+        params["fact_key"] = d["fact"]
+        params["fact"] = fact_label(d["fact"])
+        params["wrong_count"] = d["wrong_count"]
+        params["stated_count"] = d["stated_count"]
+        return "finding.representation_fact", params
     if gap.gap_type == "representation":
         params["disagreement_pct"] = _pct(d.get("disagreement_rate", 0.0))
         conflicting = bool(d.get("disagree_with_each_other"))

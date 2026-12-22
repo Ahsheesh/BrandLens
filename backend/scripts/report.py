@@ -22,7 +22,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from app import paths
 from app.tracking import store
 
 # --- colour ---------------------------------------------------------------------------
@@ -373,7 +372,7 @@ def show_history(brand_key: str, snaps: list[dict]) -> None:
 def show_all() -> int:
     keys = sorted(store.brand_keys_with_data())
     if not keys:
-        print(f"No stored runs — run scripts/run_tracking_loop.py first.")
+        print("No stored runs — run scripts/run_tracking_loop.py first.")
         return 1
     rule("All brands (latest snapshot)")
     rows = []

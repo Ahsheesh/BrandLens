@@ -214,7 +214,7 @@ function ScoreHeroV2({ snapshot, m }: { snapshot: Snapshot; m: MetricsV2 }) {
                     stretched the narrow one. */}
                 {comparison && comparison.delta != null && comparison.ci95 && (
                   <li>
-                    {t("dashboard.v2.changeDetail", {
+                    {t(comparison.mde == null ? "dashboard.v2.changeDetailNoMde" : "dashboard.v2.changeDetail", {
                       delta: fmt.number(comparison.delta, 1),
                       lo: fmt.number(comparison.ci95[0], 1),
                       hi: fmt.number(comparison.ci95[1], 1),

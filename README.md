@@ -11,7 +11,7 @@ Brand config ──► Query set ──► LLM providers ──► Mention detec
  (AC-1)          (frozen,      (any you have     (deterministic,       (pure,     (deterministic)    (each has a gap_id,
                  ~30 queries)   a key for)        alias-based)          + 95% CI)                     AC-7)
                                                                                       │
-                                              JSONL tracking history ◄────────────────┘
+                                 Tracking history (PostgreSQL or files) ◄─────────────┘
                                                           │
                                                           ▼
                                     REST API ──► React dashboard ──► Campaign Studio ──► approve ──► publish/export
@@ -55,7 +55,7 @@ Other things worth knowing:
 - **Trend statistics, not a wiggle.** A trend verdict is computed only inside a constant comparability key — the
   same questions, sampling config, model versions *and* tracked alias table. Two or three runs are compared by
   confidence-interval overlap ("change detected" only when the intervals don't overlap); four or more use a
-  Theil–Sen slope with a bootstrap CI, and a direction is claimed only when that CI excludes zero. Otherwise the
+  average per-question slope with a 95% interval, and a direction is claimed only when that CI excludes zero. Otherwise the
   honest answer is "no clear trend".
 - **Tracking history.** Every run appends a snapshot; raw provider answers are stored separately from the light
   snapshot line (`docs/CONTRACT.md`). The dashboard shows the score trend and a per-run evidence view.
@@ -82,14 +82,15 @@ backend/src/app/
   recommendation/   engine (counterfactual priority + validation gate) + an optional LLM drafter for prose only
                      (gap detection stays deterministic — DESIGN §5.1)
   pipeline/         run_pipeline(): shared by the CLI and the API
-  tracking/         snapshot builder + JSONL store (DATA_DIR/tracking/), board state
-  brands/           pilot brands + user-created brands (DATA_DIR/brands.json)
+  tracking/         snapshot builder + run store (PostgreSQL or files), answers saved mid-run, board state
+  brands/           pilot brands + user-created brands
+  db/               PostgreSQL: tables, schema migrations, importer for the file store. Used when DATABASE_URL is set
+  orchestration/    repeating runs: due times, daily request limits, the scheduler thread
   distribution/     Campaign Studio: copywriter (+ claim check), imagegen/ (Pillow/qrcode, offline-first with
                      Gemini/Cloudflare image providers), channels/ (Meta, X, Google Business Profile, local sandbox)
-  interface/        FastAPI app, single-worker job runner (state persisted to disk), response schemas
+  interface/        FastAPI app, single-worker job runner (job records are stored), response schemas
   config/           settings: env vars / .env.local, keys never logged
   paths.py          leaf module owning DATA_DIR, so no layer has to reach through the store to find it
-  db/, orchestration/, models/   PostgreSQL + Celery/Redis scaffolding for a planned v2 (see Known limitations)
 frontend/src/
   pages/brand/       the hub + its four modules (DetailsModule, AnalysisModule, GapsModule, BoardModule) and
                        CampaignStudio
@@ -120,7 +121,7 @@ docs/DETECTOR_VALIDATION.md   AC-12 tooling: export a blind labelling sheet, com
 **Docker (recommended) — you only need Docker:**
 
 ```bash
-git clone https://github.com/lowercaseboi/BrandVisibilty.git && cd BrandVisibilty
+git clone https://github.com/Ahsheesh/BrandLens.git && cd BrandLens
 cp .env.example .env.local     # optional: paste ANY one provider key
 make up                        # = docker compose up --build -d
 ```
@@ -153,12 +154,25 @@ never gets committed). Leave everything blank to run fully offline on synthetic 
 | **Image generation** | `IMAGE_PROVIDERS` (default `gemini,cloudflare,template`), `GEMINI_IMAGE_MODEL`, `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` | `template` (offline, Pillow-rendered) always works and is the final fallback. |
 | **Channels** | `META_PAGE_ID`/`META_PAGE_TOKEN`/`IG_USER_ID`, `X_API_KEY`/`X_API_SECRET`/`X_ACCESS_TOKEN`/`X_ACCESS_SECRET`, `GBP_ACCOUNT_ID`/`GBP_LOCATION_ID`/`GBP_ACCESS_TOKEN`, `COPY_PROVIDER` | Unconfigured channels still work as **export-only**. Full setup: [docs/CHANNEL_SETUP.md](docs/CHANNEL_SETUP.md). |
 | **Campaign Studio gate** | `ADMIN_TOKEN`, `SECRET_KEY`, `PUBLIC_BASE_URL` | `ADMIN_TOKEN` gates approve/publish/delete (header `X-Admin-Token`); unset → only sandbox/export/WhatsApp work. `SECRET_KEY` encrypts stored platform tokens. `PUBLIC_BASE_URL` is the public origin serving `/media/...` — behind this repo's `docker-compose.yml`, that's `http://<host>:8080/api`. |
-| **Storage** | `DATA_DIR` (default `backend/data` locally, `/data` in Docker) | See *Storage & migration* below. |
+| **Storage** | `DATABASE_URL`, `DATA_DIR` (default `backend/data` locally, `/data` in Docker) | See *Storage & migration* below. |
+| **Daily limits** | `DAILY_REQUEST_LIMITS`, e.g. `groq=14400,gemini=none` | Only needed if your account's limits differ from the published free tiers. Schedules stay inside them. |
 | **CORS** (deployed only) | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | Not needed for localhost; see [DEPLOY.md](DEPLOY.md). |
 
 ## Storage & migration
 
-Each run appends a light snapshot line to `DATA_DIR/tracking/<brand_key>.jsonl` (scores, gaps, recommendations,
+There are two storage modes, with the same behaviour:
+
+| | PostgreSQL | Files |
+|---|---|---|
+| When | `DATABASE_URL` is set. `make up` starts a database and sets it | `DATABASE_URL` is blank, as in a local run without Docker |
+| Brands with their questions, facts, rival choices and boards; runs and answers; jobs; schedules; impact history; AI request log | in the database | under `DATA_DIR` |
+| Campaigns and images, connected accounts, audit log | under `DATA_DIR` | under `DATA_DIR` |
+
+So back up both the database and `DATA_DIR`. To move from files to PostgreSQL, run `scripts/database.py import` (Docker
+does it on every start). It only reads the files, checks that every run reads back exactly as it was, and can be
+repeated. See [RUNNING.md](RUNNING.md#moving-to-postgresql).
+
+**In file mode**, each run appends a light snapshot line to `DATA_DIR/tracking/<brand_key>.jsonl` (scores, gaps, recommendations,
 counts); the run's raw provider answers live separately, one file per run, at
 `DATA_DIR/tracking/<brand_key>/<run_id>.observations.jsonl`. Docker's entrypoint runs
 `scripts/migrate_split_observations.py` on every start to upgrade any older, pre-split history — it's idempotent and
@@ -169,6 +183,7 @@ change first, see the manual commands in [RUNNING.md](RUNNING.md#upgrading-old-s
 
 ```bash
 make test                          # backend: cd backend && uv run pytest -q
+make lint                          # backend: cd backend && uv run ruff check .
 cd backend && uv run pytest --cov=app.recommendation   # engine coverage
 cd frontend && npx tsc -b && npm run lint && npx vitest run && npx vite build
 ```
@@ -176,6 +191,9 @@ cd frontend && npx tsc -b && npm run lint && npx vitest run && npx vite build
 `backend/tests/integration/test_gemini_smoke.py` calls the real Gemini API and is skipped unless you opt in with
 `RUN_LIVE_TESTS=1 make test` with `GEMINI_API_KEY` set. `npm run lint` also checks for missing hi/mr translation
 keys against the English source (`frontend/scripts/check-i18n.mjs`).
+
+GitHub Actions runs the tests, lint and builds on every pull request and every push to `main`
+(`.github/workflows/ci.yml`). It uses no provider keys, so the live tests stay skipped there.
 
 ## Metrics v2
 
@@ -197,23 +215,23 @@ Read against [PRD_v3.md §16](PRD_v3.md#16-acceptance-criteria).
 | AC-5 | Visibility scoring | **Met** — composite per §10.6, pure function, CI and component breakdown always returned, traceable to mention-level evidence. |
 | AC-6 | Gap identification | **Met for the types that can fire** — deterministic detector, all five types implemented and tested, each with supporting evidence. Presence, prominence and competitive run in production; source and representation depend on the unbuilt web/social layer (AC-2). |
 | AC-7 | Recommendation reasoning | **Met** — every recommendation carries a non-null `gap_id`; the validation gate rejects an unknown action, a class mismatch or a missing `gap_id`; priority is the gap's measured opportunity × an assumed per-action uptake × the probability the gap is real ÷ effort (metrics v2, [docs/METRICS_v2.md](docs/METRICS_v2.md)); the v1 simulated delta is kept as a legacy field. |
-| AC-8 | Visibility tracking | **Partial** — runs on demand (UI/API/CLI) with a matched-comparison / Theil–Sen trend verdict on the Visibility Index, and an impact ledger that checks each completed action against the runs after it; there is no scheduler, so "runs on schedule" is not implemented. |
+| AC-8 | Visibility tracking | **Met** — runs on demand (UI/API/CLI) or on a daily or weekly schedule per brand, with a matched-comparison / per-question slope trend verdict on the Visibility Index, and an impact ledger that checks each completed action against the runs after it. A schedule is refused if it would exceed an AI's daily request limit, and never uses Anthropic (PRD §8). |
 | AC-9 | Failure handling | **Met** — retry with backoff honouring `Retry-After`, per-provider skip after repeated failures or a stalled rate limit, run saved `partial`, failures visible in job status and logs. |
 | AC-10 | Distribution approval gate | **Met (adapted channel set)** — publish/approve is gated by `ADMIN_TOKEN`, every attempt is logged whatever the outcome (published/exported/failed/blocked). The v1 channel is Meta + X + a Google Business Profile export + WhatsApp-share + a local sandbox, in place of the PRD's Dev.to. |
-| AC-11 | Cost/quota visibility | **Pending** — `GET /providers` and `GET /channels` show configured vs. not; there's no admin view of per-provider usage or remaining quota/credit. |
+| AC-11 | Cost/quota visibility | **Partial** — every AI request is logged with model version, latency, tokens, list-price cost and error, including retries, cancelled runs and campaign drafting. The Providers page (`GET /providers/usage`) sums them against each provider's published free-tier cap, and each run shows its own. Missing: the remaining Anthropic credit (providers don't report it; only a note says it is finite) and OpenRouter's cap per model. Runs from before the log count one request per answer. |
 | AC-12 | Detector reliability | **Partial** — the full tooling exists and is tested (`docs/DETECTOR_VALIDATION.md`: blind-labelling export/import, precision/recall/F1, Cohen's kappa with Landis–Koch bands, two-annotator consensus with adjudication routing), but no real human-labelled round has been run yet, so no numbers are published. |
 
 ## Known limitations
 
-- **PostgreSQL + Celery/Redis are scaffolding, not wired in.** `db/`, `orchestration/`, `models/` and the
-  corresponding dependencies (`sqlalchemy`, `alembic`, `psycopg`, `celery`, `redis`) exist for the ER model in
-  DESIGN_v1 but the app runs entirely on JSONL files and an in-process job thread today.
-- **One backend worker only.** Analysis and campaign jobs live in an in-process queue; running more than one
-  uvicorn worker would give each its own queue and job table (see [DEPLOY.md](DEPLOY.md#run-exactly-one-backend-worker)).
+- **Repeating runs need a server that is on.** If it was off or asleep at the due time, one run starts when it is back.
+  A free host that sleeps when idle therefore runs late (see [DEPLOY.md](DEPLOY.md)).
+- **Part of the data is still in files** in PostgreSQL mode: campaigns, their images and connected accounts.
+- **One backend worker only.** Analysis and campaign jobs run in the API process and their live progress is in its
+  memory; a second uvicorn worker could not show or cancel them (see [DEPLOY.md](DEPLOY.md#run-exactly-one-backend-worker)).
 - **No authentication** beyond `ADMIN_TOKEN` gating Campaign Studio's write actions. Anyone who can reach the API
   can create brands, start runs and edit questions — fine on localhost or a trusted network, not for a public
   deployment without adding auth in front of it.
-- **No scheduled runs, no web/social source collection, no admin quota view** — see the AC table above.
+- **No web/social source collection and no remaining-credit tracking** — see the AC table above.
 - **AC-12 needs a real labelling round** before its precision/recall/kappa numbers mean anything.
 - Instagram publishing needs `PUBLIC_BASE_URL` to be reachable *from Meta's servers*, not just from your machine —
   see the note in `docker-compose.yml` and [docs/CHANNEL_SETUP.md](docs/CHANNEL_SETUP.md).

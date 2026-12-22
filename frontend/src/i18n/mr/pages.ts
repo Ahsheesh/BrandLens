@@ -234,7 +234,9 @@ export const pages: Record<keyof typeof enPages, string> = {
   "ais.usage.tokensPartial": "{runs} पैकी {known} तपासण्यांसाठी नोंदवले; जुन्या तपासण्यांमध्ये फक्त विनंत्यांची संख्या आहे.",
   "ais.usage.latency": "उत्तराचा सरासरी वेळ: {s} सेकंद",
   "ais.usage.lastUsed": "शेवटचा वापर: {when}",
-  "ais.usage.campaignNote": "मोहिमेचा मसुदा तयार करतानाही Gemini किंवा Groq वापरले जाते; त्या विनंत्या येथे मोजल्या जात नाहीत.",
+  "ais.usage.cost": "{n} प्रतिसादांसाठी यादीतील किमतीनुसार सुमारे {cost}. फ्री प्लॅनमध्ये शुल्क लागत नाही.",
+  "ais.usage.images": "मोहिमेच्या चित्रांसाठी विनंत्या: {n}",
+  "ais.usage.countNote": "पुन्हा केलेले प्रयत्न, रद्द केलेल्या तपासण्या आणि मोहिमेचे मसुदे हेही मोजले जातात. विनंत्यांची नोंद सुरू होण्यापूर्वीच्या तपासण्यांमध्ये प्रत्येक उत्तरासाठी एक विनंती मोजली आहे, त्यामुळे त्यांची खरी संख्या जास्त असू शकते.",
 
   // ---------------------------------------------------------------- Landing page (public marketing site at "/")
   // "BrandVisibility", brand names (Ashok Vada Pav, Aaram Vada Pav, Gajanan Vada Pav) and AI product

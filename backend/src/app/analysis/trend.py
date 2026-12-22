@@ -27,6 +27,7 @@ Resamples with fewer than two distinct x values have no defined slope and are sk
 
 from __future__ import annotations
 
+import math
 import random
 import statistics
 from collections.abc import Sequence
@@ -35,7 +36,15 @@ from datetime import datetime
 from itertools import pairwise
 from typing import Literal
 
-from app.analysis.matching import match, overlap
+from app.analysis.matching import cell_key, match, overlap
+from app.analysis.stats import (
+    MIN_MATCHED_QUESTIONS,
+    Z95,
+    paired_summary,
+    r6,
+    rng_for,
+    t_quantile,
+)
 
 TrendStatus = Literal[
     "insufficient_data",
@@ -55,7 +64,6 @@ MIN_DAY_SPACING = 1.0  # median gap (days) below which x falls back to the run i
 
 _CI_LOW_PERCENTILE = 2.5
 _CI_HIGH_PERCENTILE = 97.5
-_Z95 = 1.959964
 _SECONDS_PER_DAY = 86_400.0
 _EPS = 1e-9
 
@@ -180,7 +188,7 @@ def _compare_last_two(prev: TrendPoint, last: TrendPoint, base: dict) -> TrendVe
     )
 
 
-def _x_values(points: Sequence[TrendPoint]) -> tuple[list[float], XUnit, float | None]:
+def _x_values(points: Sequence[TrendPoint | RunMetrics]) -> tuple[list[float], XUnit, float | None]:
     """Days since the first run, or the run index when runs are < 1 day apart (see module doc)."""
     times = [p.completed_at for p in points if p.completed_at is not None]
     if len(times) == len(points):
@@ -194,7 +202,7 @@ def _x_values(points: Sequence[TrendPoint]) -> tuple[list[float], XUnit, float |
 
 
 def _sd_from_ci(p: TrendPoint) -> float:
-    return max(0.0, p.ci_high - p.ci_low) / (2 * _Z95)
+    return max(0.0, p.ci_high - p.ci_low) / (2 * Z95)
 
 
 def _theil_sen_verdict(points: list[TrendPoint], base: dict, *, n_bootstrap: int, seed: int) -> TrendVerdict:
@@ -271,6 +279,12 @@ def _percentile(sorted_values: list[float], pct: float) -> float:
 # The v2 trend works on the Visibility Index and does not need identical comparability keys:
 # runs are compared on their matched cells (app.analysis.matching). The "segment" is the
 # trailing run of runs whose cells overlap the latest run's by at least SEGMENT_OVERLAP.
+#
+# With 4+ runs the slope is estimated per question and averaged. The v1 bootstrap above redraws
+# each run from its whole interval, which is mostly differences *between* questions; those are
+# the same questions every time, so they cancel, and ignoring that hid real trends. The interval
+# is the wider of two: over questions (did they move together?) and over runs (do the run
+# averages follow a line, or jump about as when a model changes for everyone?).
 
 SEGMENT_OVERLAP = 0.7
 
@@ -288,6 +302,33 @@ class RunMetrics:
     admissible: bool = True
 
 
+def question_slopes(runs: Sequence[RunMetrics], xs: Sequence[float], entity_id: str) -> dict[str, tuple[float, list[float]]]:
+    """{question: (least-squares slope, VI per run)} over the cells every run has."""
+    by_run = [{cell_key(c): c for c in r.cells if entity_id in c["e"]} for r in runs]
+    groups: dict[str, list[tuple[str, str, str]]] = {}
+    for key in sorted(set.intersection(*(set(cells) for cells in by_run))):
+        groups.setdefault(key[0], []).append(key)
+    mean_x = statistics.fmean(xs)
+    sxx = sum((x - mean_x) ** 2 for x in xs)
+    out = {}
+    for q, keys in groups.items():
+        ys = [100 * sum(cells[k]["e"][entity_id][0] for k in keys) / sum(cells[k]["n"] for k in keys) for cells in by_run]
+        out[q] = (sum((x - mean_x) * y for x, y in zip(xs, ys, strict=True)) / sxx, ys)
+    return out
+
+
+def _slope_interval(slopes: dict[str, tuple[float, list[float]]], xs: Sequence[float], rng: random.Random, n_bootstrap: int) -> tuple[float, float, float]:
+    """(mean slope, ci_low, ci_high): the wider of the interval over questions and over runs."""
+    slope = statistics.fmean(s for s, _ in slopes.values())
+    lo, hi = paired_summary([s for s, _ in slopes.values()], rng, n_bootstrap)["ci95"]
+    run_means = [statistics.fmean(col) for col in zip(*(ys for _, ys in slopes.values()), strict=True)]
+    mean_x, mean_y = statistics.fmean(xs), statistics.fmean(run_means)
+    rss = sum((y - mean_y - slope * (x - mean_x)) ** 2 for x, y in zip(xs, run_means, strict=True))
+    df = len(xs) - 2
+    half = t_quantile(df, 95) * math.sqrt(rss / df / sum((x - mean_x) ** 2 for x in xs))
+    return slope, min(lo, slope - half), max(hi, slope + half)
+
+
 def compute_trend_v2(
     runs: Sequence[RunMetrics],
     *,
@@ -299,8 +340,8 @@ def compute_trend_v2(
 
     - latest vs previous admissible run: matched paired comparison (`comparison`), always
       reported when there are two runs;
-    - 4+ runs in the overlapping segment: Theil–Sen slope on VI with the v1 bootstrap
-      (`compute_trend`), a direction only when its CI excludes 0;
+    - 4+ runs in the overlapping segment that share enough questions: the average per-question
+      slope, a direction only when its 95% interval excludes 0;
     - otherwise the status is the matched comparison's verdict.
     """
     usable = [r for r in runs if r.admissible and r.cells]
@@ -327,24 +368,22 @@ def compute_trend_v2(
         "latest_run_id": latest.run_id,
     }
     if len(segment) >= MIN_THEIL_SEN_POINTS:
-        points = [
-            TrendPoint(
-                run_id=r.run_id, completed_at=r.completed_at, composite_score=r.vi,
-                ci_low=r.ci_low, ci_high=r.ci_high, comparability_key="v2-segment",
-            )
-            for r in segment
-        ]
-        v1 = compute_trend(points, n_bootstrap=n_bootstrap, seed=seed)
-        return {
-            **out,
-            "status": v1.status,
-            "method": "theil_sen",
-            "direction": v1.direction,
-            "slope": {
-                "x_unit": v1.x_unit, "value": v1.slope, "ci_low": v1.slope_ci_low, "ci_high": v1.slope_ci_high,
-                "per_week": v1.slope_per_week,
-            },
-        }
+        xs, unit, _ = _x_values(segment)
+        slopes = question_slopes(segment, xs, entity_id)
+        if len(slopes) >= MIN_MATCHED_QUESTIONS and any(any(ys) for _, ys in slopes.values()):
+            rng = rng_for(seed, "|".join(r.run_id for r in segment), "trend")
+            slope, lo, hi = _slope_interval(slopes, xs, rng, n_bootstrap)
+            status = "improving" if lo > 0 else "declining" if hi < 0 else "no_clear_trend"
+            return {
+                **out,
+                "status": status,
+                "method": "question_slopes",
+                "direction": {"improving": "up", "declining": "down"}.get(status),
+                "slope": {
+                    "x_unit": unit, "value": r6(slope), "ci_low": r6(lo), "ci_high": r6(hi),
+                    "per_week": r6(slope * 7) if unit == "day" else None, "questions": len(slopes),
+                },
+            }
     status = comparison["verdict"]
     direction = "up" if status == "rose_after" else "down" if status == "fell_after" else None
     return {**out, "status": status, "method": "matched", "direction": direction}

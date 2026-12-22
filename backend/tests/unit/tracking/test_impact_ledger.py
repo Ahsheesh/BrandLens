@@ -77,14 +77,18 @@ def test_end_to_end_runs_after_the_action_are_evaluated_and_logged(data_dir):
     first = _run(1)
     board.save_board(BRAND, {_a_key(first): _card("done")})
     assert impact_ledger.evaluate_all(BRAND)[0]["evaluation"]["status"] == "waiting"
-    for r in (2, 3, 4):
-        last = _run(r)
+    judged = _run(4)
+    last = _run(5)
     [item] = impact_ledger.evaluate_all(BRAND)
     ev = item["evaluation"]
-    assert ev["pre_run_id"] == first["run_id"] and ev["post_run_id"] == last["run_id"]
+    assert ev["pre_run_id"] == first["run_id"] and ev["post_run_id"] == judged["run_id"]
     assert ev["status"] in {
         "rose_after", "leaning_up", "no_detectable_change", "leaning_down", "fell_after", "confounded",
+        "baseline_reused",
     }
+    assert ev["baseline"] == "reused"  # the action was done straight after the run that found its gap
+    assert ev["latest_reading"]["run_id"] == last["run_id"]
+    assert impact_ledger.outcomes([item]) == []  # so it teaches the uptake priors nothing
     # synthetic demo data rises by design between rounds 1 and 4
     assert ev["primary"]["delta"] > 0
     logged = [e for e in impact_ledger.load_events(BRAND) if e["type"] == "evaluation"]

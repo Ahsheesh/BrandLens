@@ -99,3 +99,48 @@ def test_a_scope_too_small_for_a_verdict_falls_back_to_the_overall_index():
 def test_evaluation_is_deterministic():
     runs = [_run(1, {"gemini": 0, "groq": 1}), _run(4, {"gemini": 1, "groq": 2})]
     assert evaluate(_entry(2), runs, ["rival"]) == evaluate(_entry(2), runs, ["rival"])
+
+
+def _found(day: int, named: dict[str, int], *gap_ids: str) -> dict:
+    return {**_run(day, named), "gap_ids": list(gap_ids)}
+
+
+def test_a_rise_from_the_run_that_found_the_gap_gets_no_verdict():
+    entry = _entry(2, gap_ids=["g"])
+    reused = evaluate(entry, [_found(1, {"gemini": 0}), _found(2, {"gemini": 0}, "g"), _found(4, {"gemini": 2})], ["rival"])
+    assert reused["baseline"] == "reused" and reused["status"] == "baseline_reused"
+    assert reused["primary"]["verdict"] == "rose_after"  # the numbers are still reported
+    fresh = evaluate(entry, [_found(1, {"gemini": 0}, "g"), _found(2, {"gemini": 0}, "g"), _found(4, {"gemini": 2})], ["rival"])
+    assert fresh["baseline"] == "fresh" and fresh["status"] == "rose_after"
+
+
+def test_a_fall_from_a_reused_baseline_is_still_reported():
+    runs = [_found(2, {"gemini": 2}, "g"), _found(4, {"gemini": 0})]
+    assert evaluate(_entry(2, gap_ids=["g"]), runs, ["rival"])["status"] == "fell_after"
+
+
+def test_the_first_comparable_run_decides_and_later_ones_are_only_readings():
+    runs = [_run(1, {"gemini": 1}), _run(4, {"gemini": 1}), _run(5, {"gemini": 3})]
+    out = evaluate(_entry(2), runs, ["rival"])
+    assert out["post_run_id"] == "r4" and out["status"] == "no_detectable_change"
+    assert out["latest_reading"]["run_id"] == "r5" and out["latest_reading"]["delta"] > 0
+    assert "verdict" not in out["latest_reading"]
+
+
+def test_a_run_that_cannot_be_compared_does_not_use_up_the_verdict():
+    runs = [_run(1, {"gemini": 0}), _run(4, {"groq": 2}), _run(5, {"gemini": 2})]
+    out = evaluate(_entry(2), runs, ["rival"])
+    assert out["post_run_id"] == "r5" and out["status"] == "rose_after" and out["latest_reading"] is None
+
+
+def test_placebo_skips_pairs_with_an_action_between_them():
+    runs = [_run(1, {"gemini": 0}), _run(4, {"gemini": 2}), _run(6, {"gemini": 2}), _run(9, {"gemini": 2})]
+    out = evaluate(_entry(7), runs, ["rival"], other_entries=[_entry(2)])
+    assert out["placebo"] == {"pairs": 1, "fired": 0, "rate": 0.0}  # only r4 -> r6
+
+
+def test_the_comparison_with_other_questions_has_an_interval():
+    runs = [_run(1, {"gemini": 0, "groq": 0}), _run(4, {"gemini": 2, "groq": 0})]
+    out = evaluate(_entry(2, scopes=[{"provider_id": "gemini"}]), runs, ["rival"])
+    lo, hi = out["untargeted"]["difference_ci95"]
+    assert lo <= out["untargeted"]["difference_in_differences"] <= hi

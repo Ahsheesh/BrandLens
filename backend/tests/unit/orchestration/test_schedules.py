@@ -102,6 +102,16 @@ def test_anthropic_is_never_scheduled(keys):
         schedules.scheduled_provider_ids("auto")
 
 
+def test_a_schedule_can_be_turned_off_after_its_ai_is_gone(keys):
+    keys.add("gemini")
+    on = schedules.build_schedule(BRAND, cadence="daily", hour=9, providers="gemini", now=NOW)
+    keys.discard("gemini")
+    with pytest.raises(ValueError):
+        schedules.build_schedule(BRAND, cadence="daily", hour=9, providers="gemini", now=NOW, previous=on)
+    off = schedules.build_schedule(BRAND, cadence="daily", hour=9, providers="gemini", enabled=False, now=NOW, previous=on)
+    assert (off["enabled"], off["next_run_at"], off["live"]) == (False, None, True)
+
+
 @pytest.mark.parametrize("before,after", [({"gemini"}, set()), (set(), {"gemini"})])
 def test_a_schedule_never_switches_between_real_and_practice_data(keys, before, after):
     keys |= before
@@ -301,6 +311,18 @@ def test_schedules_together_never_plan_past_a_daily_limit(keys, monkeypatch):
     assert _plan(other, tight, monkeypatch, samples=1, cadence="weekly", weekday=2)[1] is not None
     assert _plan(other, tight, monkeypatch, samples=1, cadence="weekly", weekday=3)[1] is None
     assert _plan(other, f"groq={both}", monkeypatch, samples=1)[1] is None
+
+
+def test_truth_check_questions_count_towards_the_limit(keys, monkeypatch):
+    from app.brands import facts
+    from app.brands.registry import get_brand
+    from app.orchestration.quota import requests_per_provider
+
+    keys |= {"groq"}
+    plain = requests_per_provider(get_brand(BRAND), 1)
+    facts.save(BRAND, {"areas": ["Thane"], "closed_days": ["Sunday"]})
+    assert requests_per_provider(get_brand(BRAND), 3) == 3 * (plain + 2)
+    assert _plan(BRAND, f"groq={plain}", monkeypatch, samples=1)[1] is not None
 
 
 def test_the_published_groq_limit_applies_by_default(keys, monkeypatch):

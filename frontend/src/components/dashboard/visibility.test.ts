@@ -123,6 +123,6 @@ describe("previewTrend", () => {
     expect(previewTrend(v2("rose_after"))).toMatchObject({ status: "change_detected", direction: "up" });
     expect(previewTrend(v2("leaning_down"))).toMatchObject({ status: "no_change_detected" });
     expect(previewTrend(v2("insufficient_data"))).toMatchObject({ status: "insufficient_data" });
-    expect(previewTrend(v2("improving", "theil_sen"))).toMatchObject({ status: "improving" });
+    expect(previewTrend(v2("improving", "question_slopes"))).toMatchObject({ status: "improving" });
   });
 });

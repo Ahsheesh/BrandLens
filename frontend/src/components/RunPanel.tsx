@@ -7,7 +7,7 @@ import type { MessageKey } from "../i18n";
 import { Details, useDetails } from "../settings/details";
 import { brandHref } from "./module/modules";
 import { useListFormat, useProviderLabel } from "./dashboard/helpers";
-import { runCalls } from "./runMath";
+import { questionsPerRun, runCalls } from "./runMath";
 import { Collapse } from "./ui/Collapse";
 import { DisclosureMark } from "./ui/DisclosureMark";
 
@@ -194,8 +194,8 @@ export function RunPanel({
   const chosen = configured.find((p) => p.provider_id === provider);
   const practice = provider === "auto" ? autoIsPractice : chosen?.kind === "offline";
   const providerCount = provider === "auto" ? Math.max(1, liveConfigured.length) : 1;
-  const nQuestions = (questions?.scored_count ?? 0) + (questions?.unscored_count ?? 0);
-  const unscored = questions?.unscored_count ?? 0;
+  const nQuestions = questionsPerRun(questions);
+  const unscored = nQuestions - (questions?.scored_count ?? 0);
   const runIds = provider === "auto" ? liveConfigured.map((p) => p.provider_id) : [provider];
   const seconds = nQuestions * samples * (practice ? SECONDS_PER_CALL : secondsPerCall(runIds));
   const sources = practice ? 1 : providerCount;

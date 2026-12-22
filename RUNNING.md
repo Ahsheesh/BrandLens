@@ -7,7 +7,7 @@ For an overview of what the project does, see [README.md](README.md).
 You only need Docker. Python, Node, uv and an IDE aren't required.
 
 ```bash
-git clone https://github.com/lowercaseboi/BrandVisibilty.git && cd BrandVisibilty
+git clone https://github.com/Ahsheesh/BrandLens.git && cd BrandLens
 cp .env.example .env.local        # optional: add ANY one provider key (see below)
 make up                           # same as: docker compose up --build -d
 ```
@@ -15,6 +15,8 @@ make up                           # same as: docker compose up --build -d
 Then open:
 - UI: **http://localhost:8080**
 - API docs (Swagger): **http://localhost:8000/docs**
+
+Docker also starts a PostgreSQL database for brands, runs, jobs and schedules. You don't have to set anything up.
 
 On the first start, the backend seeds **synthetic offline demo data** for the 3 pilot brands, 3 rounds each, so the
 dashboard is never empty. The UI labels this data as synthetic. Real runs appear alongside it. To skip seeding,
@@ -87,6 +89,22 @@ Standard depth (3) and one provider, that is 60 calls.
 - **Round** only exists for the offline synthetic provider, where each run simulates a later week to build a demo
   trend. It is picked automatically now; `--round` on the CLI still overrides it.
 
+### Repeating runs
+On a brand's **Analysis** page, **Repeat automatically** runs the analysis every day or every week at an hour you choose.
+- It never uses Anthropic, whose one-time trial credit is kept for manual runs.
+- It is refused if all schedules together would send an AI more requests in one day than its limit. The limits are the
+  published free tiers; if your account allows more, set `DAILY_REQUEST_LIMITS` in `.env.local`.
+- When a run is due but another is still going, today's limit has no room, or no chosen AI is connected, that run is
+  skipped and the page says why.
+- If the server was off at the due time, one run starts when it is back, however many were missed.
+- With `ADMIN_TOKEN` set, changing a schedule needs it.
+
+The API is `GET/PUT/DELETE /brands/{key}/schedule`.
+
+### If the server stops during a run
+Answers are saved as they arrive. A run that had not started yet starts after the restart. A run that was cut off shows
+as interrupted, and about 10 minutes later its saved answers are scored as a `partial` run. A run you cancel saves nothing.
+
 ### Choosing the questions
 Open a brand, then **View / edit questions** (`/brands/<key>/questions`). You can:
 - see exactly what the AIs are asked;
@@ -101,17 +119,38 @@ suggested questions** returns to the original set and its baseline. The API is `
 ```bash
 git pull && make up      # rebuilds images with the new code; your .env.local stays local
 ```
-Each PC keeps its own snapshot history in its Docker volume. To share real runs, commit nothing; instead copy
-`docker compose cp backend:/data/tracking ./tracking-export` and send the JSONL files.
+Each PC keeps its own history in its Docker volumes. To share real runs, commit nothing; send a copy of the database:
+```bash
+docker compose exec -T db pg_dump -U brandlens -Fc brandlens > brandlens.dump          # on the PC that has the runs
+docker compose stop backend                                                          # on the other PC:
+docker compose exec -T db pg_restore -U brandlens -d brandlens --clean --if-exists < brandlens.dump   # REPLACES its data
+docker compose start backend
+```
 
 ### Housekeeping
 ```bash
 make logs     # follow logs
-make down     # stop (data kept in the docker volume)
-make reset    # stop and wipe all snapshots (re-seeds synthetic data on next `make up`)
+make down     # stop (data kept in the docker volumes)
+make reset    # stop and wipe the database and all files (re-seeds synthetic data on next `make up`)
 ```
 
+### Moving to PostgreSQL
+`make up` does this by itself: on every start the backend copies whatever is in `/data` and not yet in the database. By
+hand, or without Docker:
+```bash
+make import ARGS=--dry-run        # docker: say what would be copied, change nothing
+make import                       # docker: copy it
+DATABASE_URL=postgresql://user:password@localhost:5432/brandlens make import-local     # local backend/data
+```
+- The files are only read, never changed or deleted. Keep them until you have checked the result.
+- Each run is read back and compared with the file before it counts as copied, so old runs still verify.
+- Running it again adds only what is new. A brand you deleted since does not come back.
+- A damaged file or line is reported as `PROBLEM` and left out; everything else is copied.
+- Runs made in PostgreSQL are not written back to the files. Without `DATABASE_URL` you see the files as they were.
+
 ### Upgrading old snapshot history (one-time)
+This is about the file store. The PostgreSQL import does the same split as it copies.
+
 Snapshot lines no longer inline every raw LLM answer: each run's answers live in
 `DATA_DIR/tracking/<brand_key>/<run_id>.observations.jsonl`, and `<brand_key>.jsonl` keeps only the
 light snapshot (scores, gaps, recommendations, counts). Old history still loads, but the backend logs a
@@ -152,11 +191,9 @@ make test             # the live Gemini smoke test runs only when GEMINI_API_KEY
   - Coverage / Prominence / Share of Voice / Composite, with a cluster-bootstrap 95% CI.
   - Deterministic gap detection.
   - Recommendations with counterfactual priority, each traced to a `gap_id` (AC-7).
-  - JSONL tracking history.
+  - Tracking history in PostgreSQL or files, with daily or weekly runs.
   - The REST API and the dashboard, including background runs with progress and cancel.
 - **Synthetic (labelled)**
   - The offline `synthetic` provider generates plausible answers so the pipeline can be demonstrated without keys.
 - **Designed, not yet built** (see DESIGN_v1)
-  - PostgreSQL persistence (ER model).
-  - Celery/Redis orchestration: an in-process job thread stands in for it.
-  - Web sources, Dev.to distribution, the admin quota view, and the AC-12 detector validation study.
+  - Web sources, Dev.to distribution and the AC-12 detector validation study.

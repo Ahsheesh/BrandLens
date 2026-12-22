@@ -5,19 +5,21 @@ in half the answers that omit it") and re-scoring the inflated composite, which 
 gains like "+44 points" for a directory listing. v2 measures instead:
 
 - **Opportunity** (VI points): what the gap's answers give the typical competitor that they
-  don't give you. Per (question, provider, model) cell in the gap's scope:
-  `max(0, target − you)`, weighted by the cell's share of all answers, so it is on the
-  headline VI scale ("matching the typical competitor here would add this much to your
-  overall index"). Target = the median VI of the competitors named in that cell; for a
-  competitive gap, that competitor's VI.
+  don't give you: `max(0, target − you)` over the gap's scope, times the scope's share of all
+  answers, so it is on the headline VI scale ("matching the typical competitor here would add
+  this much to your overall index"). Target = the median of all tracked competitors' VI over
+  that scope, absences counted as 0; for a competitive gap, that competitor's VI.
 - **Expected gain** = opportunity × `UPTAKE_PRIOR[action]`: the share of the opportunity an
   action is *assumed* to capture. These priors are documented assumptions, not
   measurements; the impact ledger records predicted vs measured gains so they can be
   recalibrated (`calibrated_priors`).
-- **Confidence** = probability that the gap is real: the share of a seeded bootstrap over
-  the scope's questions in which the gap's condition still holds (v2 analogue of the
-  GapDetector rule). Replaces v1's `min(1, n_evidence / 10)`, which grew with sample size
-  whether or not the gap was clear-cut.
+- **Confidence** = how stable the finding is: the share of a seeded bootstrap over the scope's
+  questions in which the GapDetector rule itself still fires (`gap_stability`). It is not the
+  probability that the gap is real. Replaces v1's `min(1, n_evidence / 10)`, which grew with
+  sample size whether or not the gap was clear-cut.
+
+Runs stored under metrics v2.0 used other formulas for the first and last (`_opportunity_v20`,
+`gap_probability`); they stay here so those runs still verify (`tracking/bundle.py`).
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from app.analysis.matching import in_scope
 from app.analysis.stats import r6, rng_for
-from app.analysis.types import DetectionConfig, Gap
+from app.analysis.types import DetectionConfig, Gap, Observation
 from app.analysis.visibility import SLOT_WEIGHTS
 
 # Share of a gap's opportunity each action is assumed to capture (documented assumptions,
@@ -88,10 +90,45 @@ def _scope_cells(cells: Sequence[Mapping], gap: Gap, self_id: str) -> list[Mappi
     return scoped
 
 
+def _scope_vi(cells: Sequence[Mapping], eid: str) -> float | None:
+    """An entity's VI over the cells where it counts (an answer that omits it is a 0)."""
+    counted = [c for c in cells if eid in c["e"]]
+    n = sum(c["n"] for c in counted)
+    return 100 * math.fsum(c["e"][eid][0] for c in counted) / n if n else None
+
+
 def opportunity(
-    cells: Sequence[Mapping], gap: Gap, self_id: str, competitor_ids: Iterable[str]
+    cells: Sequence[Mapping], gap: Gap, self_id: str, competitor_ids: Iterable[str], *, legacy: bool = False
 ) -> dict:
     """{opportunity_vi, target_vi, self_vi_scope, scope_share} for one gap (VI points)."""
+    if legacy:
+        return _opportunity_v20(cells, gap, self_id, competitor_ids)
+    total_answers = sum(c["n"] for c in cells)
+    scoped = _scope_cells(cells, gap, self_id)
+    rival = str(gap.detail.get("competitor_id", "")) if gap.gap_type == "competitive" else None
+    if rival is not None:
+        scoped = [c for c in scoped if rival in c["e"]]  # both brands judged on the same answers
+    scope_answers = sum(c["n"] for c in scoped)
+    share = scope_answers / total_answers if total_answers else 0.0
+    if gap.gap_type not in SCORED_GAP_TYPES or not scope_answers:
+        return {"opportunity_vi": 0.0, "target_vi": None, "self_vi_scope": None, "scope_share": r6(share)}
+    own = _scope_vi(scoped, self_id) or 0.0
+    rivals = [rival] if rival is not None else sorted(competitor_ids)
+    scores = [v for cid in rivals if (v := _scope_vi(scoped, cid)) is not None]
+    target = statistics.median(scores) if scores else None
+    return {
+        "opportunity_vi": r6(share * max(0.0, target - own)) if target is not None else 0.0,
+        "target_vi": r6(target),
+        "self_vi_scope": r6(own),
+        "scope_share": r6(share),
+    }
+
+
+def _opportunity_v20(
+    cells: Sequence[Mapping], gap: Gap, self_id: str, competitor_ids: Iterable[str]
+) -> dict:
+    """The v2.0 formula, kept so stored v2.0 runs verify: per cell, the median of the competitors
+    *named there*. It overstated gaps about twofold (METRICS_v2 §11)."""
     competitor_ids = sorted(competitor_ids)
     total_answers = sum(c["n"] for c in cells)
     scoped = _scope_cells(cells, gap, self_id)
@@ -122,7 +159,7 @@ def opportunity(
 
 
 def _condition(cells: Sequence[Mapping], gap: Gap, self_id: str, config: DetectionConfig) -> bool:
-    """The v2 analogue of the GapDetector rule, evaluated on (resampled) cells."""
+    """v2.0's analogue of the GapDetector rule, evaluated on (resampled) cells."""
     n = sum(c["n"] for c in cells if self_id in c["e"])
     if not n:
         return False
@@ -144,6 +181,17 @@ def _condition(cells: Sequence[Mapping], gap: Gap, self_id: str, config: Detecti
     return False
 
 
+def wrong_fact_probability(gap: Gap, config: DetectionConfig | None = None) -> float | None:
+    """Confidence in a Truth Check gap, whose evidence isn't in the scored answers: the one-sided
+    score test that the true wrong share is at least the threshold, on independent readings (not on
+    answers, whose count alone would push it to 100%). None for records from before Truth Check."""
+    if not gap.detail.get("readings"):
+        return None
+    p0 = (config or DetectionConfig()).representation_disagreement_threshold
+    z = (float(gap.detail["disagreement_rate"]) - p0) / math.sqrt(p0 * (1 - p0) / int(gap.detail["readings"]))
+    return r6(0.5 * (1 + math.erf(z / math.sqrt(2))))
+
+
 def gap_probability(
     cells: Sequence[Mapping],
     gap: Gap,
@@ -153,7 +201,8 @@ def gap_probability(
     n_bootstrap: int = DEFAULT_N_BOOTSTRAP,
     base_seed: int = DEFAULT_BASE_SEED,
 ) -> float | None:
-    """Share of bootstrap resamples (over the scope's questions) where the gap still holds.
+    """v2.0 confidence, for verifying stored v2.0 runs; current runs use `gap_stability`. Its rule
+    differs from the detector's (answers that omit you count as losses to a competitor).
     None for gap types the visibility cells don't measure (representation, source)."""
     if gap.gap_type not in SCORED_GAP_TYPES:
         return None
@@ -173,24 +222,92 @@ def gap_probability(
     return r6(holds / n_bootstrap)
 
 
+def _in_gap_scope(obs: Observation, gap: Gap) -> bool:
+    scope = scope_of(gap)
+    if scope.get("provider_id"):
+        return obs.provider_id == scope["provider_id"]
+    if scope.get("intent_type"):
+        return obs.intent_type == scope["intent_type"]
+    return True
+
+
+def gap_stability(
+    observations: Sequence[Observation],
+    gap: Gap,
+    self_id: str,
+    config: DetectionConfig | None = None,
+    *,
+    n_bootstrap: int = DEFAULT_N_BOOTSTRAP,
+    base_seed: int = DEFAULT_BASE_SEED,
+) -> float | None:
+    """Share of bootstrap resamples (over the scope's questions) where the GapDetector rule still
+    fires, on the same mentions and ranks the detector used. None for gap types whose evidence
+    isn't in the scored answers (representation, source)."""
+    if gap.gap_type not in SCORED_GAP_TYPES:
+        return None
+    config = config or DetectionConfig()
+    rival = str(gap.detail.get("competitor_id", ""))
+    # Per question: answers, answers naming you, sum of your ranks, answers naming both, rival ahead.
+    counts: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0, 0])
+    for obs in observations:
+        if not _in_gap_scope(obs, gap):
+            continue
+        row = counts[obs.query_id]
+        row[0] += 1
+        own = obs.mention_of(self_id)
+        if own is None:
+            continue
+        row[1] += 1
+        row[2] += own.rank
+        other = obs.mention_of(rival) if gap.gap_type == "competitive" else None
+        if other is not None:
+            row[3] += 1
+            row[4] += other.rank < own.rank
+    if not counts:
+        return None
+    rows = [counts[q] for q in sorted(counts)]
+
+    def fires(sample: list[list[int]]) -> bool:
+        n, named, ranks, both, behind = (sum(col) for col in zip(*sample, strict=True))
+        if gap.gap_type == "presence":
+            return named / n <= config.presence_threshold
+        if gap.gap_type == "prominence":
+            return (
+                named > 0
+                and named / n >= config.prominence_coverage_threshold
+                and ranks / named >= config.prominence_rank_threshold
+            )
+        return (
+            both > 0
+            and both / n >= config.competitive_co_occurrence_threshold
+            and behind / both >= config.competitive_beat_threshold
+        )
+
+    rng = rng_for(base_seed, gap.gap_id, "gap")
+    return r6(sum(fires(rng.choices(rows, k=len(rows))) for _ in range(n_bootstrap)) / n_bootstrap)
+
+
 def calibrated_priors(
     outcomes: Iterable[Mapping], priors: Mapping[str, float] = UPTAKE_PRIOR, *, strength: float = 3.0
 ) -> dict[str, float]:
     """Update each action's uptake prior from measured outcomes in the impact ledger.
 
-    Each outcome: {"action", "opportunity_vi", "measured_delta"}. The observed uptake of one
-    outcome is measured_delta / opportunity_vi, clipped to [0, 1]; the prior is shrunk towards
-    the mean observed uptake with `strength` pseudo-observations of the prior, so one noisy
-    result can't swing it. Deterministic: same ledger, same priors.
+    Each outcome: {"action", "opportunity_vi", "measured_delta"}. An action's observed uptake is
+    its total measured change / its total opportunity, falls included, and the prior is shrunk
+    towards it with `strength` pseudo-observations. Only the result is limited to [0, 1]:
+    limiting each outcome first would drop the falls, keep the rises and so learn from noise that
+    useless actions work. Deterministic: same ledger, same priors.
     """
-    observed: dict[str, list[float]] = defaultdict(list)
+    observed: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for o in outcomes:
         opp = float(o.get("opportunity_vi") or 0.0)
         action = str(o.get("action") or "")
         if opp <= 0 or action not in priors or o.get("measured_delta") is None:
             continue
-        observed[action].append(min(1.0, max(0.0, float(o["measured_delta"]) / opp)))
+        observed[action].append((float(o["measured_delta"]), opp))
     out = dict(priors)
-    for action, values in observed.items():
-        out[action] = r6((strength * priors[action] + math.fsum(values)) / (strength + len(values)))
+    for action, pairs in observed.items():
+        uptake = math.fsum(d for d, _ in pairs) / math.fsum(p for _, p in pairs)
+        shrunk = (strength * priors[action] + len(pairs) * uptake) / (strength + len(pairs))
+        out[action] = r6(min(1.0, max(0.0, shrunk)))
     return out

@@ -197,3 +197,144 @@ Error logs shall be sufficient to reconstruct the failure path without exposing 
 - Preserve successful results when individual providers fail.
 
 ## Data requirements (ER diagram and entities)
+
+This section describes the data the system holds today. With `DATABASE_URL` set, the entities that have a table below are
+in PostgreSQL and the rest are files under `DATA_DIR`; without it, everything is a file. The tables hold whole records as
+JSON rather than the normalised design in [DESIGN_v1.md §2](../DESIGN_v1.md#2-data-model) (decision 13 there says why).
+
+### ER diagram
+
+```mermaid
+erDiagram
+    BRAND ||--o{ COMPETITOR : tracks
+    BRAND ||--o| QUESTION_SET : customises
+    BRAND ||--o{ JOB : requests
+    BRAND ||--o{ RUN : has
+    BRAND ||--o| SCHEDULE : repeats
+    RUN |o--o{ AI_REQUEST : sends
+    BRAND ||--o{ BOARD_CARD : organises
+    BRAND ||--o{ CAMPAIGN : owns
+    BRAND ||--o{ IMPACT_ENTRY : records
+    BRAND ||--o{ CONNECTED_ACCOUNT : connects
+    BRAND ||--o{ AUDIT_ENTRY : logs
+    JOB |o--o| RUN : produces
+    RUN ||--|{ OBSERVATION : contains
+    OBSERVATION ||--o{ MENTION : names
+    RUN ||--o{ GAP : reveals
+    GAP ||--o{ RECOMMENDATION : justifies
+    RECOMMENDATION ||--o{ CAMPAIGN : becomes
+    CAMPAIGN ||--o{ VARIANT : has
+    CAMPAIGN ||--o{ ASSET : has
+    CAMPAIGN ||--o{ DELIVERABLE : has
+    CAMPAIGN ||--o{ DISTRIBUTION_EVENT : attempts
+    IMPACT_ENTRY ||--o{ EVALUATION : "is checked by"
+
+    BRAND {
+        string brand_key PK
+        string name
+        string category
+        list cities
+        list aliases
+    }
+    RUN {
+        uuid run_id PK
+        string brand_key FK
+        string status
+        string data_origin
+        string comparability_key
+        object analysis_result
+        object metrics_v2
+        object admission
+    }
+    OBSERVATION {
+        string observation_id PK "unique within a run"
+        string query_id
+        string provider_id
+        string model_version
+        string response_text
+        bool scored
+    }
+    MENTION {
+        string entity_id
+        int rank
+        int char_start
+        int char_end
+    }
+    GAP {
+        string gap_id PK "same gap, same id in every run"
+        string gap_type
+        list evidence_refs
+        object detail
+    }
+    RECOMMENDATION {
+        string recommendation_id PK
+        string gap_id FK "never empty"
+        string action
+        float priority
+        float confidence
+    }
+    CAMPAIGN {
+        string campaign_id PK
+        string recommendation_id FK
+        string gap_id FK
+        string status
+    }
+    DISTRIBUTION_EVENT {
+        string event_id PK
+        string channel
+        string outcome
+        string content_hash
+    }
+    IMPACT_ENTRY {
+        string ledger_id PK
+        string pre_run_id FK
+        string suggestion_key
+        object prediction
+    }
+```
+
+### Entities and where they are stored
+
+| Entity | What it is | File in `DATA_DIR` | PostgreSQL table |
+|---|---|---|---|
+| Brand, Competitor | Name, category, cities, audiences, aliases and up to 10 competitors | `brands.json` (the 3 pilot brands are defined in code) | `brands` |
+| Question set | The customer's edited questions; no file means the template defaults | `questions/<brand>.json` | `brand_documents` |
+| Confirmed facts, Rival choices | What the owner confirmed about the business, and which suggested rivals they track or dismissed | `facts/<brand>.json`, `rivals/<brand>.json` | `brand_documents` |
+| Job | One queued or running task, with its progress and error | `jobs/<job_id>.json` (last 100 finished) | `jobs` |
+| Run | One completed measurement: scores, intervals, gaps, recommendations and every setting used | `tracking/<brand>.jsonl`, one line per run | `runs` |
+| Observation, Mention | One AI answer in full, and the tracked names found in it with their positions | `tracking/<brand>/<run_id>.observations.jsonl` | `observations` |
+| Gap, Recommendation | A detected weakness with its evidence, and the actions suggested for it | inside the run | inside `runs` |
+| Board card | The column a recommendation has been moved to | `boards/<brand>.json` | `brand_documents` |
+| Campaign, Variant, Asset, Deliverable, Distribution event | Drafted copy and images, the approval, and every publish attempt | `campaigns/<brand>/<campaign_id>.json`, images in `media/<campaign_id>/` | file only |
+| Impact entry, Evaluation | A completed action, the gain predicted at that moment, and each later check | `impact/<brand>.jsonl` | `impact_events` |
+| Connected account | A brand's social account; tokens are encrypted | `accounts/<brand>.json` | file only |
+| Audit entry | Who created, edited, approved, published or deleted what | `audit/<brand>.jsonl` | file only |
+| Schedule | How often a brand is measured again, with which AIs, and when next | `schedules.json` | `schedules` |
+| AI request | Model version, time, tokens, list price and error of one request to an AI; never the key or the text | `calls/<year-month>.jsonl` | `llm_calls` |
+| Unfinished run | Answers saved while a run is still collecting | `collecting/<brand>/<run_id>.jsonl` | `journal` |
+
+`metrics/<brand>/` (table `run_metrics`) caches scores recalculated under a newer metric version, beside the originals,
+which never change. It can be deleted and is rebuilt on read.
+
+### Data rules
+
+- Every recommendation shall carry a non-empty `gap_id`, and a campaign shall not be created without one (AC-7).
+- Every gap shall list the observations that support it.
+- Raw answers shall be stored separately from the scores derived from them (AC-4).
+- Scores, gaps and recommendations shall use only observations with `scored = true`, meaning the question does not name
+  the brand. Brand-named questions are off by default; when a customer enables one, its answers are kept as evidence
+  only.
+- Run history shall be append-only. Recalculated scores go to the cache and never replace the stored run.
+- A run shall store its questions' hash, sampling settings, model versions, alias table, thresholds and random seed, so
+  its numbers can be recomputed from the stored answers.
+- A run containing any synthetic answer shall be labelled `synthetic`, never `live`.
+- `brand_key` shall not change when a brand is renamed, because stored runs refer to it.
+
+### Retention, deletion and privacy
+
+- Runs are kept until the brand is deleted. Nothing expires automatically except finished jobs beyond the latest 100.
+- Deleting a brand removes its runs, answers, questions, board, impact entries, campaigns, images, accounts and audit
+  log. Its job records remain until they are pruned. Pilot brands cannot be deleted.
+- Provider keys are read from environment variables and are never written to `DATA_DIR`. Social account tokens are
+  stored only when `SECRET_KEY` is set, and are encrypted with it.
+- The system stores business facts and AI answers. It does not collect customer or visitor data.

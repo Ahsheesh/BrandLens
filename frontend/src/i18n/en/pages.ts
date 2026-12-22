@@ -266,7 +266,9 @@ export const pages = {
   "ais.usage.tokensPartial": "Recorded for {known} of {runs} checks; older checks only kept request counts.",
   "ais.usage.latency": "Average answer time: {s} s",
   "ais.usage.lastUsed": "Last used {when}",
-  "ais.usage.campaignNote": "Campaign drafting also calls Gemini or Groq; those requests aren't counted here.",
+  "ais.usage.cost": "About {cost} at list prices for {n} answers. Free plans charge nothing.",
+  "ais.usage.images": "Campaign image requests: {n}",
+  "ais.usage.countNote": "Retries, cancelled checks and campaign drafting are counted. Checks from before the request log existed count one request per answer, so their real number may be higher.",
 
   // ---------------------------------------------------------------- Landing page (public marketing site at "/")
   // Recreates the team's live demo site for BrandVisibility. "BrandVisibility", brand names (Ashok

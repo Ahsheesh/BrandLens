@@ -5,7 +5,6 @@ from app.analysis.types import (
     DetectionConfig,
     EntityMention,
     Observation,
-    PromptedObservation,
     SourcePage,
 )
 
@@ -200,106 +199,37 @@ def test_page_that_is_not_a_source_gap(changes):
     assert source_gaps([_page(**changes)]) == []
 
 
-def test_representation_gap_fires_on_disagreement_with_profile():
-    config = DetectionConfig(representation_disagreement_threshold=0.5)
-    prompted = [
-        PromptedObservation("p1", "q1", "gemini", "identity", frozenset({"software"})),
-        PromptedObservation("p2", "q2", "groq", "identity", frozenset({"software"})),
-    ]
-    expected = frozenset({"perfume", "fragrance"})
-    gaps = detect_gaps(
-        [],
-        BRAND,
-        frozenset({COMP_A}),
-        config,
-        prompted_observations=prompted,
-        expected_attributes=expected,
-    )
-    representation = gaps_of_type(gaps, "representation")
-    assert len(representation) == 1
-    assert representation[0].detail["disagreement_rate"] == pytest.approx(1.0)
+def _check(fact="hours", wrong=3, right=1, readings=2):
+    stated = wrong + right
+    return {
+        "fact": fact, "wrong": wrong, "right": right, "unclear": 0, "stated": stated, "readings": readings,
+        "wrong_share": wrong / stated if stated else None, "ci": [0.2, 0.9] if stated else None,
+        "evidence_refs": [f"gemini:p0-s{i}" for i in range(wrong)],
+    }
 
 
-def test_representation_gap_fires_on_disagreement_between_providers():
-    config = DetectionConfig(representation_disagreement_threshold=0.99)
-    prompted = [
-        PromptedObservation("p1", "q1", "gemini", "identity", frozenset({"perfume"})),
-        PromptedObservation("p2", "q2", "groq", "identity", frozenset({"cologne_brand"})),
-        PromptedObservation("p3", "q3", "claude", "identity", frozenset({"perfume", "attar"})),
-    ]
-    expected = frozenset({"perfume"})
-    gaps = detect_gaps(
-        [],
-        BRAND,
-        frozenset({COMP_A}),
-        config,
-        prompted_observations=prompted,
-        expected_attributes=expected,
-    )
-    representation = gaps_of_type(gaps, "representation")
-    assert len(representation) == 1
-    assert representation[0].detail["disagree_with_each_other"] is True
+def _representation(*checks, config=None):
+    return gaps_of_type(detect_gaps([], BRAND, frozenset({COMP_A}), config, fact_checks=checks), "representation")
 
 
-def test_representation_gap_absent_when_consistent_and_matching():
-    config = DetectionConfig(representation_disagreement_threshold=0.5)
-    prompted = [
-        PromptedObservation("p1", "q1", "gemini", "identity", frozenset({"perfume"})),
-        PromptedObservation("p2", "q2", "groq", "identity", frozenset({"perfume"})),
-    ]
-    expected = frozenset({"perfume"})
-    gaps = detect_gaps(
-        [],
-        BRAND,
-        frozenset({COMP_A}),
-        config,
-        prompted_observations=prompted,
-        expected_attributes=expected,
-    )
-    assert gaps_of_type(gaps, "representation") == []
+def test_representation_gap_per_wrong_fact_with_only_the_wrong_answers_as_evidence():
+    hours, price = _representation(_check(), _check("price:vada pav", 2, 1))
+    assert hours.detail["fact"] == "hours"
+    assert hours.detail["disagreement_rate"] == pytest.approx(0.75)
+    assert hours.evidence_refs == ("gemini:p0-s0", "gemini:p0-s1", "gemini:p0-s2")
+    assert hours.gap_id != price.gap_id
+    # same fact, new numbers: same gap
+    assert _representation(_check(wrong=4, right=0))[0].gap_id == hours.gap_id
+
+
+def test_representation_gap_needs_enough_answers_and_a_high_enough_share():
+    assert _representation(_check(wrong=2, right=0)) == []  # only 2 answers state it
+    assert _representation(_check(wrong=1, right=3)) == []  # 25% wrong
+    assert _representation(_check(wrong=0, right=0)) == []
+    assert len(_representation(_check(wrong=1, right=3), config=DetectionConfig(representation_disagreement_threshold=0.2))) == 1
 
 
 def test_no_gaps_ever_marked_inferred_by_the_deterministic_rules():
     observations = [obs("o1", "q1", "gemini", [])]
     gaps = detect_gaps(observations, BRAND, frozenset({COMP_A}))
     assert all(g.is_inferred is False for g in gaps)
-
-
-# --- REPRESENTATION: providers disagreeing with each other is a *rate* (plan D5) ---------------
-
-
-def _rep_gaps(claim_sets, config=None):
-    config = config or DetectionConfig(representation_disagreement_threshold=0.99)
-    prompted = [
-        PromptedObservation(f"p{i}", f"q{i}", "gemini", "identity", frozenset(s)) for i, s in enumerate(claim_sets)
-    ]
-    # expected overlaps every set, so only the between-providers rule can fire
-    expected = frozenset().union(*map(frozenset, claim_sets))
-    gaps = detect_gaps(
-        [], BRAND, frozenset({COMP_A}), config, prompted_observations=prompted, expected_attributes=expected
-    )
-    return gaps_of_type(gaps, "representation")
-
-
-def test_representation_uniform_claims_no_gap():
-    assert _rep_gaps([{"perfume"}] * 6) == []
-
-
-def test_representation_mixed_claims_under_threshold_no_gap():
-    # 6 claim-bearing answers, 2 distinct sets → 0.33 <= 0.5: one paraphrase isn't a gap
-    sets = [{"perfume"}] * 5 + [{"perfume", "attar"}]
-    assert _rep_gaps(sets) == []
-    # and fewer than 3 claim-bearing answers never counts, however mixed
-    assert _rep_gaps([{"perfume"}, {"attar"}]) == []
-
-
-def test_representation_mixed_claims_above_threshold_gap():
-    sets = [{"perfume"}, {"attar"}, {"perfume", "attar"}, {"perfume"}]  # 3 distinct / 4 = 0.75
-    rep = _rep_gaps(sets)
-    assert len(rep) == 1
-    assert rep[0].detail["disagree_with_each_other"] is True
-    assert len(rep[0].detail["distinct_claim_sets"]) == 3
-    assert rep[0].detail["disagreement_rate"] == 0.0
-    # the threshold is configurable
-    assert _rep_gaps(sets, DetectionConfig(representation_disagreement_threshold=0.99,
-                                           representation_distinct_rate_threshold=0.8)) == []

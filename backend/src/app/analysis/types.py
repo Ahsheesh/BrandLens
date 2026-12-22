@@ -88,23 +88,6 @@ GapType = Literal["presence", "prominence", "representation", "competitive", "so
 
 
 @dataclass(frozen=True)
-class PromptedObservation:
-    """One prompted-subset (brand-named) observation, reduced to its deterministically
-    alias-matched attribute/category claims — the REPRESENTATION gap's input (DESIGN §5.2).
-
-    `claimed_attributes` is produced the same way EntityMention is: alias-table lookup
-    against a fixed attribute vocabulary (e.g. category descriptors), not an LLM judgment —
-    keeping gap detection deterministic per PRD §11.2.
-    """
-
-    observation_id: str
-    query_id: str
-    provider_id: str
-    intent_type: str
-    claimed_attributes: frozenset[str] = frozenset()
-
-
-@dataclass(frozen=True)
 class SourcePage:
     """One web page AI answers cited, as the SOURCE rule sees it (docs/METRICS_v2.md §11).
     Built by `source_map.build_source_map` from a source check, never from a tracking run."""
@@ -141,7 +124,7 @@ class Gap:
 # Detail keys that identify WHICH gap this is (its scope), as opposed to the measured
 # rates. The gap_id hashes only these, so the same gap keeps the same id across runs
 # even as its coverage/beat-rate numbers move.
-GAP_SCOPE_KEYS: tuple[str, ...] = ("scope", "provider_id", "intent_type", "competitor_id", "page_id")
+GAP_SCOPE_KEYS: tuple[str, ...] = ("scope", "provider_id", "intent_type", "competitor_id", "fact", "page_id")
 
 
 def make_gap_id(gap_type: str, detail: dict) -> str:
@@ -163,9 +146,11 @@ class DetectionConfig:
     prominence_rank_threshold: int = 4  # "mean rank >= 4"
     competitive_co_occurrence_threshold: float = 0.30  # θ_co
     competitive_beat_threshold: float = 0.60  # θ_beat
-    representation_disagreement_threshold: float = 0.5  # not in Decisions Log — starting assumption
-    # Providers "disagree with each other" only when the share of distinct claim sets among the
-    # claim-bearing prompted answers exceeds this (and there are >= 3 such answers). A single odd
-    # answer out of many no longer fires the gap — starting assumption, like the one above.
+    # REPRESENTATION fires for a fact when at least this share of the brand-named answers that state
+    # it get it wrong, and at least `representation_min_claim_bearing` answers state it. Not in the
+    # Decisions Log — starting assumptions.
+    representation_disagreement_threshold: float = 0.5
+    # Unused since Truth Check compares answers with confirmed facts instead of with each other.
+    # Kept because stored runs carry it and `DetectionConfig(**stored)` must still load them.
     representation_distinct_rate_threshold: float = 0.5
     representation_min_claim_bearing: int = 3
