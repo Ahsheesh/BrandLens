@@ -15,6 +15,8 @@ The prediction is frozen at that moment, so a later check compares against what 
 expected *before* the result was known. Evaluations are recomputed on demand by the pure
 `app.analysis.impact.evaluate` (deterministic), and appended after every new run as an
 audit trail of what the app said when.
+
+Planned experiments (`app.tracking.experiments`) keep their own event types in the same log.
 """
 
 from __future__ import annotations
@@ -29,7 +31,6 @@ from pathlib import Path
 from app import db, paths
 from app.analysis.impact import evaluate
 from app.analysis.types import Gap
-from app.analysis.visibility import MetricConfig
 from app.db import tables
 from app.recommendation.opportunity import calibrated_priors, scope_of
 
@@ -163,15 +164,24 @@ def on_board_change(brand_key: str, before: dict, after: dict, context: dict | N
         return card.get("column") if isinstance(card, dict) else None
 
     with _LOCK:
+        finished: set[str] = set()
+        reopened: set[str] = set()
         open_by_key = {e["suggestion_key"]: e for e in entries(brand_key) if not e.get("closed_at")}
         for key in sorted(set(before) | set(after)):
             was, now = column(before, key) == "done", column(after, key) == "done"
-            if now and not was and key not in open_by_key:
-                entry = _new_entry(brand_key, key, context)
+            if now and not was:
+                entry = _new_entry(brand_key, key, context) if key not in open_by_key else None
                 if entry is not None:
                     _append(brand_key, entry)
-            elif was and not now and key in open_by_key:
-                _append(brand_key, {"type": "action_reopened", "ledger_id": open_by_key[key]["ledger_id"], "at": _now()})
+                finished.add(key)
+            elif was and not now:
+                if key in open_by_key:
+                    _append(brand_key, {"type": "action_reopened", "ledger_id": open_by_key[key]["ledger_id"], "at": _now()})
+                reopened.add(key)
+        if finished or reopened:
+            from app.tracking import experiments
+
+            experiments.on_card_change(brand_key, finished, reopened)
 
 
 def _runs(brand_key: str) -> list[dict]:
@@ -189,7 +199,9 @@ def _runs(brand_key: str) -> list[dict]:
             continue
         runs.append({
             "run_id": light.get("run_id"),
+            "started_at": light.get("collection_started_at"),
             "completed_at": light.get("collection_completed_at"),
+            "samples": (light.get("sampling_config") or {}).get("samples_per_query"),
             "admissible": (light.get("admission") or {}).get("admissible", True),
             "cells": m["cells"],
             "gap_ids": [g.get("gap_id") for g in light.get("gaps") or [] if isinstance(g, dict)],
@@ -198,7 +210,9 @@ def _runs(brand_key: str) -> list[dict]:
 
 
 def evaluate_all(brand_key: str) -> list[dict]:
-    """Every entry with its current evaluation (deterministic, recomputed from the runs)."""
+    """Every entry with its current evaluation (deterministic, recomputed from the runs).
+    `experiment_id` is set when a planned experiment tests the same fix: its verdict is the one to
+    show, and this early reading of an unfinished test is not."""
     from app.brands.registry import get_brand
 
     try:
@@ -208,9 +222,13 @@ def evaluate_all(brand_key: str) -> list[dict]:
     all_entries = entries(brand_key)
     if not all_entries:
         return []
+    from app.tracking import experiments
+
     runs = _runs(brand_key)
+    tested = experiments.of_entries(load_events(brand_key), all_entries)
     return [
-        {**e, "evaluation": evaluate(e, runs, competitors, other_entries=all_entries)}
+        {**e, "experiment_id": tested.get(e["ledger_id"]),
+         "evaluation": evaluate(e, runs, competitors, other_entries=all_entries)}
         for e in all_entries
     ]
 
@@ -232,30 +250,13 @@ def record_evaluations(brand_key: str, run_id: str) -> None:
         })
 
 
-def outcomes(evaluated: list[dict]) -> list[dict]:
-    """Settled outcomes for prior calibration: a verdict, not confounded, and a fair baseline
-    (a reused one is biased towards a rise). Predictions made under an older metric version are
-    left out: their opportunity was calculated differently, so the ratio would mix two scales."""
-    current = MetricConfig().config_hash()
-    out = []
-    for item in evaluated:
-        ev = item.get("evaluation") or {}
-        if ev.get("status") not in VERDICTS or ev.get("baseline") == "reused":
-            continue
-        if (item.get("prediction") or {}).get("metric_config_hash") != current:
-            continue
-        out.append({
-            "action": item.get("action"),
-            "opportunity_vi": (item.get("prediction") or {}).get("opportunity_vi"),
-            "measured_delta": ev.get("measured_overall"),
-        })
-    return out
-
-
 def current_priors(brand_key: str) -> dict[str, float]:
-    """Uptake priors recalibrated from this brand's settled outcomes (= the defaults when none)."""
+    """Uptake priors recalibrated from this brand's decided experiments (= the defaults when none).
+    Unplanned entries don't teach: their one verdict can come a day after the action."""
+    from app.tracking import experiments
+
     try:
-        return calibrated_priors(outcomes(evaluate_all(brand_key)))
+        return calibrated_priors(experiments.outcomes(brand_key))
     except (OSError, ValueError) as exc:
         log.warning("Could not recalibrate priors for %s: %s", brand_key, exc)
         return calibrated_priors([])

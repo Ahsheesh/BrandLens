@@ -14,10 +14,11 @@ import random
 from collections import defaultdict
 from dataclasses import dataclass
 
+from app.analysis.visibility import question_key
 from app.brands.registry import BrandConfig
 from app.collection.providers.synthetic import _seed, _title
 from app.collection.sources.page_reader import PageResult
-from app.collection.sources.web_search import DEMO, Citation, SearchAnswer
+from app.collection.sources.web_search import DEMO, Citation, SearchAnswer, canonical_url, page_id
 from app.collection.trace import CallContext
 
 MODEL_VERSION = "demo-web-v1"
@@ -59,9 +60,12 @@ class DemoSearch:
 
     provider_id = DEMO
 
-    def __init__(self, brand: BrandConfig):
+    def __init__(self, brand: BrandConfig, *, listed_on: str | None = None, listed_for: frozenset[str] = frozenset()):
+        """`listed_on`: a page (id) that names the brand since a practice experiment's fix. Answers to
+        the `listed_for` questions then pick the brand up from it."""
         self._brand = brand
         self._pages = demo_pages(brand)
+        self._listed_on, self._listed_for = listed_on, listed_for
         self._asked: dict[str, int] = defaultdict(int)
 
     def pace_seconds(self) -> float:
@@ -75,7 +79,8 @@ class DemoSearch:
         cited = order[: rng.randint(1, 3)]
         named: dict[str, DemoPage] = {}
         for page in cited:
-            for name in page.names:
+            listed = question_key(question) in self._listed_for and page_id(canonical_url(page.url)) == self._listed_on
+            for name in ((self._brand.name,) if listed else ()) + page.names:
                 named.setdefault(name, page)
 
         text = "Here is what I found on the web:\n\n" if named else "I could not find clear recommendations. "

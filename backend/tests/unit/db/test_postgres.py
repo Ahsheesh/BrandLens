@@ -262,3 +262,24 @@ def test_source_checks_read_back_the_same_from_files_and_from_the_database(pg):
     assert source_store.load_answers(BRAND, "src-none") is None
     store.delete_brand_data(BRAND)
     assert source_store.load_all(BRAND) == []
+
+
+def test_an_experiment_lives_in_the_database(pg):
+    from app.pipeline.runner import run_pipeline
+    from app.tracking import experiments
+    from app.tracking.brief import weekly_brief
+
+    brand = "gajanan_vada_pav"
+    snap = run_pipeline(brand, providers="synthetic", samples=2)
+    e = experiments.lock(
+        brand, surface="answers", recommendation_id=snap["recommendations"][0]["recommendation_id"],
+        baseline_checks=1, followup_checks=1, wait_days=0,
+    )
+    run_pipeline(brand, providers="synthetic", samples=2)
+    experiments.record_fix(brand, e["experiment_id"])
+    run_pipeline(brand, providers="synthetic", samples=2)
+    decided = experiments.get(brand, e["experiment_id"])
+    assert decided["state"]["phase"] == "decided"
+    # Read back exactly as decided.
+    assert experiments.get(brand, e["experiment_id"])["state"]["result"] == decided["state"]["result"]
+    assert weekly_brief(brand, [])["changed"]

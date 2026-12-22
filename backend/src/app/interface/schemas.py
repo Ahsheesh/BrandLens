@@ -775,7 +775,99 @@ class ImpactEntry(_OpenModel):
     campaign_id: str | None
     pre_run_id: str | None
     prediction: dict[str, Any]
+    experiment_id: str | None = Field(default=None, description="The planned experiment that tests this fix, if any")
     evaluation: ImpactEvaluation
+
+
+class ExperimentRequest(BaseModel):
+    surface: Literal["answers", "web"] = Field(description="answers: normal runs. web: source checks, a separate number")
+    recommendation_id: str
+    targets: list[str] | None = Field(default=None, max_length=60, description="Question keys; null for the proposed ones")
+    baseline_checks: int = Field(default=3, ge=1, le=6)
+    followup_checks: int = Field(default=3, ge=1, le=6)
+    wait_days: int = Field(default=14, ge=0, le=90, description="Days after the fix before a check counts")
+    check_every_days: int = Field(default=7, ge=1, le=30, description="Web only; runs follow the brand's schedule")
+
+
+class ExperimentQuestion(BaseModel):
+    key: str
+    text: str
+    intent_type: str
+    in_gap: bool = Field(description="The fix's gap is about this question")
+    target: bool
+
+
+class PlannedMde(BaseModel):
+    value: float | None = Field(description="VI points; null when past checks give nothing to estimate it from")
+    method: Literal["history", "within_check"] | None = Field(description="within_check ignores drift, so it is optimistic")
+
+
+class ExperimentPlan(_OpenModel):
+    surface: Literal["answers", "web"]
+    action: str
+    competitor_id: str | None
+    recommendation_id: str
+    gap_id: str
+    page: dict[str, Any] | None
+    targets: list[str]
+    comparison: list[str]
+    questions: list[ExperimentQuestion]
+    providers: list[str]
+    live: bool
+    samples: int
+    baseline_checks: int
+    followup_checks: int
+    wait_days: int
+    check_every_days: int
+    followup_days: int = Field(description="Days after the wait until the deadline")
+    planned_mde: PlannedMde
+    requests: int = Field(description="AI requests for all planned checks, without retries")
+
+
+class ExperimentResult(_OpenModel):
+    verdict: str = Field(description="As in ImpactEvaluation.status, or insufficient_data with a `reason`")
+    reason: Literal["no_checks", "model_changed", "too_few_matches"] | None
+    clear: bool = Field(description="The change and its difference from the comparison questions both exclude 0")
+    everything_moved: bool = Field(description="The comparison questions moved the same way")
+    primary: MatchedComparison | None
+    comparison: dict[str, Any] | None
+    difference: float | None
+    difference_ci95: list[float] | None
+    confounded_by: list[str]
+    dropped_providers: list[str]
+    decided_at: str
+
+
+class ExperimentState(_OpenModel):
+    phase: Literal["baseline", "ready", "waiting", "followup", "decided", "stopped"]
+    reason: Literal["owner", "fix_undone", "no_baseline"] | None
+    baseline_ids: list[str]
+    followup_ids: list[str]
+    done_at: str | None
+    wait_until: str | None
+    deadline: str | None
+    result: ExperimentResult | None
+
+
+class ExperimentOut(ExperimentPlan):
+    experiment_id: str
+    locked_at: str
+    stopped_at: str | None
+    state: ExperimentState
+
+
+class BriefItem(_OpenModel):
+    kind: str
+
+
+class BriefOut(BaseModel):
+    brand_key: str
+    generated_at: str
+    run_id: str | None
+    data_origin: str | None
+    changed: list[BriefItem]
+    wrong: list[BriefItem]
+    next: BriefItem
 
 
 class ImpactResponse(_OpenModel):

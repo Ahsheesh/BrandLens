@@ -11,7 +11,8 @@ so the same brand/query-set/sample count/round always reproduces the same answer
 
 Brand presence probability comes from a per-brand demo profile (so each pilot shows a
 different gap picture) and rises by +0.07 per `round` after the first, so repeated demo
-runs show a visible trend.
+runs show a visible trend. While a planned practice experiment runs, that drift is frozen and, once
+its fix is done, only the experiment's target questions rise (`boosted`).
 """
 
 from __future__ import annotations
@@ -23,10 +24,12 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
+from app.analysis.visibility import question_key
 from app.collection.types import CollectionResult, LLMProvider, QuotaState, SamplingParams
 
 MODEL_VERSION = "synthetic-v1"
 ROUND_PRESENCE_STEP = 0.07
+BOOST = 0.45
 _MAX_PRESENCE = 0.95
 
 
@@ -129,9 +132,11 @@ def _title(text: str) -> str:
 class SyntheticProvider(LLMProvider):
     """SYNTHETIC offline demo generator — see module docstring. Never a real model."""
 
-    def __init__(self, brand: Any = None, round: int = 1, facts: dict | None = None):  # noqa: A002 - contract name
+    def __init__(self, brand: Any = None, round: int = 1, facts: dict | None = None,
+                 drift_round: int | None = None, boosted: frozenset[str] = frozenset()):  # noqa: A002 - contract name
         self._brand = brand
         self._facts = facts or {}
+        self._boosted = boosted  # question keys
         self._round = max(1, int(round))
         self._calls: dict[str, int] = defaultdict(int)
 
@@ -153,7 +158,7 @@ class SyntheticProvider(LLMProvider):
         ]
 
         profile = _PROFILES.get(self._brand_key, _DEFAULT_PROFILE)
-        presence = profile.presence + ROUND_PRESENCE_STEP * (self._round - 1)
+        presence = profile.presence + ROUND_PRESENCE_STEP * ((drift_round or self._round) - 1)
         self._profile = _Profile(min(_MAX_PRESENCE, presence), profile.rank_range, profile.passing_share)
 
     @property
@@ -263,7 +268,10 @@ class SyntheticProvider(LLMProvider):
         # Brand presence (only when a brand is known and the prompt doesn't already name it).
         passing_name: str | None = None
         brand = self._brand_name
-        if brand and brand.lower() not in lowered and rng.random() < self._profile.presence:
+        presence = self._profile.presence
+        if self._boosted and question_key(prompt) in self._boosted:
+            presence = min(_MAX_PRESENCE, presence + BOOST)
+        if brand and brand.lower() not in lowered and rng.random() < presence:
             if rng.random() < self._profile.passing_share:
                 passing_name = brand
             else:

@@ -25,6 +25,7 @@ from app.interface.schemas import (
     AccountStatusOut,
     AccountTestResponse,
     BoardState,
+    BriefOut,
     BrandDeleteResponse,
     BrandFacts,
     BrandFactsIn,
@@ -39,6 +40,9 @@ from app.interface.schemas import (
     CreateCampaignResponse,
     DeliverablePatch,
     HealthResponse,
+    ExperimentOut,
+    ExperimentPlan,
+    ExperimentRequest,
     ImpactResponse,
     Job,
     ManualAccountRequest,
@@ -134,6 +138,11 @@ TAGS = [
         "header when the server sets ADMIN_TOKEN; without ADMIN_TOKEN only the sandbox, export and WhatsApp "
         "channels can be used. Every publish attempt, including refused ones, is logged.",
     },
+    {
+        "name": "experiments",
+        "description": "Planned before/after tests of one fix: questions, checks and decision date are locked first.",
+    },
+    {"name": "brief", "description": "The weekly brief: what changed, what is wrong, the one thing to do next."},
     {
         "name": "accounts",
         "description": "Per-brand connected social accounts (Details → Connected accounts): OAuth Connect buttons "
@@ -238,7 +247,22 @@ def _has_setup(brand_key: str) -> bool:
     return True
 
 
-scheduler = Scheduler(jobs, _finish_run, _has_setup)
+def _queue_source_check(brand_key: str, provider_id: str, samples: int) -> dict[str, Any]:
+    """ValueError with the reason when it can't start now."""
+    from app.pipeline import source_check
+
+    reason = source_check.why_not(brands_registry.get_brand(brand_key), provider_id, samples)
+    if reason:
+        raise ValueError(reason)
+
+    def task(on_progress: Any) -> dict[str, Any]:
+        check = source_check.run_source_check(brand_key, provider_id=provider_id, samples=samples, on_progress=on_progress)
+        return {"message": f"Source check done: {len(check['pages'])} pages cited"}
+
+    return jobs.submit_task(brand_key, kind="source_check", fn=task, message="Queued: source check")
+
+
+scheduler = Scheduler(jobs, _finish_run, _has_setup, _queue_source_check)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -787,7 +811,7 @@ def get_impact(brand_key: str) -> dict[str, Any]:
     a plain verdict, plus robustness checks (untargeted questions, competitors' drift, placebo
     rate) and `confounded` when another action overlapped. Measured change after, not proof of
     cause. Also returns the uptake priors recalibrated from settled outcomes."""
-    from app.recommendation.opportunity import UPTAKE_PRIOR, calibrated_priors
+    from app.recommendation.opportunity import UPTAKE_PRIOR
     from app.tracking import impact_ledger
 
     _brand_or_404(brand_key)
@@ -795,7 +819,7 @@ def get_impact(brand_key: str) -> dict[str, Any]:
     return {
         "brand_key": brand_key,
         "entries": evaluated,
-        "priors": {"default": dict(UPTAKE_PRIOR), "calibrated": calibrated_priors(impact_ledger.outcomes(evaluated))},
+        "priors": {"default": dict(UPTAKE_PRIOR), "calibrated": impact_ledger.current_priors(brand_key)},
     }
 
 
@@ -1006,26 +1030,96 @@ def start_source_check(
     A live check spends quota or money, so it needs the admin token when one is set; practice data
     is always open. Asking again while one is waiting or running returns that one."""
     body = body or SourceCheckRequest()
-    brand = _brand_or_404(brand_key)
-    sources = _source_check()
+    _brand_or_404(brand_key)
     _admin_if(body.provider_id != "demo", x_admin_token)
     for job in jobs.list(brand_key):
         if job.get("kind") == "source_check" and job["status"] in ("queued", "running"):
             return job
     try:
-        reason = sources.why_not(brand, body.provider_id, body.samples)
+        return _queue_source_check(brand_key, body.provider_id, body.samples)
     except ValueError as exc:
-        reason = str(exc)
-    if reason:
-        raise HTTPException(status_code=422, detail=reason)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    def task(on_progress: Any) -> dict[str, Any]:
-        check = sources.run_source_check(
-            brand_key, provider_id=body.provider_id, samples=body.samples, on_progress=on_progress
-        )
-        return {"message": f"Source check done: {len(check['pages'])} pages cited"}
 
-    return jobs.submit_task(brand_key, kind="source_check", fn=task, message="Queued: source check")
+# --------------------------------------------------------------------------- experiments and the weekly brief
+
+
+def _experiment_action(fn: Any, brand_key: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Runs one experiment change with its errors worded for the API."""
+    from app.tracking.experiments import CannotPlan
+
+    try:
+        return fn(brand_key, *args, **kwargs)
+    except CannotPlan as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.code, "message": str(exc)}) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"No experiment {exc} for '{brand_key}'") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/brands/{brand_key}/brief", tags=["brief"], response_model=BriefOut)
+def get_brief(brand_key: str) -> dict[str, Any]:
+    """The weekly brief: what changed, what is wrong and the one thing to do next. Chosen by fixed
+    rules from stored results; no AI is called."""
+    from app.tracking.brief import weekly_brief
+
+    _brand_or_404(brand_key)
+    return weekly_brief(brand_key, jobs.list(brand_key))
+
+
+@app.get("/brands/{brand_key}/experiments", tags=["experiments"], response_model=list[ExperimentOut])
+def list_experiments(brand_key: str) -> list[dict[str, Any]]:
+    """Planned experiments, oldest first, each with where it stands and, once decided, its one result."""
+    from app.tracking import experiments
+
+    _brand_or_404(brand_key)
+    return experiments.load(brand_key)
+
+
+@app.post("/brands/{brand_key}/experiments/plan", tags=["experiments"], response_model=ExperimentPlan)
+def plan_experiment(brand_key: str, body: ExperimentRequest) -> dict[str, Any]:
+    """What testing this fix would take: its questions, the smallest change it could detect and the
+    number of AI requests. Saves nothing. 422 `{code, message}` when the fix can't be tested."""
+    from app.tracking import experiments
+
+    _brand_or_404(brand_key)
+    return _experiment_action(experiments.draft, brand_key, **body.model_dump())
+
+
+@app.post(
+    "/brands/{brand_key}/experiments", tags=["experiments"], response_model=ExperimentOut, status_code=status.HTTP_201_CREATED
+)
+def lock_experiment(
+    brand_key: str, body: ExperimentRequest, x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC)
+) -> dict[str, Any]:
+    """Lock a plan. It can't be edited afterwards, only stopped. A web experiment on a live service
+    starts its own source checks, so it needs the admin token when one is set."""
+    from app.tracking import experiments
+
+    _brand_or_404(brand_key)
+    plan = _experiment_action(experiments.draft, brand_key, **body.model_dump())
+    _admin_if(plan["live"] and plan["surface"] == experiments.WEB, x_admin_token)
+    return _experiment_action(experiments.lock, brand_key, **body.model_dump())
+
+
+@app.post("/brands/{brand_key}/experiments/{experiment_id}/fix", tags=["experiments"], response_model=ExperimentOut)
+def record_experiment_fix(brand_key: str, experiment_id: str) -> dict[str, Any]:
+    """The fix has been made, now. For a board suggestion this moves its card to Done. 409 when the
+    experiment isn't waiting for a fix or has no check to compare with yet."""
+    from app.tracking import experiments
+
+    _brand_or_404(brand_key)
+    return _experiment_action(experiments.record_fix, brand_key, experiment_id)
+
+
+@app.post("/brands/{brand_key}/experiments/{experiment_id}/stop", tags=["experiments"], response_model=ExperimentOut)
+def stop_experiment(brand_key: str, experiment_id: str) -> dict[str, Any]:
+    """End an experiment without a result. 409 when it has already ended."""
+    from app.tracking import experiments
+
+    _brand_or_404(brand_key)
+    return _experiment_action(experiments.stop, brand_key, experiment_id)
 
 
 def _board_store():

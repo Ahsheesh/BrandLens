@@ -124,6 +124,23 @@ def opportunity(
     }
 
 
+def question_opportunity(cells: Sequence[Mapping], self_id: str, rivals: Iterable[str]) -> dict[str, float]:
+    """What each question alone would add to the overall index if you matched the typical rival on
+    it: {question key: VI points}. Used to pick an experiment's target questions."""
+    rivals = sorted(rivals)
+    total = sum(c["n"] for c in cells)
+    by_q: dict[str, list[Mapping]] = defaultdict(list)
+    for c in cells:
+        if self_id in c["e"]:
+            by_q[c["q"]].append(c)
+    out = {}
+    for q, group in by_q.items():
+        scores = [v for r in rivals if (v := _scope_vi(group, r)) is not None]
+        gap = statistics.median(scores) - (_scope_vi(group, self_id) or 0.0) if scores else 0.0
+        out[q] = r6(sum(c["n"] for c in group) / total * max(0.0, gap))
+    return out
+
+
 def _opportunity_v20(
     cells: Sequence[Mapping], gap: Gap, self_id: str, competitor_ids: Iterable[str]
 ) -> dict:
