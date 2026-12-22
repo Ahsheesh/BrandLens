@@ -37,7 +37,13 @@ from itertools import pairwise
 from typing import Literal
 
 from app.analysis.matching import cell_key, match, overlap
-from app.analysis.stats import MIN_MATCHED_QUESTIONS, paired_summary, r6, rng_for, t_quantile
+from app.analysis.stats import (
+    MIN_MATCHED_QUESTIONS,
+    paired_summary,
+    r6,
+    rng_for,
+    t_quantile,
+)
 
 TrendStatus = Literal[
     "insufficient_data",

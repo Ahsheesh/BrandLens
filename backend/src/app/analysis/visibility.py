@@ -48,7 +48,14 @@ from dataclasses import asdict, dataclass, field
 
 from app.analysis.list_parser import Placement, is_structured, parse_option_items, place
 from app.analysis.mention_detector import find_spans
-from app.analysis.stats import mde_factor, percentile, r6, rng_for, t_quantile, wilson_upper
+from app.analysis.stats import (
+    mde_factor,
+    percentile,
+    r6,
+    rng_for,
+    t_quantile,
+    wilson_upper,
+)
 from app.analysis.types import EntityAlias
 
 METRIC_VERSION = "v2.1"

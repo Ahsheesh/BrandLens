@@ -42,7 +42,13 @@ from datetime import UTC, datetime
 from itertools import pairwise
 
 from app.analysis.matching import DEFAULT_BASE_SEED, in_scope, market_drift, match
-from app.analysis.stats import MIN_MATCHED_QUESTIONS, difference_ci95, paired_summary, r6, rng_for
+from app.analysis.stats import (
+    MIN_MATCHED_QUESTIONS,
+    difference_ci95,
+    paired_summary,
+    r6,
+    rng_for,
+)
 
 WAITING = "waiting"
 CONFOUNDED = "confounded"
