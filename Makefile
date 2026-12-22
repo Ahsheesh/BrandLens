@@ -5,7 +5,7 @@ SAMPLES ?= 3
 ROUND ?=
 ARGS ?=
 
-.PHONY: up down logs reset run report history evidence providers test dev-backend dev-frontend migrate migrate-local
+.PHONY: up down logs reset run report history evidence providers test lint dev-backend dev-frontend migrate migrate-local
 
 up:            ## build + start everything (UI :8080, API :8000/docs)
 	docker compose up --build -d
@@ -44,6 +44,9 @@ providers:     ## which model providers are configured (never shows keys)
 
 test:          ## backend tests (local uv); live-provider tests run only with RUN_LIVE_TESTS=1 make test
 	cd backend && uv run pytest -q
+
+lint:          ## backend lint (local uv); the frontend has its own: cd frontend && npm run lint
+	cd backend && uv run ruff check .
 
 dev-backend:   ## run API locally without Docker (needs uv)
 	cd backend && uv run uvicorn app.interface.main:app --app-dir src --reload --port 8000

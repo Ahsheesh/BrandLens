@@ -120,7 +120,7 @@ docs/DETECTOR_VALIDATION.md   AC-12 tooling: export a blind labelling sheet, com
 **Docker (recommended) — you only need Docker:**
 
 ```bash
-git clone https://github.com/lowercaseboi/BrandVisibilty.git && cd BrandVisibilty
+git clone https://github.com/Ahsheesh/BrandLens.git && cd BrandLens
 cp .env.example .env.local     # optional: paste ANY one provider key
 make up                        # = docker compose up --build -d
 ```
@@ -169,6 +169,7 @@ change first, see the manual commands in [RUNNING.md](RUNNING.md#upgrading-old-s
 
 ```bash
 make test                          # backend: cd backend && uv run pytest -q
+make lint                          # backend: cd backend && uv run ruff check .
 cd backend && uv run pytest --cov=app.recommendation   # engine coverage
 cd frontend && npx tsc -b && npm run lint && npx vitest run && npx vite build
 ```
@@ -176,6 +177,9 @@ cd frontend && npx tsc -b && npm run lint && npx vitest run && npx vite build
 `backend/tests/integration/test_gemini_smoke.py` calls the real Gemini API and is skipped unless you opt in with
 `RUN_LIVE_TESTS=1 make test` with `GEMINI_API_KEY` set. `npm run lint` also checks for missing hi/mr translation
 keys against the English source (`frontend/scripts/check-i18n.mjs`).
+
+GitHub Actions runs the tests, lint and builds on every pull request and every push to `main`
+(`.github/workflows/ci.yml`). It uses no provider keys, so the live tests stay skipped there.
 
 ## Metrics v2
 
@@ -200,7 +204,7 @@ Read against [PRD_v3.md §16](PRD_v3.md#16-acceptance-criteria).
 | AC-8 | Visibility tracking | **Partial** — runs on demand (UI/API/CLI) with a matched-comparison / Theil–Sen trend verdict on the Visibility Index, and an impact ledger that checks each completed action against the runs after it; there is no scheduler, so "runs on schedule" is not implemented. |
 | AC-9 | Failure handling | **Met** — retry with backoff honouring `Retry-After`, per-provider skip after repeated failures or a stalled rate limit, run saved `partial`, failures visible in job status and logs. |
 | AC-10 | Distribution approval gate | **Met (adapted channel set)** — publish/approve is gated by `ADMIN_TOKEN`, every attempt is logged whatever the outcome (published/exported/failed/blocked). The v1 channel is Meta + X + a Google Business Profile export + WhatsApp-share + a local sandbox, in place of the PRD's Dev.to. |
-| AC-11 | Cost/quota visibility | **Pending** — `GET /providers` and `GET /channels` show configured vs. not; there's no admin view of per-provider usage or remaining quota/credit. |
+| AC-11 | Cost/quota visibility | **Partial** — the Providers page (`GET /providers/usage`) shows requests, failures, tokens and today's use against each provider's published free-tier cap. Missing: money spent, the remaining Anthropic credit (only a note says it is finite) and OpenRouter's cap per model (the count is per provider). Counts are a lower bound: automatic retries, cancelled runs and campaign drafting are not included. |
 | AC-12 | Detector reliability | **Partial** — the full tooling exists and is tested (`docs/DETECTOR_VALIDATION.md`: blind-labelling export/import, precision/recall/F1, Cohen's kappa with Landis–Koch bands, two-annotator consensus with adjudication routing), but no real human-labelled round has been run yet, so no numbers are published. |
 
 ## Known limitations
@@ -213,7 +217,7 @@ Read against [PRD_v3.md §16](PRD_v3.md#16-acceptance-criteria).
 - **No authentication** beyond `ADMIN_TOKEN` gating Campaign Studio's write actions. Anyone who can reach the API
   can create brands, start runs and edit questions — fine on localhost or a trusted network, not for a public
   deployment without adding auth in front of it.
-- **No scheduled runs, no web/social source collection, no admin quota view** — see the AC table above.
+- **No scheduled runs, no web/social source collection, no cost or remaining-credit tracking** — see the AC table above.
 - **AC-12 needs a real labelling round** before its precision/recall/kappa numbers mean anything.
 - Instagram publishing needs `PUBLIC_BASE_URL` to be reachable *from Meta's servers*, not just from your machine —
   see the note in `docker-compose.yml` and [docs/CHANNEL_SETUP.md](docs/CHANNEL_SETUP.md).

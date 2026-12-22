@@ -7,7 +7,7 @@ For an overview of what the project does, see [README.md](README.md).
 You only need Docker. Python, Node, uv and an IDE aren't required.
 
 ```bash
-git clone https://github.com/lowercaseboi/BrandVisibilty.git && cd BrandVisibilty
+git clone https://github.com/Ahsheesh/BrandLens.git && cd BrandLens
 cp .env.example .env.local        # optional: add ANY one provider key (see below)
 make up                           # same as: docker compose up --build -d
 ```
