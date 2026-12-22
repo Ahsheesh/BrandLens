@@ -17,17 +17,19 @@ against independent human judgment on a sampled subset, and report
 
 This is a once-in-a-while calibration exercise, run by the team, not part of the live pipeline.
 
-## Procedure (2 team members)
+## Procedure
 
-1. One person runs `export` to produce a labelling sheet and a hidden verdicts sidecar (below).
-2. **Both** annotators independently fill in `annotator_a` and `annotator_b` for every row,
-   *without* looking at each other's answers or at the sidecar file — the whole point of blind
-   labelling is that neither annotator's judgment is anchored on the detector's or the other
-   annotator's answer.
-3. Wherever `annotator_a` and `annotator_b` disagree, a third read (or team discussion) fills in
-   `adjudicated` with the final call. Rows left disagreeing with no `adjudicated` value are
-   excluded from precision/recall (but still count toward inter-annotator disagreement).
-4. Run `score` to compute the metrics and produce a markdown table for this document.
+Two people label, and a third settles disagreements. Allow the two labellers one sitting each.
+
+1. **Export** (one person, below). This samples 50 real answers and writes `sheet.label.html`.
+2. **Send that page to both labellers.** They open it in a browser, pick A or B, and answer Yes or No for
+   each business. It works offline, saves progress, and never contains the detector's verdicts.
+3. **They work alone** and each send back the file it downloads (`labels_A.csv`, `labels_B.csv`). Nobody
+   opens `sheet.verdicts.json`, and nobody uses an AI to label.
+4. **Merge** the two files. If they disagreed anywhere, this writes `sheet.disagreements.html` for the third
+   person, whose file is merged the same way. Unsettled rows are left out of precision and recall but still
+   count towards kappa.
+5. **Score**, and paste the table into *Results* below.
 
 ### What counts as a "mention" (blind labelling guidelines)
 
@@ -54,6 +56,8 @@ judge it the way a customer reading the answer would. In particular:
   `s`, look closely at whether the base word before the suffix is actually being used as the brand
   name — this is the detector's most likely source of false positives.
 
+- **Any script counts.** A name written in Hindi or Marathi (Devanagari) is a mention of that business.
+
 Do not use `detected_alias` or any other detector-provided column while labelling if present —
 the default `export` mode (`--blind`) doesn't put it in the sheet at all, precisely so you aren't
 biased by it.
@@ -63,31 +67,31 @@ biased by it.
 ```bash
 cd backend
 
-# 1. Export a blind labelling sheet (default: 30 rows, sampled across every brand with stored
-#    data, stratified to include both detected and not-detected rows).
-uv run python scripts/validate_detector.py export --out sheet.csv
+# 1. Export: 50 answers sampled across every brand's stored real runs. --seed makes it repeatable.
+uv run python scripts/validate_detector.py export --out labelling/sheet.csv --seed 1
+#    Narrower: --brand gajanan_vada_pav, --run <run id>, --answers 60
 
-# Narrower / reproducible sample:
-uv run python scripts/validate_detector.py export --brand gajanan_vada_pav --out sheet.csv --n 40 --seed 1
+# 2. Merge the labellers' files, then (only if needed) the third person's.
+uv run python scripts/validate_detector.py merge --sheet labelling/sheet.csv --a labels_A.csv --b labels_B.csv
+uv run python scripts/validate_detector.py merge --sheet labelling/sheet.csv --adjudicated labels_adjudicator.csv
 
-# 2. Both annotators fill in annotator_a / annotator_b (and, for disagreements, adjudicated)
-#    in sheet.csv, independently, without looking at sheet.verdicts.json.
-
-# 3. Score the filled sheet:
-uv run python scripts/validate_detector.py score --sheet sheet.csv
+# 3. Score.
+uv run python scripts/validate_detector.py score --sheet labelling/sheet.csv
 ```
 
-`export` writes two files:
+`export` writes three files: `sheet.csv` (one row per answer and tracked business), `sheet.label.html` (the
+page for labellers) and `sheet.verdicts.json` (the detector's verdicts, hidden from labellers and read by
+`score`). `--no-blind` puts the verdicts in the sheet for a quick look; never use it for a real round.
 
-- **`sheet.csv`** — one row per (response text, tracked entity), with `annotator_a`,
-  `annotator_b`, `adjudicated` and `notes` left blank for the team to fill in.
-- **`sheet.verdicts.json`** (sidecar, written only in `--blind` mode, the default) — the
-  detector's verdict and matched alias text per row, hidden from the sheet so annotators label
-  blind. `score` reads it automatically (or pass `--sidecar` to point elsewhere).
+### How the sample is drawn, and why
 
-`--no-blind` puts `detector_verdict` / `detected_alias` directly in the sheet instead — useful for
-a quick sanity-check export, but **do not use it for a real labelling round**: it defeats the
-purpose of blind annotation.
+- **Whole answers, drawn at random, with every tracked business asked about in each.** An earlier version drew
+  half its rows from "detected" and half from "not detected". Most businesses are absent from most answers, so
+  that under-represented the rows where misses hide and made recall look better than it is.
+- **Real answers only.** Synthetic demo answers are built from the same names the detector looks for, so it would
+  score near-perfectly on them and prove nothing.
+- **All stored runs**, not only the latest, with identical answers counted once.
+- 50 answers sits inside the planned 45–65 (DESIGN_v1 §3.4).
 
 ## Interpreting the results
 
@@ -105,7 +109,12 @@ adjudicated/consensus labels:
 - **F1** — harmonic mean of the two, reported alongside them rather than instead of them, since a
   single number can hide which failure mode dominates.
 
-Reported **overall** and split by **entity kind** (self vs. competitor) — a detector that's
+Each rate has a 95% Wilson interval. Quote the interval, not just the rate: a small brand is named in few
+answers, so the *Self* row can rest on a handful of cases. A dash means nothing was counted (0 out of 0), which
+is "unknown", not zero. Rows from one answer are related, so the true intervals are slightly wider.
+
+Reported **overall**, for **scored questions only** (the ones behind the Visibility Index), by script when the
+sample has both Latin and Devanagari answers, and split by **entity kind** (self vs. competitor) — a detector that's
 accurate on the brand's own name but weak on competitor aliases (or vice versa) is a different
 problem to fix than one that's uniformly weak.
 
@@ -138,11 +147,12 @@ precision/recall numbers.
 - **Sample:** _TBD (brand(s), n rows, seed if any)_
 - **Annotators:** _TBD_
 
-| Scope | N | Precision | Recall | F1 |
-|---|---:|---:|---:|---:|
-| Overall | — | — | — | — |
-| Self | — | — | — | — |
-| Competitor | — | — | — | — |
+| Scope | N | Correct / false alarm / missed | Precision (95% CI) | Recall (95% CI) | F1 |
+|---|---:|---:|---:|---:|---:|
+| Overall | — | — | — | — | — |
+| Self | — | — | — | — | — |
+| Competitor | — | — | — | — | — |
+| Scored questions only | — | — | — | — | — |
 
 Cohen's kappa: **—** (—) — n=—, po=—, pe=—
 

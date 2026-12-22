@@ -27,3 +27,6 @@ backend/data/
 .idea
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Detector labelling rounds (sheets and hidden verdicts)
+backend/labelling/
