@@ -14,11 +14,13 @@ import json
 import re
 import threading
 import unicodedata
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
 from app import db, paths
-from app.analysis.types import EntityAlias
+from app.analysis.mention_detector import has_devanagari
+from app.analysis.types import DEVANAGARI_RULE, EntityAlias
 from app.brands import rivals
 from app.db import tables
 from app.querysets.templates import BrandParams
@@ -64,13 +66,24 @@ class BrandConfig:
     def name(self) -> str:
         return self.params.brand
 
-    def alias_table(self) -> tuple[EntityAlias, ...]:
-        def spelled(aliases: tuple[str, ...]) -> tuple[str, ...]:
-            return tuple(dict.fromkeys(v for alias in aliases for v in _space_variants(alias)))
+    def alias_table(self, extra: Mapping[str, Sequence[str]] | None = None) -> tuple[EntityAlias, ...]:
+        """The names to look for. `extra` adds names per entity id (the language check's Hindi and
+        Marathi ones). Any Devanagari name switches the whole table to the matching rule that
+        understands that script; without one the table is exactly what it always was."""
+        names = {SELF_ENTITY_ID: self.self_aliases, **self.competitors}
+        names = {eid: (*aliases, *(extra or {}).get(eid, ())) for eid, aliases in names.items()}
+        rule = DEVANAGARI_RULE if any(has_devanagari(a) for aliases in names.values() for a in aliases) else ""
 
-        table = [EntityAlias(SELF_ENTITY_ID, "self", spelled(self.self_aliases))]
-        table.extend(EntityAlias(cid, "competitor", spelled(aliases)) for cid, aliases in self.competitors.items())
-        return tuple(table)
+        def spelled(aliases: tuple[str, ...]) -> tuple[str, ...]:
+            # The Devanagari pattern allows any space by itself.
+            return tuple(dict.fromkeys(
+                v for alias in aliases for v in ((alias,) if has_devanagari(alias) else _space_variants(alias))
+            ))
+
+        return tuple(
+            EntityAlias(eid, "self" if eid == SELF_ENTITY_ID else "competitor", spelled(aliases), rule)
+            for eid, aliases in names.items()
+        )
 
     def competitor_ids(self) -> frozenset[str]:
         return frozenset(self.competitors)

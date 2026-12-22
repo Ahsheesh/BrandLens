@@ -158,7 +158,7 @@ def suggestion_key(action: str, gap: dict[str, Any]) -> str:
 def find_recommendation(brand_key: str, recommendation_id: str) -> tuple[dict, dict, dict]:
     """(recommendation, gap, entities) from the newest run, or else the newest source check, that
     contains the recommendation. RecommendationNotFound if none has it."""
-    from app.tracking import source_store
+    from app.tracking.check_store import source_store
     from app.tracking import store as tracking_store
 
     for snap in chain(reversed(tracking_store.load_snapshots(brand_key)), reversed(source_store.load_all(brand_key))):

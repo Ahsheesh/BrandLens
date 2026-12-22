@@ -191,6 +191,13 @@ in 113 Prashant Corner answers, the rival "Tip Top" is now found in 14 of 15 ins
 alone. New runs are needed to test the added spellings. "Jumbo Vada Pav" was left out on purpose, because it is often
 the name of a dish.
 
+### Hindi and Marathi answers: not measured
+
+Names in Devanagari use a separate rule (METRICS_v2 §15) that has only been tested on made-up sentences. The figures above are for
+English questions and say nothing about it. The labelling sheet splits by script, not by the language asked, so a round needs the
+answers of one language check at a time. When a language has been measured and is good enough, add it to
+`VALIDATED_LANGUAGES` in `analysis/language_gap.py`; until then real checks give no verdict.
+
 ### Human-labelled round
 
 *(Do not fabricate values here — fill this in only after a real labelling round with

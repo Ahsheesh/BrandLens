@@ -1,5 +1,5 @@
-"""One JSON document per brand and kind: its edited questions, board, confirmed facts and rival
-choices. The `brand_documents` table with DATABASE_URL set, else `DATA_DIR/<kind>/<brand_key>.json`.
+"""One JSON document per brand and kind: its edited questions, board, confirmed facts, rival
+choices and Hindi and Marathi questions and names. The `brand_documents` table with DATABASE_URL set, else `DATA_DIR/<kind>/<brand_key>.json`.
 
 Storage only: each caller checks what it loads, and says what a missing document means.
 """
@@ -18,7 +18,8 @@ QUESTIONS = "questions"
 BOARDS = "boards"
 FACTS = "facts"
 RIVALS = "rivals"
-KINDS = (QUESTIONS, BOARDS, FACTS, RIVALS)
+LANGUAGES = "languages"
+KINDS = (QUESTIONS, BOARDS, FACTS, RIVALS, LANGUAGES)
 
 
 def path_for(kind: str, brand_key: str) -> Path:

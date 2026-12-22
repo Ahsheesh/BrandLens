@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from app.analysis.types import EntityAlias, EntityMention
+from app.analysis.types import DEVANAGARI_RULE, EntityAlias, EntityMention
 
 _POSSESSIVE_OR_PLURAL_SUFFIX = r"(?:'s|s)?"
 
@@ -32,6 +32,67 @@ def _alias_pattern(alias: str) -> re.Pattern[str]:
         r"(?<!\w)" + re.escape(alias) + _POSSESSIVE_OR_PLURAL_SUFFIX + r"(?!\w)",
         re.IGNORECASE,
     )
+
+
+# --- DEVANAGARI_RULE: names in Hindi and Marathi answers (docs/METRICS_v2.md §15) ---
+#
+# Python's \w leaves out Devanagari vowel signs, so the pattern above finds "गजानन" in the longer
+# word "गजाननाचा" by accident, yet misses "गजाननचा". Here every Devanagari sign is part of a word,
+# and the endings Marathi joins to a name (and Hindi writes apart) are allowed after it.
+
+# Everything in the block but the danda and double danda, which end a sentence.
+_DEVA = "\u0900-\u0963\u0966-\u097f"
+_JOINERS = "\u200c\u200d"
+_DEVA_LETTER = re.compile(f"[{_DEVA}]")
+_NUKTA = "\u093c"
+# Letters that also exist with the nukta built in (क़ as one character).
+_WITH_NUKTA = dict(zip("कखगजडढफय", "\u0958\u0959\u095a\u095b\u095c\u095d\u095e\u095f", strict=True))
+_ENDINGS = "|".join(sorted(
+    ("चा", "ची", "चे", "चं", "च्या", "ला", "ने", "नी", "नं", "त", "तून", "हून", "शी", "वर", "वरून", "मध्ये", "मधे",
+     "मधील", "मधून", "साठी", "सह", "कडे", "कडून", "कडील", "पासून", "पेक्षा", "पर्यंत", "जवळ", "सारखा", "सारखी",
+     "सारखे", "सारख्या", "सुद्धा", "च", "ही"),
+    key=len, reverse=True,
+))
+# "गजानन" + "ा" + "चा": the joining vowel counts only when an ending follows it.
+_DEVA_SUFFIX = f"(?:(?:ा|्या|ां|्यां)?(?:{_ENDINGS}){{1,2}})?"
+
+
+def has_devanagari(text: str) -> bool:
+    return bool(_DEVA_LETTER.search(text))
+
+
+@lru_cache(maxsize=None)
+def _devanagari_rule_pattern(alias: str) -> re.Pattern[str]:
+    if not has_devanagari(alias):
+        # "Gajananचा": the Latin name ends where the other script starts.
+        latin_word = f"[^\\W{_DEVA}]"
+        return re.compile(
+            f"(?<!{latin_word})" + re.escape(alias) + _POSSESSIVE_OR_PLURAL_SUFFIX + f"(?!{latin_word})",
+            re.IGNORECASE,
+        )
+    plain = {built_in: letter for letter, built_in in _WITH_NUKTA.items()}
+    parts: list[str] = []
+    for char in alias.strip():
+        if char == _NUKTA or char in _JOINERS:
+            continue
+        if char.isspace() or char == "-":
+            if parts and parts[-1] != r"[\s-]*":
+                parts.append(r"[\s-]*")  # वडा पाव, वडा-पाव and वडापाव are one name
+            continue
+        char = plain.get(char, char)
+        letter = f"[{char}{_WITH_NUKTA[char]}]" if char in _WITH_NUKTA else re.escape(char)
+        parts.append(f"{letter}[{_NUKTA}{_JOINERS}]*")
+    word = f"[\\w{_DEVA}{_JOINERS}]"
+    return re.compile(f"(?<!{word})" + "".join(parts) + _DEVA_SUFFIX + f"(?!{word})", re.IGNORECASE)
+
+
+def _pattern(alias: str, match_rule: str) -> re.Pattern[str]:
+    if not match_rule:
+        return _alias_pattern(alias)
+    if match_rule != DEVANAGARI_RULE:
+        # A file from a newer version: guessing would give wrong counts with no warning.
+        raise ValueError(f"Unknown name-matching rule {match_rule!r}")
+    return _devanagari_rule_pattern(alias)
 
 
 def _is_passing_mention(text: str, start: int, end: int) -> bool:
@@ -77,7 +138,7 @@ def _matches(text: str, alias_table: tuple[EntityAlias, ...]) -> list[tuple[int,
         for alias in entry.aliases:
             if not alias:
                 continue
-            for match in _alias_pattern(alias).finditer(text):
+            for match in _pattern(alias, entry.match_rule).finditer(text):
                 matches.append((match.start(), match.end(), entry.entity_id, entry.entity_kind))
 
     def _shadowed(m: tuple[int, int, str, str]) -> bool:

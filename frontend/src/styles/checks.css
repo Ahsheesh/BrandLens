@@ -1,0 +1,273 @@
+/* The language gap (pages/brand/LanguagesPage), the website check (pages/brand/WebsitePage) and the
+   links to them from Gaps & evidence. The run card and check header reuse sources.css. */
+
+.check-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.check-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.check-link h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.check-link p {
+  margin: 0;
+}
+
+.check-link .btn {
+  margin-top: auto;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-scroll tr:last-child th[scope="row"] {
+  border-bottom: none;
+}
+
+/* ---------- language gap ---------- */
+
+.lang-contrasts,
+.site-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.lang-contrast p {
+  margin: var(--space-2) 0 0;
+}
+
+.lang-verdict {
+  font-size: var(--fs-lg);
+  color: var(--text-h);
+}
+
+/* The likely range (band), the measured difference (dot) and "same as English" (middle line). */
+.lang-track {
+  position: relative;
+  height: calc(10px * var(--z));
+  margin-top: var(--space-4);
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.lang-band {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 2px;
+  background: var(--chart-band);
+}
+
+.lang-zero {
+  position: absolute;
+  inset-block: -4px;
+  left: 50%;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.lang-dot {
+  position: absolute;
+  inset-block: -2px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--chart-self);
+}
+
+.lang-ends {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.lang-ends span:last-child {
+  text-align: right;
+}
+
+.lang-notes {
+  margin: 0 0 var(--space-5);
+  padding-left: 1.4em;
+}
+
+.lang-table {
+  margin-bottom: var(--space-6);
+}
+
+.lang-table .is-self th {
+  color: var(--accent-text);
+}
+
+.lang-question {
+  max-width: 640px;
+}
+
+.lang-answers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.lang-names {
+  margin: var(--space-4) 0;
+  padding: 0;
+  border: 0;
+}
+
+.lang-names legend {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.lang-names .form-grid {
+  margin-top: var(--space-3);
+}
+
+.lang-names input,
+.lang-row textarea,
+.site-form input {
+  width: 100%;
+}
+
+.lang-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lang-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+
+.lang-row p {
+  margin: 0;
+}
+
+.lang-en {
+  color: var(--text-h);
+}
+
+.lang-approve,
+.lang-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* ---------- website check ---------- */
+
+.site-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-3);
+  align-items: end;
+  margin-top: var(--space-4);
+}
+
+.site-groups h2,
+.site-code h2 {
+  margin-top: 0;
+}
+
+.site-findings {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-findings li {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.site-findings .badge {
+  justify-self: start;
+}
+
+.site-pages {
+  margin-top: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.site-code {
+  margin-top: var(--space-5);
+}
+
+.site-code-block,
+.site-code-langs {
+  margin-top: var(--space-5);
+}
+
+.site-code-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.site-code-head h3,
+.site-code-head p {
+  margin: 0;
+}
+
+.site-code pre {
+  max-height: 340px;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .check-links,
+  .lang-contrasts,
+  .site-groups,
+  .lang-answers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .lang-row,
+  .site-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table-scroll .table th,
+  .table-scroll .table td {
+    padding-inline: var(--space-2);
+  }
+
+  .site-findings li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

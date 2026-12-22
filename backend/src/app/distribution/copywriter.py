@@ -36,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.distribution.site_code import faq_schema, jsonld
 from app.distribution import claims as claimcheck
 from app.distribution.kits import Kit, image_prompt
 from app.distribution.types import TEXT_LIMITS, ChannelId, Deliverable, Variant
@@ -429,14 +430,7 @@ def faq_pairs(facts: BrandFacts, competitor: str | None) -> list[tuple[str, str]
 
 
 def faq_jsonld(pairs: list[tuple[str, str]]) -> str:
-    data = {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": [
-            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in pairs
-        ],
-    }
-    return json.dumps(data, indent=2, ensure_ascii=False)
+    return jsonld(faq_schema(pairs))
 
 
 def _faq_deliverable(facts: BrandFacts, pairs: list[tuple[str, str]]) -> Deliverable:

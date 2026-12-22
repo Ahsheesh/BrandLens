@@ -36,9 +36,14 @@ import type {
   TruthCheck,
   UpdateBrandRequest,
   WeeklyBrief,
+  LanguageAnswer,
+  LanguageGapResponse,
+  LanguageSetup,
+  LanguageSetupInput,
   SourceAnswer,
   SourceMapResponse,
   SourceService,
+  WebsiteResponse,
 } from "./types";
 
 import { toast } from "../components/Toaster";
@@ -414,6 +419,39 @@ export function getSourceAnswers(brandKey: string, checkId: string): Promise<Sou
 /** Asks the brand's questions with web search on (202): poll getJob, then getSourceMap. */
 export function startSourceCheck(brandKey: string, body: { provider_id: string; samples: number }): Promise<Job> {
   return lockable("POST", `/brands/${b(brandKey)}/source-map`, body);
+}
+
+/** The language gap: the questions and names in Hindi and Marathi, and one check (default: the newest). */
+export function getLanguages(brandKey: string, checkId?: string | null): Promise<LanguageGapResponse> {
+  return getJson(`/brands/${b(brandKey)}/languages${checkId ? `?check_id=${b(checkId)}` : ""}`);
+}
+
+export function saveLanguages(brandKey: string, body: LanguageSetupInput): Promise<LanguageSetup> {
+  return lockable("PUT", `/brands/${b(brandKey)}/languages`, body);
+}
+
+/** AI drafts for whatever is missing. Nothing is saved. */
+export function draftLanguages(brandKey: string): Promise<LanguageSetupInput> {
+  return lockable("POST", `/brands/${b(brandKey)}/languages/draft`);
+}
+
+export function getLanguageAnswers(brandKey: string, checkId: string): Promise<LanguageAnswer[]> {
+  return getJson(`/brands/${b(brandKey)}/languages/${b(checkId)}/answers`);
+}
+
+/** Asks the questions in three languages (202): poll getJob, then getLanguages. */
+export function startLanguageCheck(brandKey: string, body: { provider_id: string; samples: number }): Promise<Job> {
+  return lockable("POST", `/brands/${b(brandKey)}/languages/check`, body);
+}
+
+/** The website check (default: the newest) and the code built from the confirmed facts. */
+export function getWebsite(brandKey: string, checkId?: string | null): Promise<WebsiteResponse> {
+  return getJson(`/brands/${b(brandKey)}/website${checkId ? `?check_id=${b(checkId)}` : ""}`);
+}
+
+/** Reads the site (202): poll getJob, then getWebsite. Without a url, a made-up practice site. */
+export function startWebsiteCheck(brandKey: string, url?: string): Promise<Job> {
+  return lockable("POST", `/brands/${b(brandKey)}/website`, url ? { url } : {});
 }
 
 export function listCampaigns(brandKey: string): Promise<Campaign[]> {

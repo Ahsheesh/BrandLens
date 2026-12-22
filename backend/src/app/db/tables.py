@@ -130,7 +130,7 @@ def delete_brand_rows(brand_key: str) -> None:
     """Everything stored for a brand except its setup. The request log keeps its counts (they are
     the server's quota use, not the brand's data) but no longer names the brand."""
     with db.begin() as c:
-        for table in ("runs", "run_metrics", "journal", "schedules", "impact_events", "brand_documents", "source_checks"):
+        for table in ("runs", "run_metrics", "journal", "schedules", "impact_events", "brand_documents", *CHECK_TABLES):
             c.execute(text(f"DELETE FROM {table} WHERE brand_key = :b"), {"b": brand_key})  # noqa: S608 - fixed names
         c.execute(text("UPDATE llm_calls SET brand_key = NULL WHERE brand_key = :b"), {"b": brand_key})
 
@@ -323,34 +323,46 @@ def impact_events(brand_key: str) -> list[dict]:
         return [json.loads(r[0]) for r in rows]
 
 
-# --- source checks (Source Map)
+# --- checks that are not tracking runs (app.tracking.check_store)
 
 
-def insert_source_check(record: dict, answers: list[dict], conn: Connection | None = None) -> None:
+# One table per kind, all with the same columns.
+CHECK_TABLES = ("source_checks", "language_checks", "website_checks")
+
+
+def _check_table(kind: str) -> str:
+    if kind not in CHECK_TABLES:  # the name goes into the SQL text
+        raise ValueError(f"unknown kind of check {kind!r}")
+    return kind
+
+
+def insert_check(kind: str, record: dict, answers: list[dict], conn: Connection | None = None) -> None:
     if conn is None:
         with db.begin() as c:
-            return insert_source_check(record, answers, c)
+            return insert_check(kind, record, answers, c)
     conn.execute(
-        text("INSERT INTO source_checks (brand_key, check_id, created_at, record, answers) "
+        text(f"INSERT INTO {_check_table(kind)} (brand_key, check_id, created_at, record, answers) "  # noqa: S608 - fixed names
              "VALUES (:b, :i, CAST(:at AS timestamptz), CAST(:r AS json), CAST(:a AS json))"),
         {"b": record["brand_key"], "i": record["check_id"], "at": record["created_at"], "r": _dump(record), "a": _dump(answers)},
     )
     return None
 
 
-def source_checks(brand_key: str) -> list[dict]:
+def checks(kind: str, brand_key: str) -> list[dict]:
     """Every check's record, oldest first, without the answers."""
     with db.begin() as c:
         rows = c.execute(
-            text("SELECT record::text FROM source_checks WHERE brand_key = :b ORDER BY created_at, seq"), {"b": brand_key}
+            text(f"SELECT record::text FROM {_check_table(kind)} WHERE brand_key = :b ORDER BY created_at, seq"),  # noqa: S608
+            {"b": brand_key},
         )
         return [json.loads(r[0]) for r in rows]
 
 
-def source_check_answers(brand_key: str, check_id: str) -> list[dict] | None:
+def check_answers(kind: str, brand_key: str, check_id: str) -> list[dict] | None:
     with db.begin() as c:
         row = c.execute(
-            text("SELECT answers::text FROM source_checks WHERE brand_key = :b AND check_id = :i"), {"b": brand_key, "i": check_id}
+            text(f"SELECT answers::text FROM {_check_table(kind)} WHERE brand_key = :b AND check_id = :i"),  # noqa: S608
+            {"b": brand_key, "i": check_id},
         ).first()
         return None if row is None else json.loads(row[0])
 

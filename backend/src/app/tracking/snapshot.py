@@ -33,7 +33,10 @@ def alias_table_signature(entity_alias_table: Sequence[EntityAlias]) -> str:
     the mention detector used for this run. Sorting entities and, within each entity, its
     aliases means only a genuine membership change (a competitor or alias added/removed)
     moves the signature — not the order the brand config happens to list them in."""
-    rows = sorted((ea.entity_id, ea.entity_kind, tuple(sorted(ea.aliases))) for ea in entity_alias_table)
+    rows = sorted(
+        (ea.entity_id, ea.entity_kind, tuple(sorted(ea.aliases)), *([ea.match_rule] if ea.match_rule else []))
+        for ea in entity_alias_table
+    )
     return hashlib.sha256(json.dumps(rows, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
@@ -209,10 +212,7 @@ def build_snapshot(
         **({"bootstrap": dict(bootstrap)} if bootstrap is not None else {}),
         **(
             {
-                "alias_table": [
-                    {"entity_id": ea.entity_id, "entity_kind": ea.entity_kind, "aliases": list(ea.aliases)}
-                    for ea in entity_alias_table
-                ],
+                "alias_table": [ea.as_row() for ea in entity_alias_table],
                 "alias_signature": alias_table_signature(entity_alias_table),
             }
             if entity_alias_table

@@ -25,12 +25,12 @@ from app.interface.schemas import (
     AccountStatusOut,
     AccountTestResponse,
     BoardState,
-    BriefOut,
     BrandDeleteResponse,
     BrandFacts,
     BrandFactsIn,
     BrandProfile,
     BrandSummary,
+    BriefOut,
     CampaignDeleteResponse,
     CampaignOut,
     ChannelStatusOut,
@@ -39,12 +39,17 @@ from app.interface.schemas import (
     CreateCampaignRequest,
     CreateCampaignResponse,
     DeliverablePatch,
-    HealthResponse,
     ExperimentOut,
     ExperimentPlan,
     ExperimentRequest,
+    HealthResponse,
     ImpactResponse,
     Job,
+    LanguageAnswerOut,
+    LanguageCheckRequest,
+    LanguageGapResponse,
+    LanguageSetupOut,
+    LanguageSetupRequest,
     ManualAccountRequest,
     OAuthStartRequest,
     OAuthStartResponse,
@@ -69,10 +74,13 @@ from app.interface.schemas import (
     SourceCheckRequest,
     SourceMapResponse,
     SourceServiceOut,
+    TranslationDraftOut,
     TrendVerdict,
     TruthCheckResponse,
     UpdateBrandRequest,
     VariantPatch,
+    WebsiteCheckRequest,
+    WebsiteResponse,
 )
 from app.interface.snapshots import (
     normalize_snapshot,
@@ -82,7 +90,8 @@ from app.interface.snapshots import (
 )
 from app.orchestration import quota, schedules
 from app.orchestration.scheduler import Scheduler
-from app.tracking import rescore, source_store, store
+from app.tracking import rescore, store
+from app.tracking.check_store import language_store, source_store, website_store
 
 DESCRIPTION = """
 Measures how visible a brand is inside AI assistants (Gemini, GPT, Claude, Llama via Groq/OpenRouter,
@@ -1039,6 +1048,176 @@ def start_source_check(
         return _queue_source_check(brand_key, body.provider_id, body.samples)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# --------------------------------------------------------------------------- language gap and website check
+
+
+def _pick_check(checks: list[dict[str, Any]], check_id: str | None, what: str) -> dict[str, Any] | None:
+    """The check asked for, else the newest (`checks` is newest first)."""
+    if check_id is None:
+        return checks[0] if checks else None
+    check = next((c for c in checks if c["check_id"] == check_id), None)
+    if check is None:
+        raise HTTPException(status_code=404, detail=f"No {what} check '{check_id}'")
+    return check
+
+
+def _start_check(brand_key: str, kind: str, message: str, run: Any) -> dict[str, Any]:
+    """Queue `run(on_progress)`, or return the job of this kind that is already waiting or running."""
+    for job in jobs.list(brand_key):
+        if job.get("kind") == kind and job["status"] in ("queued", "running"):
+            return job
+
+    def task(on_progress: Any) -> dict[str, Any]:
+        run(on_progress)
+        return {"message": "Check done"}
+
+    return jobs.submit_task(brand_key, kind=kind, fn=task, message=message)
+
+
+@app.get("/brands/{brand_key}/languages", tags=["languages"], response_model=LanguageGapResponse)
+def get_languages(brand_key: str, check_id: str | None = Query(default=None)) -> dict[str, Any]:
+    from app.distribution.copywriter import resolve_copy_provider
+    from app.pipeline import language_check
+    from app.querysets import languages
+
+    brand = _brand_or_404(brand_key)
+    checks = language_store.load_all(brand_key)[::-1]
+    return {
+        "setup": languages.get(brand),
+        "services": language_check.services(),
+        "can_draft": resolve_copy_provider() is not None,
+        "check": _pick_check(checks, check_id, "language"),
+        "checks": checks,
+    }
+
+
+@app.put("/brands/{brand_key}/languages", tags=["languages"], response_model=LanguageSetupOut)
+def save_languages(
+    brand_key: str,
+    body: LanguageSetupRequest,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Save the Hindi and Marathi questions and the names in Devanagari. For a pilot brand it needs
+    the admin token when one is set, like its other settings."""
+    from app.querysets import languages
+
+    brand = _brand_or_404(brand_key)
+    _admin_if(bool(brand.is_pilot), x_admin_token)
+    try:
+        return languages.save(brand, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/brands/{brand_key}/languages/draft", tags=["languages"], response_model=TranslationDraftOut)
+def draft_languages(
+    brand_key: str, x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC)
+) -> dict[str, Any]:
+    """Ask an AI for the missing translations and names. Nothing is saved, and every draft comes back
+    unapproved. One AI request, so it needs the admin token when one is set."""
+    from app.distribution.copywriter import resolve_copy_provider
+    from app.querysets import draft_translations
+
+    brand = _brand_or_404(brand_key)
+    _admin_if(True, x_admin_token)
+    provider_id = resolve_copy_provider()
+    if provider_id is None:
+        raise HTTPException(status_code=422, detail="Drafting needs a Gemini or Groq key")
+    try:
+        return draft_translations.draft(brand, provider_id=provider_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        # The provider's own error text can hold a URL or a key: only its kind is passed on.
+        logging.getLogger("app.languages").warning("Drafting translations failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="The AI did not answer. Try again in a minute") from exc
+
+
+@app.get("/brands/{brand_key}/languages/{check_id}/answers", tags=["languages"], response_model=list[LanguageAnswerOut])
+def get_language_answers(brand_key: str, check_id: str) -> list[dict[str, Any]]:
+    _brand_or_404(brand_key)
+    try:
+        answers = language_store.load_answers(brand_key, check_id)
+    except ValueError:
+        answers = None
+    if answers is None:
+        raise HTTPException(status_code=404, detail=f"No language check '{check_id}'")
+    return answers
+
+
+@app.post(
+    "/brands/{brand_key}/languages/check", tags=["languages"], response_model=Job, status_code=status.HTTP_202_ACCEPTED
+)
+def start_language_check(
+    brand_key: str,
+    body: LanguageCheckRequest | None = None,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Queue a language check. Poll `GET /jobs/{job_id}`, then read `GET /brands/{brand_key}/languages`.
+    A real AI spends quota or money, so it needs the admin token when one is set."""
+    from app.pipeline import language_check
+
+    body = body or LanguageCheckRequest()
+    brand = _brand_or_404(brand_key)
+    _admin_if(body.provider_id != language_check.DEMO, x_admin_token)
+    try:
+        reason = language_check.why_not(brand, body.provider_id, body.samples)
+    except ValueError as exc:
+        reason = str(exc)
+    if reason:
+        raise HTTPException(status_code=422, detail=reason)
+    return _start_check(
+        brand_key, "language_check", "Queued: language check",
+        lambda on_progress: language_check.run_language_check(
+            brand_key, provider_id=body.provider_id, samples=body.samples, on_progress=on_progress
+        ),
+    )
+
+
+@app.get("/brands/{brand_key}/website", tags=["website"], response_model=WebsiteResponse)
+def get_website(brand_key: str, check_id: str | None = Query(default=None)) -> dict[str, Any]:
+    """The newest website check, and the code to paste in, built from today's confirmed facts."""
+    from app.brands import facts
+    from app.distribution.site_code import site_code
+    from app.querysets import languages
+
+    brand = _brand_or_404(brand_key)
+    checks = website_store.load_all(brand_key)[::-1]
+    last = next((c for c in checks if c["data_origin"] == "live"), None)
+    address = last["final_url"] if last and last["pages"][0]["status"] == "ok" else None
+    local_name = next(iter(languages.names(brand)[brands_registry.SELF_ENTITY_ID]), None)
+    return {
+        "check": _pick_check(checks, check_id, "website"),
+        "checks": checks,
+        "code": site_code(brand.name, brand.params.category, address, facts.load(brand_key), local_name),
+        "last_url": last["url"] if last else None,
+    }
+
+
+@app.post("/brands/{brand_key}/website", tags=["website"], response_model=Job, status_code=status.HTTP_202_ACCEPTED)
+def start_website_check(
+    brand_key: str,
+    body: WebsiteCheckRequest | None = None,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Queue a check of the shop's site. A real address makes this server fetch pages, so on a locked
+    demo it needs the admin token; the made-up practice site is always open."""
+    from app.pipeline import website_check
+
+    url = (body.url if body else None) or None
+    _brand_or_404(brand_key)
+    _admin_if(url is not None, x_admin_token)
+    if url is not None:
+        try:
+            website_check.clean_address(url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _start_check(
+        brand_key, "website_check", "Queued: website check",
+        lambda on_progress: website_check.run_website_check(brand_key, url=url, on_progress=on_progress),
+    )
 
 
 # --------------------------------------------------------------------------- experiments and the weekly brief
