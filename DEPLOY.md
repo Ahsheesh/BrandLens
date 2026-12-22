@@ -37,8 +37,8 @@ are noted at the bottom.
 they survive restarts even though `/data` does not. Any PostgreSQL works; the app creates its tables on the first start.
 - **Render's free database is deleted.** It [expires after 30 days, holds 1 GB and has no backups](https://render.com/docs/free),
   so use it only for a short demo, or pick another host or a paid plan.
-- **Not everything moves.** Customised questions, boards, campaigns, images and connected accounts stay under `/data`
-  and still need the paid disk.
+- **Not everything moves.** Campaigns, their images and connected accounts stay under `/data` and still need the
+  paid disk.
 - The URL contains the password. Set it in the dashboard, never in `render.yaml`.
 - If the database can't be reached at start, the service stops rather than showing an empty history.
 

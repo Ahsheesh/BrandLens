@@ -179,6 +179,17 @@ def _condition(cells: Sequence[Mapping], gap: Gap, self_id: str, config: Detecti
     return False
 
 
+def wrong_fact_probability(gap: Gap, config: DetectionConfig | None = None) -> float | None:
+    """Confidence in a Truth Check gap, whose evidence isn't in the scored answers: the one-sided
+    score test that the true wrong share is at least the threshold, on independent readings (not on
+    answers, whose count alone would push it to 100%). None for records from before Truth Check."""
+    if not gap.detail.get("readings"):
+        return None
+    p0 = (config or DetectionConfig()).representation_disagreement_threshold
+    z = (float(gap.detail["disagreement_rate"]) - p0) / math.sqrt(p0 * (1 - p0) / int(gap.detail["readings"]))
+    return r6(0.5 * (1 + math.erf(z / math.sqrt(2))))
+
+
 def gap_probability(
     cells: Sequence[Mapping],
     gap: Gap,

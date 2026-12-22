@@ -282,6 +282,9 @@ def _composite(observations: list[Observation], self_entity_id: str, competitor_
 # Validation gate (DESIGN §5.6)
 # ---------------------------------------------------------------------------
 
+# Places in the capped list held for wrong-fact fixes (see `validation_gate`).
+FACT_SLOTS = 2
+
 # Gap types whose evidence isn't in the unprompted observation list (prompted-subset
 # observations / web sources) — their refs are kept as-is instead of being resolved.
 _EXTERNAL_EVIDENCE_TYPES = frozenset({"representation", "source"})
@@ -361,7 +364,18 @@ def validation_gate(
         seen.add(rec.recommendation_id)
         unique.append(rec)
     cap = max(0, max_recommendations)
-    return GateResult(passed=unique[:cap], dropped=max(0, len(unique) - cap), rejected=rejected)
+    passed = unique[:cap]
+    # A wrong address or price can't move the Visibility Index, so its priority is 0 and the cap
+    # would always cut it. The best few keep a place, taking the lowest-ranked scored ones'.
+    factual = {g.gap_id for g in gaps if g.gap_type == "representation" and g.detail.get("fact")}
+    held = [r for r in unique[cap:] if r.gap_id in factual]
+    room = min(FACT_SLOTS, cap) - sum(r.gap_id in factual for r in passed)
+    if held and room > 0:
+        extra = held[:room]
+        others = [r for r in passed if r.gap_id not in factual][: cap - len(extra) - sum(r.gap_id in factual for r in passed)]
+        keep = {r.recommendation_id for r in [*others, *extra]} | {r.recommendation_id for r in passed if r.gap_id in factual}
+        passed = [r for r in unique if r.recommendation_id in keep]
+    return GateResult(passed=passed, dropped=len(unique) - len(passed), rejected=rejected)
 
 
 # ---------------------------------------------------------------------------
@@ -418,7 +432,9 @@ def recommend_detailed(
         if cells is not None:
             measured = opp.opportunity(cells, gap, self_entity_id, competitor_entity_ids, legacy=legacy)
             probability = (
-                opp.gap_probability(cells, gap, self_entity_id, detection_config)
+                opp.wrong_fact_probability(gap, detection_config)
+                if gap.gap_type == "representation"
+                else opp.gap_probability(cells, gap, self_entity_id, detection_config)
                 if legacy
                 else opp.gap_stability(observations, gap, self_entity_id, detection_config)
             )
@@ -438,6 +454,7 @@ def recommend_detailed(
                     "expected_gain_vi": gain,
                     "confidence_method": (
                         "evidence_count" if probability is None
+                        else "score_test" if gap.gap_type == "representation"
                         else "bootstrap_gap_holds" if legacy else "bootstrap_rule_fires"
                     ),
                     "below_mde": (gain < mde) if mde is not None else None,

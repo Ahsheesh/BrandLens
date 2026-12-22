@@ -13,11 +13,12 @@ import json
 import re
 import threading
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app import db, paths
 from app.analysis.types import EntityAlias
+from app.brands import rivals
 from app.db import tables
 from app.querysets.templates import BrandParams
 from app.tracking import store
@@ -25,7 +26,7 @@ from app.tracking import store
 SELF_ENTITY_ID = "self"
 
 _MAX_NAME_LEN = 80
-_MAX_COMPETITORS = 10
+MAX_COMPETITORS = 10
 _MAX_LIST_ITEM_LEN = 120
 
 
@@ -305,7 +306,7 @@ def _validate_spec(spec: Any) -> dict:
     if not brand_key:
         raise ValueError("'name' must contain at least one letter or digit")
 
-    competitors = _clean_list(spec, "competitors", max_items=_MAX_COMPETITORS)
+    competitors = _clean_list(spec, "competitors", max_items=MAX_COMPETITORS)
     if any(c.casefold() == name.casefold() for c in competitors):
         raise ValueError("A brand cannot list itself as a competitor")
     if len({slugify(c) for c in competitors}) != len(competitors) or not all(slugify(c) for c in competitors):
@@ -328,9 +329,20 @@ def _validate_spec(spec: Any) -> dict:
 # --- public API -----------------------------------------------------------------------
 
 
+def _pilot_config(brand: BrandConfig) -> BrandConfig:
+    """A pilot plus the rivals added to it from rival discovery. Its built-in setup is code, so
+    the additions live in `app.brands.rivals`; they go last, which keeps its questions unchanged."""
+    added = [n for n in rivals.load(brand.brand_key)["tracked"] if slugify(n) not in brand.competitors]
+    if not added:
+        return brand
+    competitors = {**brand.competitors, **_competitor_map(*[(n,) for n in added])}
+    params = replace(brand.params, competitors=tuple(aliases[0] for aliases in competitors.values()))
+    return replace(brand, params=params, competitors=competitors)
+
+
 def list_brands() -> list[BrandConfig]:
     """Pilots first, then user-created brands in creation order."""
-    brands = list(_PILOTS)
+    brands = [_pilot_config(b) for b in _PILOTS]
     for spec in _load_user_specs():
         if spec["brand_key"] in _PILOTS_BY_KEY:
             continue
@@ -343,7 +355,7 @@ def list_brands() -> list[BrandConfig]:
 
 def get_brand(brand_key: str) -> BrandConfig:
     if brand_key in _PILOTS_BY_KEY:
-        return _PILOTS_BY_KEY[brand_key]
+        return _pilot_config(_PILOTS_BY_KEY[brand_key])
     for brand in list_brands():
         if brand.brand_key == brand_key:
             return brand
@@ -425,3 +437,38 @@ def update_brand(brand_key: str, spec: dict) -> BrandConfig:
     else:
         _write_specs([clean if s["brand_key"] == brand_key else s for s in specs])
     return _config_from_spec(clean)
+
+
+def _full_spec(brand_key: str) -> dict:
+    return next(s for s in _load_user_specs() if s["brand_key"] == brand_key)
+
+
+def track_rival(brand_key: str, name: str) -> BrandConfig:
+    """Start tracking a discovered rival. A user brand gets it in its own competitor list; a pilot
+    in its rival overlay. ValueError when it is already tracked, invalid, or the list is full."""
+    brand = get_brand(brand_key)
+    name = " ".join(name.split())
+    if not name or not slugify(name) or len(name) > _MAX_NAME_LEN:
+        raise ValueError("That isn't a usable business name")
+    if slugify(name) in brand.competitors or name.casefold() in {a.casefold() for a in brand.self_aliases}:
+        raise ValueError(f"{name} is already tracked")
+    if len(brand.competitors) >= MAX_COMPETITORS:
+        raise ValueError(f"You can track at most {MAX_COMPETITORS} rivals. Remove one first")
+    if brand.is_pilot:
+        rivals.track(brand_key, name)
+    else:
+        spec = _full_spec(brand_key)
+        update_brand(brand_key, {**spec, "competitors": [*spec.get("competitors", []), name]})
+        rivals.reset(brand_key, name)
+    return get_brand(brand_key)
+
+
+def untrack_rival(brand_key: str, name: str) -> BrandConfig:
+    """Undo `track_rival` or a dismissal. Rivals from the brand's original setup stay."""
+    brand = get_brand(brand_key)
+    if not brand.is_pilot and slugify(name) in brand.competitors:
+        spec = _full_spec(brand_key)
+        kept = [c for c in spec.get("competitors", []) if slugify(c) != slugify(name)]
+        update_brand(brand_key, {**spec, "competitors": kept})
+    rivals.reset(brand_key, name)
+    return get_brand(brand_key)

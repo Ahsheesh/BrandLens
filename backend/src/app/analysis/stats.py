@@ -39,6 +39,8 @@ MDE_INFLATION = 1.2
 MIN_MATCHED_QUESTIONS = 4
 MIN_OVERLAP = 0.5
 
+Z95 = 1.959964  # two-sided 95% quantile of the normal distribution
+
 # Student-t quantiles (two-sided 95% -> 0.975, two-sided 80% -> 0.90) by degrees of freedom.
 # Above 30 the next lower tabulated df is used, which is slightly conservative.
 _T975 = {
@@ -111,7 +113,7 @@ def wilson_upper(k: int, n: int) -> float:
     """Upper end of the two-sided 95% Wilson interval for k of n."""
     if n <= 0:
         return 1.0
-    z = 1.959964
+    z = Z95
     p = k / n
     centre = p + z * z / (2 * n)
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
@@ -121,6 +123,19 @@ def wilson_upper(k: int, n: int) -> float:
 def r6(value: float | None) -> float | None:
     """Round to 6 decimals: stored numbers are identical across platforms and recomputes."""
     return None if value is None else round(value, 6)
+
+
+def wilson_interval(share: float, n: int, z: float = Z95) -> tuple[float, float]:
+    """Wilson score interval for a share. Stays inside [0, 1] and keeps a real width at 0% and
+    100%, where the usual ± interval collapses to a point. `n` is the number of *independent*
+    readings: pass the number of clusters (questions, or question × AI), not of answers, when
+    answers repeat each other. With n = 0 nothing is known: [0, 1]."""
+    if n <= 0:
+        return 0.0, 1.0
+    z2 = z * z
+    centre = (share + z2 / (2 * n)) / (1 + z2 / n)
+    half = z / (1 + z2 / n) * math.sqrt(share * (1 - share) / n + z2 / (4 * n * n))
+    return max(0.0, centre - half), min(1.0, centre + half)
 
 
 def paired_summary(diffs: Sequence[float], rng: random.Random, n_bootstrap: int) -> dict:

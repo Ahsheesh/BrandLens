@@ -1,4 +1,4 @@
-"""Brands, runs, observations, jobs, schedules, impact events, AI request log.
+"""Brands and their documents, runs, observations, jobs, schedules, impact events, AI request log.
 
 Records are `json`, not `jsonb`: jsonb reorders keys and rewrites numbers, and a stored run must
 read back exactly as written so its bundle still verifies.
@@ -19,6 +19,16 @@ TABLES = (
         spec       json NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now()
+    )
+    """,
+    # Edited questions, board, confirmed facts, rival choices: see app.brands.documents.
+    """
+    CREATE TABLE brand_documents (
+        brand_key  text NOT NULL,
+        kind       text NOT NULL,
+        document   json NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (brand_key, kind)
     )
     """,
     # brand_key has no foreign key: the pilot brands are defined in code, and a brand can have

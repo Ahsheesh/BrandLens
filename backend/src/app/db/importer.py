@@ -5,7 +5,7 @@ an edit made since is not overwritten, and a brand deleted since does not come b
 only read. Each brand's runs are copied in one transaction and read back before it commits, so a
 history is either there exactly as it was or not there at all.
 
-Questions, boards, campaigns, media and connected accounts are not copied: they are still files.
+Campaigns, media and connected accounts are not copied: they are still files.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pathlib import Path
 from sqlalchemy import Connection
 
 from app import db, paths
+from app.brands import documents
 from app.brands.registry import read_brands_file
 from app.collection import trace
 from app.db import tables
@@ -49,6 +50,11 @@ def import_files(*, dry_run: bool = False) -> Report:
     report = Report()
     root = paths.DATA_DIR
     steps: list[tuple[str, Callable[[Connection, Report], None]]] = [("brands.json", _brands), ("schedules.json", _schedules)]
+    steps += [
+        (f"{kind}/{p.name}", lambda c, r, k=kind, p=p: _document(c, r, k, p))
+        for kind in documents.KINDS
+        for p in sorted((root / kind).glob("*.json"))
+    ]
     steps += [(p.name, lambda c, r, p=p: _runs(c, r, p)) for p in sorted((root / "tracking").glob("*.jsonl"))]
     steps += [(p.name, lambda c, r, p=p: _impact(c, r, p)) for p in sorted((root / "impact").glob("*.jsonl"))]
     steps += [(p.name, lambda c, r, p=p: _calls(c, r, p)) for p in sorted((root / "calls").glob("*.jsonl"))]
@@ -112,6 +118,14 @@ def _schedules(conn: Connection, report: Report) -> None:
     for record in schedules.read_file(paths.DATA_DIR / "schedules.json"):
         if _once(conn, report, "schedules", record["brand_key"]):
             tables.save_schedule(record, conn)
+
+
+def _document(conn: Connection, report: Report, kind: str, path: Path) -> None:
+    document = documents.read_file(path)
+    if document is None:
+        raise paths.DamagedFileError(path)
+    if _once(conn, report, kind, path.stem):
+        tables.save_brand_document(kind, path.stem, document, conn)
 
 
 def _runs(conn: Connection, report: Report, path: Path) -> None:

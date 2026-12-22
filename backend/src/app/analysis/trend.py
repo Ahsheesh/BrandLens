@@ -39,6 +39,7 @@ from typing import Literal
 from app.analysis.matching import cell_key, match, overlap
 from app.analysis.stats import (
     MIN_MATCHED_QUESTIONS,
+    Z95,
     paired_summary,
     r6,
     rng_for,
@@ -63,7 +64,6 @@ MIN_DAY_SPACING = 1.0  # median gap (days) below which x falls back to the run i
 
 _CI_LOW_PERCENTILE = 2.5
 _CI_HIGH_PERCENTILE = 97.5
-_Z95 = 1.959964
 _SECONDS_PER_DAY = 86_400.0
 _EPS = 1e-9
 
@@ -202,7 +202,7 @@ def _x_values(points: Sequence[TrendPoint | RunMetrics]) -> tuple[list[float], X
 
 
 def _sd_from_ci(p: TrendPoint) -> float:
-    return max(0.0, p.ci_high - p.ci_low) / (2 * _Z95)
+    return max(0.0, p.ci_high - p.ci_low) / (2 * Z95)
 
 
 def _theil_sen_verdict(points: list[TrendPoint], base: dict, *, n_bootstrap: int, seed: int) -> TrendVerdict:

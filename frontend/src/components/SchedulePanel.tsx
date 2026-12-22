@@ -5,7 +5,7 @@ import { useFormat, useLang, useT } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { Details } from "../settings/details";
 import { useProviderLabel } from "./dashboard/helpers";
-import { runCalls } from "./runMath";
+import { questionsPerRun, runCalls } from "./runMath";
 import { HOURS, WEEKDAYS, formFrom, hourName, isPractice, lastOutcomeKey, schedulable, sourceCount, weekdayName } from "./scheduleModel";
 import { Collapse } from "./ui/Collapse";
 import { DisclosureMark } from "./ui/DisclosureMark";
@@ -67,7 +67,7 @@ export function SchedulePanel({
 
   const options = schedulable(providers ?? []);
   const practice = isPractice(form.providers, options);
-  const nQuestions = (questions?.scored_count ?? 0) + (questions?.unscored_count ?? 0);
+  const nQuestions = questionsPerRun(questions);
   const requests = runCalls(nQuestions, form.samples, sourceCount(form.providers, options));
   const active = saved?.enabled ? saved : null;
   const warning = active ? lastOutcomeKey(active) : null;

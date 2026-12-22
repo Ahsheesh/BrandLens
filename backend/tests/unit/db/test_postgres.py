@@ -8,14 +8,16 @@ import pytest
 from sqlalchemy import text
 
 from app import db, paths
-from app.brands import registry
+from app.brands import facts, registry, rivals
 from app.collection import trace
 from app.db.importer import import_files
 from app.interface.jobs import JobManager
 from app.orchestration import schedules
 from app.pipeline.runner import finish_interrupted_run, run_pipeline
-from app.tracking import impact_ledger, journal, rescore, store
+from app.querysets import custom
+from app.tracking import board, impact_ledger, journal, rescore, store
 from app.tracking.bundle import build_bundle, verify_bundle
+from tests.unit.db.conftest import URL
 
 BRAND = "gajanan_vada_pav"
 SPEC = {"name": "Café Müller", "category": "cafe", "cities": ["Pune"], "competitors": ["Other Cafe"], "aliases": ["मुलर"]}
@@ -30,8 +32,6 @@ def _verify(brand_key, run_id):
 
 def _files_then_import(tmp_path):
     """Make a file history (as before the upgrade), then switch to the database and import it."""
-    from tests.unit.db.conftest import URL
-
     db.configure(None)
     runs = [run_pipeline(BRAND, providers="synthetic", samples=2, round=r) for r in (1, 2)]
     registry.create_brand(SPEC)
@@ -98,10 +98,37 @@ def test_a_damaged_brands_file_is_reported_and_picked_up_once_repaired(pg):
     db.configure(None)
     (pg / "brands.json").unlink()
     registry.create_brand(SPEC)
-    from tests.unit.db.conftest import URL
-
     db.configure(URL)
     assert import_files().copied["brands"] == 1
+
+
+def test_questions_board_facts_and_rivals_are_imported_and_kept(pg):
+    brand = registry.get_brand(BRAND)
+
+    def state():
+        return (custom.get_questions(registry.get_brand(BRAND)), board.load_board(BRAND), facts.load(BRAND),
+                rivals.load(BRAND), registry.get_brand(BRAND).alias_table())
+
+    db.configure(None)
+    custom.save_questions(brand, [{"text": "best vada pav near Dadar", "intent_type": "custom", "source": "custom", "enabled": True}])
+    board.save_board(BRAND, {"card": {"column": "todo", "order": 0}})
+    facts.save(BRAND, {"areas": ["Thane"], "prices": [{"item": "वडा पाव", "min": 20}]})
+    registry.track_rival(BRAND, "Kunjvihar")
+    before = state()
+    (pg / "facts" / "va_mayekar_opticians.json").write_text("{oops")
+
+    db.configure(URL)
+    assert state() != before
+    report = import_files()
+    assert state() == before
+    assert len(report.problems) == 1 and "va_mayekar_opticians.json" in report.problems[0]
+
+    facts.save(BRAND, {"areas": ["Dadar"]})
+    custom.reset_questions(brand)
+    import_files()  # neither the edit nor the reset is undone
+    assert facts.load(BRAND)["areas"] == ["Dadar"] and not custom.get_questions(brand)["customized"]
+    store.delete_brand_data(BRAND)
+    assert facts.load(BRAND) == facts.empty() and board.load_board(BRAND)["cards"] == {}
 
 
 def test_dry_run_changes_nothing(pg):
@@ -194,14 +221,17 @@ def test_one_due_time_is_handled_once(pg):
 def test_a_crashed_run_is_finished_from_the_database(pg, monkeypatch):
     from app.pipeline import runner
 
+    facts.save(BRAND, {"areas": ["Thane"], "prices": [{"item": "vada pav", "min": 1}]})
     monkeypatch.setattr(runner, "score", lambda *a, **k: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         run_pipeline(BRAND, providers="synthetic", samples=1)
     monkeypatch.undo()
     monkeypatch.setattr(paths, "DATA_DIR", pg)
+    facts.save(BRAND, {"areas": ["Pune"]})  # edited since: the run keeps the facts it asked about
     [left] = journal.unfinished()
     snap = finish_interrupted_run(BRAND, left.run_id)
     assert snap["run_id"] == left.run_id and store.load_snapshots(BRAND)[-1]["run_id"] == left.run_id
+    assert snap["confirmed_facts"]["areas"] == ["Thane"]
     assert journal.unfinished() == []
     _verify(BRAND, left.run_id)
 

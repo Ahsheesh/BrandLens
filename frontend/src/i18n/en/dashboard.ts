@@ -190,6 +190,7 @@ export const dashboard = {
   "why.competitive": "When AI names both of you, {competitor} usually comes first.",
   "why.competitiveSome": "When AI names both of you, {competitor} sometimes comes first.",
   "why.representation": "When asked about you by name, AI gets your details wrong in {freq}.",
+  "why.fact": "Asked about you by name, AI gets this wrong in **{wrong} of the {stated}** answers that state it.",
   "why.representationMixed": "When asked about you by name, AI describes you inconsistently.",
   "why.representationBoth": "When asked about you by name, AI gets your details wrong in {freq}, and the AIs don't agree with each other.",
   // {k} of {n} = counts of websites/videos.
@@ -505,6 +506,7 @@ export const dashboard = {
   "recs.why.finding.prominence": "{brand} is mentioned in {coverage_pct}% of answers, but usually as an afterthought (average position {mean_rank} in the list, across {evidence_count} responses).",
   "recs.why.finding.competitive": "{competitor} shows up alongside {brand} in {co_occurrence_pct}% of answers and is ranked ahead of it in {beat_pct}% of those ({evidence_count} responses).",
   "recs.why.finding.representation": "When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile.",
+  "recs.why.finding.representation_fact": "When asked about {brand} by name, {wrong_count} of the {stated_count} AI answers that state this get it wrong, compared with what you confirmed: {fact}.",
   "recs.why.finding.representation_conflicting": "When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile, and the assistants disagree with each other.",
   "recs.why.finding.source": "{non_mentioning_count} of the {dominant_source_count} websites and videos that dominate this category never mention {brand}.",
   "recs.why.finding.generic": "A gap was detected for {brand}: {gap_type}.",

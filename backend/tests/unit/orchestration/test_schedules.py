@@ -313,6 +313,18 @@ def test_schedules_together_never_plan_past_a_daily_limit(keys, monkeypatch):
     assert _plan(other, f"groq={both}", monkeypatch, samples=1)[1] is None
 
 
+def test_truth_check_questions_count_towards_the_limit(keys, monkeypatch):
+    from app.brands import facts
+    from app.brands.registry import get_brand
+    from app.orchestration.quota import requests_per_provider
+
+    keys |= {"groq"}
+    plain = requests_per_provider(get_brand(BRAND), 1)
+    facts.save(BRAND, {"areas": ["Thane"], "closed_days": ["Sunday"]})
+    assert requests_per_provider(get_brand(BRAND), 3) == 3 * (plain + 2)
+    assert _plan(BRAND, f"groq={plain}", monkeypatch, samples=1)[1] is not None
+
+
 def test_the_published_groq_limit_applies_by_default(keys, monkeypatch):
     keys |= {"groq"}
     assert _plan(BRAND, "", monkeypatch, samples=3)[1] is None

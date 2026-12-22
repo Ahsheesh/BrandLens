@@ -298,12 +298,13 @@ erDiagram
 | Entity | What it is | File in `DATA_DIR` | PostgreSQL table |
 |---|---|---|---|
 | Brand, Competitor | Name, category, cities, audiences, aliases and up to 10 competitors | `brands.json` (the 3 pilot brands are defined in code) | `brands` |
-| Question set | The customer's edited questions; no file means the template defaults | `questions/<brand>.json` | file only |
+| Question set | The customer's edited questions; no file means the template defaults | `questions/<brand>.json` | `brand_documents` |
+| Confirmed facts, Rival choices | What the owner confirmed about the business, and which suggested rivals they track or dismissed | `facts/<brand>.json`, `rivals/<brand>.json` | `brand_documents` |
 | Job | One queued or running task, with its progress and error | `jobs/<job_id>.json` (last 100 finished) | `jobs` |
 | Run | One completed measurement: scores, intervals, gaps, recommendations and every setting used | `tracking/<brand>.jsonl`, one line per run | `runs` |
 | Observation, Mention | One AI answer in full, and the tracked names found in it with their positions | `tracking/<brand>/<run_id>.observations.jsonl` | `observations` |
 | Gap, Recommendation | A detected weakness with its evidence, and the actions suggested for it | inside the run | inside `runs` |
-| Board card | The column a recommendation has been moved to | `boards/<brand>.json` | file only |
+| Board card | The column a recommendation has been moved to | `boards/<brand>.json` | `brand_documents` |
 | Campaign, Variant, Asset, Deliverable, Distribution event | Drafted copy and images, the approval, and every publish attempt | `campaigns/<brand>/<campaign_id>.json`, images in `media/<campaign_id>/` | file only |
 | Impact entry, Evaluation | A completed action, the gain predicted at that moment, and each later check | `impact/<brand>.jsonl` | `impact_events` |
 | Connected account | A brand's social account; tokens are encrypted | `accounts/<brand>.json` | file only |

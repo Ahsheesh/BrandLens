@@ -84,7 +84,8 @@ docs yet, so it uses the placeholder display name "Local Perfume Brand".
 
 ## 3. Data store — `app/tracking/store.py`
 
-With `DATABASE_URL` set, brands, runs with their answers, jobs, schedules, impact events and the AI request log are in
+With `DATABASE_URL` set, brands and their documents (questions, board, facts, rival choices: `app/brands/documents.py`),
+runs with their answers, jobs, schedules, impact events and the AI request log are in
 PostgreSQL (`app/db/`); without it they are files under `DATA_DIR`. Callers use the functions below and never need to know
 which. All SQL is in `app/db/tables.py`; each store checks `db.enabled()`. Records are stored as `json`, not `jsonb`, so a
 run reads back exactly as written and its bundle still verifies. Schema changes are new Alembic files in
@@ -289,6 +290,24 @@ Metrics v2 routes: `GET /brands/{key}/compare?from=&to=` (matched comparison of 
 priors; one verdict per entry from the first comparable run, `latest_reading` for newer ones, and status
 `baseline_reused` when a rise is measured from the run that found the gap), `GET /brands/{key}/snapshots/{run_id}/bundle` (verifiable zip).
 
+Truth Check and rival discovery (neither calls an AI):
+
+| method | path | result |
+|--------|------|--------|
+| GET / PUT | `/brands/{key}/facts` | `BrandFacts`: `{address, areas[], hours {open, close} or null, closed_days[] or null, prices[{item, min, max}], services[{name, offered}], ask_in_checks, updated_at, fact_questions[]}`. Empty or null means not confirmed, so not checked. 422 with a readable message |
+| GET | `/brands/{key}/truth-check?run=` | one run's stored answers (default: the latest) compared with the current facts: `{confirmed, by_name_answers, facts[]}`, one row per confirmed fact (METRICS_v2 §6.1) |
+| GET / POST | `/brands/{key}/rivals` | businesses the latest answers name that the brand doesn't track (METRICS_v2 §6.2). POST body `{name, choice: "track" or "dismiss" or "reset"}` |
+
+When `ADMIN_TOKEN` is set, changing a pilot brand's facts or rivals needs it. In file mode: `DATA_DIR/facts/<brand_key>.json`
+(`app/brands/facts.py`) and `DATA_DIR/rivals/<brand_key>.json` (`app/brands/rivals.py`); deleting a brand removes both.
+
+While facts are confirmed and `ask_in_checks` is on, a run asks up to 4 more questions that name the brand (intent
+`fact_check`, `scored: false`). They are listed in `QuestionSet.fact_questions`, are not part of the frozen set, and so
+change neither the content hash, the `comparability_key` nor any score. The snapshot stores the facts it was checked
+against as `confirmed_facts` (absent on older runs), and the bundle verifier recomputes the comparison from them.
+A `representation` gap's `detail` carries `fact` (`location`, `hours`, `closed_days`, `price:<item>`, `service:<name>`),
+`wrong_count` and `stated_count`. `detect_gaps` takes the comparison as `fact_checks=`.
+
 CORS is open to `http://localhost:5173` and `http://localhost:8080`. The frontend reads its API base from `VITE_API_BASE`
 (default `/api`); nginx or the Vite proxy forward `/api/*` to the backend with the `/api` prefix stripped.
 
@@ -303,7 +322,7 @@ Customers can review and edit the questions the LLMs are asked (DESIGN §3, mand
 
 - **No saved file** (the default): the run uses `freeze(generate_draft(params))`, filtered to unprompted questions,
   exactly as before. The hash and `comparability_key` are unchanged.
-- **Saved** at `DATA_DIR/questions/<brand_key>.json` as `{questions: [{text, intent_type, source, enabled}], updated_at}`.
+- **Saved** as the brand's `questions` document (`DATA_DIR/questions/<brand_key>.json` in file mode): `{questions: [{text, intent_type, source, enabled}], updated_at}`.
   Enabled questions are frozen as `template_set_version "v1-custom"`. The new hash starts a new comparability segment,
   and the trend chart breaks the line there.
 - A question **names the brand** when `detect_mentions(text, brand.alias_table())` finds the self entity. Those

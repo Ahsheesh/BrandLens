@@ -13,6 +13,8 @@ import type {
   RegenerateImageRequest,
   VariantPatch,
   BrandDeleteResponse,
+  BrandFacts,
+  BrandFactsInput,
   BrandProfile,
   BrandSummary,
   CreateBrandRequest,
@@ -23,9 +25,12 @@ import type {
   ProviderInfo,
   QuestionInput,
   QuestionSet,
+  RivalChoice,
+  RivalsResponse,
   Snapshot,
   StartRunRequest,
   TrendVerdict,
+  TruthCheck,
   UpdateBrandRequest,
 } from "./types";
 
@@ -270,6 +275,29 @@ export function saveQuestions(brandKey: string, questions: QuestionInput[]): Pro
 
 export function resetQuestions(brandKey: string): Promise<QuestionSet> {
   return lockable("DELETE", `/brands/${b(brandKey)}/questions`);
+}
+
+/** Facts the owner confirmed (Truth Check). */
+export function getFacts(brandKey: string): Promise<BrandFacts> {
+  return getJson(`/brands/${b(brandKey)}/facts`);
+}
+
+export function saveFacts(brandKey: string, facts: BrandFactsInput): Promise<BrandFacts> {
+  return lockable("PUT", `/brands/${b(brandKey)}/facts`, facts);
+}
+
+/** One run's stored answers compared with the confirmed facts. Calls no AI. */
+export function getTruthCheck(brandKey: string, runId: string): Promise<TruthCheck> {
+  return getJson(`/brands/${b(brandKey)}/truth-check?run=${b(runId)}`);
+}
+
+/** Businesses the latest answers name that the brand doesn't track. */
+export function getRivals(brandKey: string): Promise<RivalsResponse> {
+  return getJson(`/brands/${b(brandKey)}/rivals`);
+}
+
+export function chooseRival(brandKey: string, name: string, choice: RivalChoice): Promise<RivalsResponse> {
+  return lockable("POST", `/brands/${b(brandKey)}/rivals`, { name, choice });
 }
 
 // ---------------------------------------------------------------------------

@@ -130,9 +130,37 @@ def delete_brand_rows(brand_key: str) -> None:
     """Everything stored for a brand except its setup. The request log keeps its counts (they are
     the server's quota use, not the brand's data) but no longer names the brand."""
     with db.begin() as c:
-        for table in ("runs", "run_metrics", "journal", "schedules", "impact_events"):
+        for table in ("runs", "run_metrics", "journal", "schedules", "impact_events", "brand_documents"):
             c.execute(text(f"DELETE FROM {table} WHERE brand_key = :b"), {"b": brand_key})  # noqa: S608 - fixed names
         c.execute(text("UPDATE llm_calls SET brand_key = NULL WHERE brand_key = :b"), {"b": brand_key})
+
+
+# --- one JSON document per brand and kind (app.brands.documents)
+
+
+def brand_document(kind: str, brand_key: str) -> dict | None:
+    with db.begin() as c:
+        row = c.execute(
+            text("SELECT document::text FROM brand_documents WHERE brand_key = :b AND kind = :k"),
+            {"b": brand_key, "k": kind},
+        ).first()
+        return None if row is None else json.loads(row[0])
+
+
+def save_brand_document(kind: str, brand_key: str, document: dict, conn: Connection | None = None) -> None:
+    if conn is None:
+        with db.begin() as c:
+            return save_brand_document(kind, brand_key, document, c)
+    conn.execute(
+        text("INSERT INTO brand_documents (brand_key, kind, document) VALUES (:b, :k, CAST(:d AS json)) "
+             "ON CONFLICT (brand_key, kind) DO UPDATE SET document = EXCLUDED.document, updated_at = now()"),
+        {"b": brand_key, "k": kind, "d": _dump(document)},
+    )
+
+
+def delete_brand_document(kind: str, brand_key: str) -> None:
+    with db.begin() as c:
+        c.execute(text("DELETE FROM brand_documents WHERE brand_key = :b AND kind = :k"), {"b": brand_key, "k": kind})
 
 
 # --- rescored metrics

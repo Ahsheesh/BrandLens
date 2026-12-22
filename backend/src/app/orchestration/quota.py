@@ -42,11 +42,11 @@ def daily_request_limit(provider_id: str) -> int | None:
 
 
 def requests_per_provider(brand: BrandConfig, samples: int) -> int:
-    """Requests one run sends to each of its AIs, without retries."""
+    """Requests one run sends to each of its AIs, Truth Check questions included, without retries."""
     from app.querysets import custom
 
     questions = custom.get_questions(brand)
-    return (questions["scored_count"] + questions["unscored_count"]) * samples
+    return (questions["scored_count"] + questions["unscored_count"] + len(questions["fact_questions"])) * samples
 
 
 def over_daily_limit(record: dict[str, Any], brand: BrandConfig) -> str | None:

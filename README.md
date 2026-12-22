@@ -165,8 +165,8 @@ There are two storage modes, with the same behaviour:
 | | PostgreSQL | Files |
 |---|---|---|
 | When | `DATABASE_URL` is set. `make up` starts a database and sets it | `DATABASE_URL` is blank, as in a local run without Docker |
-| Brands, runs and answers, jobs, schedules, impact history, AI request log | in the database | under `DATA_DIR` |
-| Questions, boards, campaigns and images, connected accounts, audit log | under `DATA_DIR` | under `DATA_DIR` |
+| Brands with their questions, facts, rival choices and boards; runs and answers; jobs; schedules; impact history; AI request log | in the database | under `DATA_DIR` |
+| Campaigns and images, connected accounts, audit log | under `DATA_DIR` | under `DATA_DIR` |
 
 So back up both the database and `DATA_DIR`. To move from files to PostgreSQL, run `scripts/database.py import` (Docker
 does it on every start). It only reads the files, checks that every run reads back exactly as it was, and can be
@@ -225,7 +225,7 @@ Read against [PRD_v3.md §16](PRD_v3.md#16-acceptance-criteria).
 
 - **Repeating runs need a server that is on.** If it was off or asleep at the due time, one run starts when it is back.
   A free host that sleeps when idle therefore runs late (see [DEPLOY.md](DEPLOY.md)).
-- **Part of the data is still in files** in PostgreSQL mode: questions, boards, campaigns and connected accounts.
+- **Part of the data is still in files** in PostgreSQL mode: campaigns, their images and connected accounts.
 - **One backend worker only.** Analysis and campaign jobs run in the API process and their live progress is in its
   memory; a second uvicorn worker could not show or cancel them (see [DEPLOY.md](DEPLOY.md#run-exactly-one-backend-worker)).
 - **No authentication** beyond `ADMIN_TOKEN` gating Campaign Studio's write actions. Anyone who can reach the API

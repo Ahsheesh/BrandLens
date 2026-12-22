@@ -48,9 +48,10 @@ All docs go in lowercase `docs/`.
 
 ## Architecture as it is today
 
-Python 3.11 + FastAPI backend, React 19 + Vite + TypeScript frontend. **With `DATABASE_URL` set, brands, runs,
-answers, jobs, schedules, impact events and the AI request log are in PostgreSQL; without it they are files under
-`DATA_DIR`** (`backend/data` locally, `/data` in Docker). Questions, boards, campaigns and accounts are always files. Both
+Python 3.11 + FastAPI backend, React 19 + Vite + TypeScript frontend. **With `DATABASE_URL` set, brands (with their
+questions, boards, facts and rival choices), runs, answers, jobs, schedules, impact events and the AI request log are in
+PostgreSQL; without it they are files under
+`DATA_DIR`** (`backend/data` locally, `/data` in Docker). Campaigns and accounts are always files. Both
 modes must keep working: the offline demo has no database. **Jobs and the scheduler are threads inside the API process**,
 with no message broker.
 
@@ -89,7 +90,8 @@ Easy to get wrong:
 - The template questions that name the brand are **off by default**. They are asked only if a customer enables them.
 - Send every request to a real AI through `collection/trace.py` (`traced_query`), with its own purpose. Requests sent any
   other way are missing from usage and from the daily limits that schedules rely on.
-- A new kind of stored data needs both modes, a new migration file (never edit an applied one), an import step, and removal
+- One small JSON document per brand is a new kind in `brands/documents.py`, which handles both modes, import and removal.
+  Any other new kind of stored data needs both modes, a new migration file (never edit an applied one), an import step, and removal
   in `store.delete_brand_data`.
 - Records go in `json` columns, not `jsonb`, which reorders keys and rewrites numbers, so old runs would stop verifying.
 - Read `paths.DATA_DIR` at call time (`from app import paths`), never `from app.paths import DATA_DIR`, or tests will

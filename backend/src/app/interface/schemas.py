@@ -193,10 +193,117 @@ class QuestionSet(BaseModel):
     questions: list[Question]
     scored_count: int = Field(description="Enabled questions that count toward scores")
     unscored_count: int = Field(description="Enabled questions that name the brand: asked, but not scored")
+    fact_questions: list[str] = Field(
+        default_factory=list,
+        description="Extra brand-named questions the next run asks for the owner's confirmed facts (never scored)",
+    )
     content_hash: str = Field(
         description="Content hash of the query set the next run would use. Equals that run's snapshot "
         "query_set_content_hash; differs from the latest snapshot's when the questions changed since"
     )
+
+
+class FactHours(BaseModel):
+    open: str = Field(description="24-hour clock, HH:MM", examples=["07:00"])
+    close: str = Field(description="24-hour clock; the same as `open` means open 24 hours", examples=["22:00"])
+
+
+class FactPrice(BaseModel):
+    item: str = Field(examples=["vada pav"])
+    min: float = Field(description="Rupees")
+    max: float | None = Field(default=None, description="Rupees; omit when there is one price")
+
+
+class FactService(BaseModel):
+    name: str = Field(examples=["home delivery"])
+    offered: bool
+
+
+class BrandFactsIn(BaseModel):
+    """What the owner confirms about the business. Leave out anything not confirmed: it is then
+    never checked. Limits and formats are validated in `app.brands.facts` (422)."""
+
+    address: str = ""
+    areas: list[str] = Field(default_factory=list, description="Areas the business has a shop in")
+    hours: FactHours | None = None
+    closed_days: list[str] | None = Field(
+        default=None, description="Weekly closed days; [] = open every day; null = not confirmed"
+    )
+    prices: list[FactPrice] = Field(default_factory=list)
+    services: list[FactService] = Field(default_factory=list)
+    ask_in_checks: bool = Field(default=True, description="Ask up to 4 brand-named fact questions in every check")
+
+
+class BrandFacts(BrandFactsIn):
+    brand_key: str
+    updated_at: str | None = None
+    fact_questions: list[str] = Field(description="The questions the next check adds for these facts")
+
+
+class FactExample(BaseModel):
+    observation_id: str
+    provider_id: str
+    question: str
+    verdict: Literal["right", "wrong", "unclear"]
+    said: str = Field(description="The statement that was compared")
+    quote: str = Field(description="The sentence or list item it comes from")
+
+
+class FactCheck(BaseModel):
+    fact: str = Field(description='"location", "hours", "closed_days", "price:<item>" or "service:<name>"')
+    wrong: int
+    right: int
+    unclear: int = Field(description="Answers that mention the fact in a way the rules can't settle")
+    stated: int = Field(description="wrong + right: the answers the share is computed over")
+    wrong_share: float | None = Field(description="wrong / stated, 0–1; null when no answer states the fact")
+    ci: list[float] | None = Field(description="95% Wilson interval of wrong_share over `readings`")
+    readings: int = Field(description="Independent question × AI readings behind `stated`")
+    answers: int = Field(description="Answers looked at")
+    evidence_refs: list[str] = Field(description="Observation ids of the wrong answers")
+    examples: list[FactExample]
+
+
+class TruthCheckResponse(BaseModel):
+    brand_key: str
+    run_id: str | None = Field(description="The run whose answers were checked; null when there is none")
+    checked_at: str | None = Field(description="When those answers were collected")
+    data_origin: str | None
+    confirmed: bool = Field(description="False until the owner confirms at least one fact")
+    by_name_answers: int = Field(description="Stored answers to questions that name the brand")
+    facts: list[FactCheck]
+
+
+class RivalSuggestion(BaseModel):
+    name: str
+    answers: int = Field(description="Scored answers naming it, counted like a tracked rival")
+    questions: int = Field(description="Different questions those answers came from")
+    share: float = Field(description="answers / total_answers, 0–1")
+    ci: list[float] = Field(description="95% Wilson interval of share, one reading per question")
+    providers: list[str]
+    evidence_refs: list[str]
+
+
+class RivalSpelling(BaseModel):
+    name: str
+    entity_id: str = Field(description="The tracked business this looks like another spelling of")
+    answers: int
+
+
+class RivalsResponse(BaseModel):
+    brand_key: str
+    run_id: str | None
+    total_answers: int
+    total_questions: int
+    rivals: list[RivalSuggestion]
+    spellings: list[RivalSpelling]
+    added: list[str] = Field(description="Rivals tracked from here on a sample brand; these can be removed")
+    dismissed: list[str]
+    can_track: bool = Field(description="False when the brand already tracks the maximum number of rivals")
+
+
+class RivalChoice(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    choice: Literal["track", "dismiss", "reset"] = Field(description='"reset" undoes either of the others')
 
 
 ProviderState = Literal["queued", "running", "waiting", "skipped", "done"]

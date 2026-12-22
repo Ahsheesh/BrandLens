@@ -36,6 +36,7 @@ from typing import Any
 from app.analysis.gap_detector import detect_gaps
 from app.analysis.mention_detector import detect_mentions
 from app.analysis.scorer import DEFAULT_BOOTSTRAP_SEED, score
+from app.analysis.truth_check import check_run
 from app.analysis.types import (
     DetectionConfig,
     EntityAlias,
@@ -125,6 +126,7 @@ def build_bundle(snapshot: dict, observations: list[dict], *, current_alias_tabl
         "mde_reference": snapshot.get("mde_reference"),
         "uptake_priors": snapshot.get("uptake_priors"),
         "alias_source": alias_source,
+        "confirmed_facts": snapshot.get("confirmed_facts"),
         "run_code_sha": snapshot.get("code_sha"),
     }
     results = {
@@ -294,7 +296,9 @@ def verify_bundle(data: bytes) -> dict:
 
     # gaps
     detection = DetectionConfig(**config["detection_config"]) if config.get("detection_config") else DetectionConfig()
-    gaps = detect_gaps(obs, SELF, competitors, detection)
+    facts = config.get("confirmed_facts")  # None for runs before Truth Check, or with no facts confirmed
+    fact_checks = check_run(observations, facts, alias_table, facts["category"], by_name_only=True) if facts else []
+    gaps = detect_gaps(obs, SELF, competitors, detection, fact_checks=fact_checks)
     recomputed_gaps = [asdict(g) for g in gaps]
     stored_gaps = [{k: g.get(k) for k in ("gap_type", "evidence_refs", "detail", "is_inferred", "gap_id")}
                    for g in results.get("gaps") or []]
