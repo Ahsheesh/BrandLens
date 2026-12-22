@@ -12,7 +12,8 @@ Run (from backend/, with the provider's key, e.g. GROQ_API_KEY, in .env.local):
     uv run python scripts/probe_web_search.py --out /tmp/probe.json      # keep the raw responses
 
 "groq" uses Groq's own browser search; whether its free plan includes that is not documented, so the
-test is also how we find out. "tavily+groq" searches with Tavily (free, no key) and has a Groq model
+test is also how we find out. "tavily+groq" searches with Tavily (free; set the
+TAVILY_API_KEY environment variable if keyless access is rate-limited) and has a Groq model
 answer from the numbered results: free, but the pages are Tavily's choice, not an AI product's.
 Claude and OpenAI charge about $0.01 per search plus tokens; Mistral's free mode has no API access.
 Exit code: 0 when every request succeeded, 1 when any failed, 2 on bad usage. The key is never printed.
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -163,6 +165,11 @@ def parse_groq(data: dict) -> dict:
     out = _result(data, text, len(tools), [], citations, consulted)
     out["unmapped_markers"] = len(_GROQ_MARKER.findall(text))
     return out
+
+
+def tavily_headers() -> dict:
+    key = os.environ.get("TAVILY_API_KEY")
+    return {"Authorization": f"Bearer {key}"} if key else {"X-Tavily-Access-Mode": "keyless"}
 
 
 def tavily_prompt(question: str, results: list[dict]) -> str:
@@ -311,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
         prompt, search = q.text, None
         if args.provider == "tavily+groq":
             try:
-                found = httpx.post(TAVILY_URL, headers={"X-Tavily-Access-Mode": "keyless"}, timeout=TIMEOUT_SECONDS,
+                found = httpx.post(TAVILY_URL, headers=tavily_headers(), timeout=TIMEOUT_SECONDS,
                                    json={"query": q.text, "max_results": TAVILY_RESULTS, "country": "india"})
             except httpx.HTTPError as exc:
                 failures += 1
