@@ -27,6 +27,7 @@ function statusKey(e: ImpactEntry): MessageKey {
   if (s === "waiting") return "dashboard.impact.status.waiting";
   if (s === "no_baseline") return "dashboard.impact.status.no_baseline";
   if (s === "confounded") return "dashboard.impact.status.confounded";
+  if (s === "baseline_reused") return "dashboard.impact.status.baseline_reused";
   return VERDICT_KEY[s];
 }
 
@@ -49,10 +50,11 @@ function Entry({ e, entities }: { e: ImpactEntry; entities?: Record<string, stri
         {e.closed_at && <> · {t("dashboard.impact.reopened")}</>}
       </p>
       {ev.basis === "overall" && <p className="muted small">{t("dashboard.impact.basisOverall")}</p>}
+      {ev.status === "baseline_reused" && <p className="muted small">{t("dashboard.impact.baselineReused")}</p>}
       <Details>
         {p && p.delta != null && p.ci95 && (
           <p className="small impact-detail">
-            {t("dashboard.impact.detail", {
+            {t(p.mde == null ? "dashboard.impact.detailNoMde" : "dashboard.impact.detail", {
               before: fmt.number(p.vi_before ?? 0, 1),
               after: fmt.number(p.vi_after ?? 0, 1),
               delta: fmt.number(p.delta, 1),
@@ -64,8 +66,24 @@ function Entry({ e, entities }: { e: ImpactEntry; entities?: Record<string, stri
           </p>
         )}
         <ul className="impact-checks small muted">
-          {ev.untargeted?.difference_in_differences != null && (
-            <li>{t("dashboard.impact.untargeted", { delta: fmt.number(ev.untargeted.delta ?? 0, 1), did: fmt.number(ev.untargeted.difference_in_differences, 1) })}</li>
+          {ev.untargeted?.difference_in_differences != null && ev.untargeted.difference_ci95 && (
+            <li>
+              {t("dashboard.impact.untargeted", {
+                delta: fmt.number(ev.untargeted.delta ?? 0, 1),
+                did: fmt.number(ev.untargeted.difference_in_differences, 1),
+                lo: fmt.number(ev.untargeted.difference_ci95[0], 1),
+                hi: fmt.number(ev.untargeted.difference_ci95[1], 1),
+              })}
+            </li>
+          )}
+          {ev.latest_reading?.delta != null && ev.latest_reading.ci95 && (
+            <li>
+              {t("dashboard.impact.latest", {
+                delta: fmt.number(ev.latest_reading.delta, 1),
+                lo: fmt.number(ev.latest_reading.ci95[0], 1),
+                hi: fmt.number(ev.latest_reading.ci95[1], 1),
+              })}
+            </li>
           )}
           {ev.market_drift != null && <li>{t("dashboard.impact.drift", { drift: fmt.number(ev.market_drift, 1) })}</li>}
           {ev.placebo && ev.placebo.pairs > 0 && (

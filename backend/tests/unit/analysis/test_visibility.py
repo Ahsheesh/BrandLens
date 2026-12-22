@@ -59,7 +59,10 @@ def test_weight_rules():
     assert weight(Placement("listed", 25, False), CFG) == SLOT_WEIGHTS[-1]  # capped at slot 10
     assert weight(Placement("unlisted", None, False), CFG) == 0.2
     assert weight(Placement("listed", 1, True), CFG) == 0.25
-    assert weight(Placement("prose", 2, False), CFG) == SLOT_WEIGHTS[1]
+    # No list, no position: a fixed middle weight, wherever the name falls among tracked names.
+    assert weight(Placement("prose", 1, False), CFG) == weight(Placement("prose", 4, False), CFG) == 0.5
+    v20 = MetricConfig(version="v2.0")
+    assert weight(Placement("prose", 2, False), v20) == SLOT_WEIGHTS[1]
 
 
 def test_absent_everywhere_scores_zero_with_a_rule_of_three_bound():
@@ -180,3 +183,29 @@ def test_build_cells_is_keyed_by_question_provider_and_model():
     ]
     cells = build_cells(placed, "self", COMPETITORS)
     assert [(c["provider"], c["model"]) for c in cells] == [("p1", "p1-m"), ("p2", "p2-m")]
+
+
+def test_prose_does_not_score_as_first_because_the_other_shops_are_untracked():
+    text = "Try Shree Samarth, Anand, Dheeraj, Aaram or Gajanan Vada Pav."
+    m = compute_visibility([_answer("p1:q0-s0", text)], ALIASES, "self", COMPETITORS, cfg=CFG)
+    assert m["entities"]["self"]["vi"] == 50.0 and m["entities"]["self"]["first"] == 0
+
+
+def test_v20_config_keeps_its_stored_shape_and_hash():
+    v20 = MetricConfig(version="v2.0")
+    assert "prose_weight" not in v20.as_dict()
+    assert MetricConfig.from_dict(v20.as_dict()) == v20
+    assert v20.config_hash() != MetricConfig().config_hash()
+
+
+def test_one_lucky_mention_is_not_more_certain_than_the_question_count_allows():
+    answers = [_answer(f"p1:q{i}-s0", LIST_NO_SELF, q=f"question {i}") for i in range(16)]
+    answers.append(_answer("p1:q16-s0", LIST_SELF_1, q="question 16"))
+    own = compute_visibility(answers, ALIASES, "self", COMPETITORS, cfg=CFG)["entities"]["self"]
+    # Wilson: 1 of 17 questions is compatible with up to 27% of them, each at 100.
+    assert own["ci"][0] == 0.0 and own["ci"][1] == pytest.approx(27.0, abs=0.5)
+
+
+def test_no_detectable_change_figure_when_never_named():
+    answers = [_answer(f"p1:q{i}-s{s}", LIST_NO_SELF, q=f"question {i}") for i in range(6) for s in range(3)]
+    assert compute_visibility(answers, ALIASES, "self", COMPETITORS, cfg=CFG)["mde_design"] is None

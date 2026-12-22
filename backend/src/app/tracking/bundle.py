@@ -43,7 +43,12 @@ from app.analysis.types import (
     Gap,
     Observation,
 )
-from app.analysis.visibility import METRIC_VERSION, MetricConfig, compute_visibility
+from app.analysis.visibility import (
+    LEGACY_VERSION,
+    METRIC_VERSION,
+    MetricConfig,
+    compute_visibility,
+)
 from app.tracking.snapshot import alias_table_signature
 
 FORMAT = "brandlens-run-bundle/1"
@@ -90,7 +95,9 @@ def build_bundle(snapshot: dict, observations: list[dict], *, current_alias_tabl
     run_alias = snapshot.get("alias_table")
     alias_source = "run" if run_alias else "current"
     alias_rows = run_alias or _alias_rows(current_alias_table)
-    competitor_ids = sorted(r["entity_id"] for r in alias_rows if r["entity_id"] != SELF)
+    # Without any alias table (the brand's setup is gone) the run still names who it compared.
+    known_ids = [r["entity_id"] for r in alias_rows] or list(snapshot.get("entities") or {})
+    competitor_ids = sorted(i for i in known_ids if i != SELF)
 
     metrics_v2 = snapshot.get("metrics_v2")
     if not metrics_v2 and alias_rows:
@@ -143,7 +150,7 @@ def build_bundle(snapshot: dict, observations: list[dict], *, current_alias_tabl
         "created_at": datetime.now(UTC).isoformat(),
         "code_sha": code_sha(),
         "python_version": platform.python_version(),
-        "metric_version": METRIC_VERSION,
+        "metric_version": (metrics_v2 or {}).get("metric_version") or METRIC_VERSION,
         "files": {name: _sha256(data) for name, data in encoded.items()},
     }
     buf = io.BytesIO()
@@ -209,6 +216,18 @@ def _observation(o: dict) -> Observation:
                        mentions, str(o.get("intent_type") or ""))
 
 
+def _check_v2(config: dict, results: dict, scored: list[dict], alias_table: tuple[EntityAlias, ...],
+              competitors: frozenset[str], run_id: str) -> dict:
+    # The run's own config: its version picks the formulas it was computed with.
+    cfg = MetricConfig.from_dict(config["metric_config"])
+    v2 = compute_visibility(scored, alias_table, SELF, competitors, cfg=cfg, seed_basis=run_id)
+    v2["alias_signature"] = alias_table_signature(alias_table)
+    stored = {k: v for k, v in (results.get("v2") or {}).items() if k != "rescored"}
+    diff = _equal(stored, v2, "v2")
+    own = v2["entities"][SELF]
+    return _check("v2_metrics", "fail" if diff else "pass", diff or f"VI {own['vi']:.2f} {own['ci']}")
+
+
 def verify_bundle(data: bytes) -> dict:
     """Recompute and compare everything in a bundle. Returns {"ok", "checks", "manifest", "warnings"}."""
     from app.recommendation.engine import recommend_detailed
@@ -225,7 +244,7 @@ def verify_bundle(data: bytes) -> dict:
     if manifest.get("python_version") != platform.python_version():
         warnings.append(f"bundle made with Python {manifest.get('python_version')}, verifying with "
                         f"{platform.python_version()}: numbers should still match")
-    if manifest.get("metric_version") != METRIC_VERSION:
+    if manifest.get("metric_version") not in (METRIC_VERSION, LEGACY_VERSION):
         warnings.append(f"bundle metric version {manifest.get('metric_version')}, this code {METRIC_VERSION}")
 
     snapshot = json.loads(raw["snapshot.json"])
@@ -268,13 +287,10 @@ def verify_bundle(data: bytes) -> dict:
     checks.append(_check("v1_score", "fail" if diff else "pass", diff or f"composite {v1.composite_score:.2f}"))
 
     # v2 metrics
-    cfg = MetricConfig(**{**config["metric_config"], "slot_weights": tuple(config["metric_config"]["slot_weights"])})
-    v2 = compute_visibility(scored, alias_table, SELF, competitors, cfg=cfg, seed_basis=str(snapshot.get("run_id")))
-    v2["alias_signature"] = alias_table_signature(alias_table)
-    stored_v2 = {k: v for k, v in (results.get("v2") or {}).items() if k != "rescored"}
-    diff = _equal(stored_v2, v2, "v2")
-    own = v2["entities"][SELF]
-    checks.append(_check("v2_metrics", "fail" if diff else "pass", diff or f"VI {own['vi']:.2f} {own['ci']}"))
+    if not alias_table and not results.get("v2"):
+        checks.append(_check("v2_metrics", "skipped", "this run predates the Visibility Index and its brand setup is missing"))
+    else:
+        checks.append(_check_v2(config, results, scored, alias_table, competitors, str(snapshot.get("run_id"))))
 
     # gaps
     detection = DetectionConfig(**config["detection_config"]) if config.get("detection_config") else DetectionConfig()
@@ -300,6 +316,8 @@ def verify_bundle(data: bytes) -> dict:
                 metrics_v2=results.get("v2") if uses_v2 else None,
                 mde=(config.get("mde_reference") or {}).get("value") if uses_v2 else None,
                 priors=config.get("uptake_priors") if uses_v2 else None, detection_config=detection,
+                # Translatable reasoning arrived in the same change as today's action table.
+                first_action_table=not any(r.get("reasoning_key") for r in stored_recs),
             )
             fields = ("recommendation_id", "gap_id", "action", "priority", "delta_composite", "confidence",
                       "expected_gain_vi", "reasoning")

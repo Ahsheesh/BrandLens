@@ -14,8 +14,8 @@ Pipeline per gap:
      many valid ones the cap cut, so the UI can say "top 10 of 14".
 
 Metrics v2 (when the run's `metrics_v2` is passed): step 2 is replaced by the *measured*
-opportunity of the gap and an assumed per-action uptake (`opportunity.py`), confidence by the
-bootstrap probability that the gap is real, and priority = expected gain x confidence / effort.
+opportunity of the gap and an assumed per-action uptake (`opportunity.py`), confidence by how
+often the gap rule still fires when the questions are resampled, and priority = expected gain x confidence / effort.
 The v1 simulated `delta_composite` is still computed and stored, labelled legacy.
 
 Reasoning is a plain-English template here (`drafted_by="template"`), also emitted as a
@@ -35,6 +35,7 @@ from typing import NamedTuple
 
 from app.analysis.scorer import score
 from app.analysis.types import DetectionConfig, EntityMention, Gap, Observation
+from app.analysis.visibility import LEGACY_VERSION
 from app.recommendation import opportunity as opp
 from app.recommendation import reasoning
 
@@ -110,9 +111,18 @@ PRESENCE_INTENT_ACTIONS: dict[str, tuple[str, ...]] = {
 _DEFAULT_INTENT_ACTIONS: tuple[str, ...] = ("use_case_page", "faq_page")
 
 
-def actions_for_gap(gap: Gap) -> tuple[str, ...]:
+# What the table said until 30 September 2026, where it differs. Runs drafted before then are
+# re-checked against it (`first_action_table`), so an old run is compared with its own rules.
+FIRST_PRESENCE_INTENT_ACTIONS: dict[str, tuple[str, ...]] = {
+    **PRESENCE_INTENT_ACTIONS,
+    "problem_first": ("faq_page", "community_answer"),
+}
+
+
+def actions_for_gap(gap: Gap, *, first_action_table: bool = False) -> tuple[str, ...]:
     """The diagnostic-matrix lookup. Always returns actions from ACTION_VOCABULARY."""
     detail = gap.detail
+    by_intent = FIRST_PRESENCE_INTENT_ACTIONS if first_action_table else PRESENCE_INTENT_ACTIONS
     if gap.gap_type == "presence":
         scope = detail.get("scope")
         if scope == "overall":
@@ -120,7 +130,7 @@ def actions_for_gap(gap: Gap) -> tuple[str, ...]:
         if scope == "provider":
             return ("seek_review_coverage", "submit_to_directory")
         if scope == "intent":
-            return PRESENCE_INTENT_ACTIONS.get(detail.get("intent_type", ""), _DEFAULT_INTENT_ACTIONS)
+            return by_intent.get(detail.get("intent_type", ""), _DEFAULT_INTENT_ACTIONS)
         return ("submit_to_directory",)
     if gap.gap_type == "prominence":
         return ("add_attribute_claim", "comparison_page")
@@ -379,17 +389,20 @@ def recommend_detailed(
     mde: float | None = None,
     priors: Mapping[str, float] | None = None,
     detection_config: DetectionConfig | None = None,
+    first_action_table: bool = False,
 ) -> GateResult:
     """Turn detected gaps into ranked, validated recommendations, plus the gate's counts.
 
     With `metrics_v2` (the run's visibility block, cells included) ranking uses the measured
     opportunity (module docstring); `mde` (VI points) flags gains a follow-up can't detect;
     `priors` overrides `opportunity.UPTAKE_PRIOR` (e.g. recalibrated from the impact ledger).
+    `first_action_table` re-checks a run drafted before the action table changed.
     """
     names = dict(entity_names or {})
     brand = names.get(self_entity_id, self_entity_id)
     base = _composite(observations, self_entity_id, competitor_entity_ids)
     cells = list(metrics_v2.get("cells") or []) if metrics_v2 else None
+    legacy = bool(metrics_v2) and metrics_v2.get("metric_version") == LEGACY_VERSION
     uptake = dict(opp.UPTAKE_PRIOR if priors is None else priors)
 
     candidates: list[Recommendation] = []
@@ -403,10 +416,14 @@ def recommend_detailed(
         confidence = _confidence(n_evidence)
         measured = probability = None
         if cells is not None:
-            measured = opp.opportunity(cells, gap, self_entity_id, competitor_entity_ids)
-            probability = opp.gap_probability(cells, gap, self_entity_id, detection_config)
+            measured = opp.opportunity(cells, gap, self_entity_id, competitor_entity_ids, legacy=legacy)
+            probability = (
+                opp.gap_probability(cells, gap, self_entity_id, detection_config)
+                if legacy
+                else opp.gap_stability(observations, gap, self_entity_id, detection_config)
+            )
 
-        for action in actions_for_gap(gap)[:2]:
+        for action in actions_for_gap(gap, first_action_table=first_action_table)[:2]:
             effort = ACTION_EFFORT[action]
             v2: dict | None = None
             rec_confidence, priority = confidence, round(delta * confidence / effort, 3)
@@ -419,7 +436,10 @@ def recommend_detailed(
                     **measured,
                     "uptake_prior": prior,
                     "expected_gain_vi": gain,
-                    "confidence_method": "bootstrap_gap_holds" if probability is not None else "evidence_count",
+                    "confidence_method": (
+                        "evidence_count" if probability is None
+                        else "bootstrap_gap_holds" if legacy else "bootstrap_rule_fires"
+                    ),
                     "below_mde": (gain < mde) if mde is not None else None,
                     "mde": round(mde, 2) if mde is not None else None,
                 }

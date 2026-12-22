@@ -200,7 +200,7 @@ the recommendation engine or the admission counts.
 **Metrics v2 additions** (all additive, docs/METRICS_v2.md): `metrics_v2` (Visibility Index block incl. per-cell
 sums; served without `cells`), `alias_table` + `alias_signature`, `detection_config`, `bootstrap {seed, iterations}`,
 `mde_reference`, `uptake_priors`, `code_sha`; the newest snapshot of a list also carries `trend_verdict_v2`. Runs
-without stored v2 are rescored from their answers into `DATA_DIR/metrics/<brand>/<run_id>.json` on read.
+without stored v2, or stored under an older metric version, are rescored from their answers into `DATA_DIR/metrics/<brand>/<run_id>.json` on read.
 
 ## 6. Recommendation engine — `app/recommendation/engine.py`
 
@@ -268,7 +268,9 @@ The frontend's Run panel re-attaches to a brand's active job via `GET /jobs?bran
 `GET /brands/{key}/runs` is a hidden alias of `/brands/{key}/snapshots` that the frontend client still uses.
 
 Metrics v2 routes: `GET /brands/{key}/compare?from=&to=` (matched comparison of two runs), `GET /brands/{key}/impact`
-(impact ledger with evaluations and calibrated priors), `GET /brands/{key}/snapshots/{run_id}/bundle` (verifiable zip).
+(impact ledger with evaluations and calibrated
+priors; one verdict per entry from the first comparable run, `latest_reading` for newer ones, and status
+`baseline_reused` when a rise is measured from the run that found the gap), `GET /brands/{key}/snapshots/{run_id}/bundle` (verifiable zip).
 
 CORS is open to `http://localhost:5173` and `http://localhost:8080`. The frontend reads its API base from `VITE_API_BASE`
 (default `/api`); nginx or the Vite proxy forward `/api/*` to the backend with the `/api` prefix stripped.

@@ -4,7 +4,7 @@
 export const board = {
   "eyebrow": "Recommendations",
   "title": "Recommendation Engine",
-  "intro": "The best things to do next, biggest gain for the least effort first. Mark each one as you go.",
+  "intro": "The best things to do next, biggest gain for the least effort first. Run a fresh check before you start one, so the change can be measured fairly, and mark each one as you go.",
   "meta.run": "From the analysis of {date}",
 
   // Statuses (a card's saved column)
@@ -119,7 +119,7 @@ export const board = {
   "card.tech.formulaVi": "{p} = {gain} expected VI points × {conf} ÷ effort {effort}",
   "card.tech.opportunity": "Opportunity",
   "card.tech.opportunityValue": "{opp} VI points (typical competitor {target} vs you {self} here) · assumed uptake {uptake}",
-  "card.tech.confidenceVi": "Chance the gap is real",
+  "card.tech.confidenceVi": "How stable this finding is",
   "card.tech.mde": "Smallest detectable change",
   "card.tech.mdeValue": "{mde} VI points",
   // The card's "Why" when no real customer question is available: the gap in plain words.
