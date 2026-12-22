@@ -1,18 +1,20 @@
 """Small live test of one web-search provider, before the Source Map is built on it.
 
-Asks Mistral, Groq, Claude or OpenAI a few of a brand's scored questions with the
+Asks Groq, Claude, OpenAI or Mistral a few of a brand's scored questions with the
 provider's web search tool on and reports what the Source Map needs to know: did a search run, how
 many billable searches each answer took, which pages were cited in the answer as opposed to only
 returned by the search, whether the URLs are real page addresses, and the rate-limit headers.
 Nothing is stored in the tracking history and no score is computed.
 
-Run (from backend/, with the provider's key, e.g. MISTRAL_API_KEY, in .env.local):
-    uv run python scripts/probe_web_search.py --provider mistral --questions 5
-    uv run python scripts/probe_web_search.py --provider groq
+Run (from backend/, with the provider's key, e.g. GROQ_API_KEY, in .env.local):
+    uv run python scripts/probe_web_search.py --provider groq --questions 5
+    uv run python scripts/probe_web_search.py --provider tavily+groq
     uv run python scripts/probe_web_search.py --out /tmp/probe.json      # keep the raw responses
 
-Claude and OpenAI charge about $0.01 per search plus tokens. Whether Mistral's and Groq's free plans
-include search is not documented, so for those the test is also how we find out.
+"groq" uses Groq's own browser search; whether its free plan includes that is not documented, so the
+test is also how we find out. "tavily+groq" searches with Tavily (free, no key) and has a Groq model
+answer from the numbered results: free, but the pages are Tavily's choice, not an AI product's.
+Claude and OpenAI charge about $0.01 per search plus tokens; Mistral's free mode has no API access.
 Exit code: 0 when every request succeeded, 1 when any failed, 2 on bad usage. The key is never printed.
 """
 
@@ -35,7 +37,9 @@ from app.config.settings import Settings
 from app.querysets import custom as question_sets
 
 DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "openai": "gpt-6-luna",
-                  "mistral": "mistral-medium-latest", "groq": "openai/gpt-oss-120b"}
+                  "mistral": "mistral-medium-latest", "groq": "openai/gpt-oss-120b", "tavily+groq": "openai/gpt-oss-120b"}
+KEY_FIELDS = {"tavily+groq": "groq_api_key"}  # otherwise "<provider>_api_key"
+PAUSE_SECONDS = {"groq": 60, "tavily+groq": 60}  # free plan: 8K tokens a minute
 USD_PER_SEARCH = {"anthropic": 0.01, "openai": 0.01}  # published prices, checked 2026-12-22
 MAX_SEARCHES = 5  # per answer (Claude only: OpenAI has no such setting)
 MAX_ANSWER_TOKENS = 4096
@@ -43,6 +47,8 @@ ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
 MISTRAL_URL = "https://api.mistral.ai/v1/conversations"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+TAVILY_URL = "https://api.tavily.com/search"
+TAVILY_RESULTS = 5
 _GROQ_MARKER = re.compile(r"【[^】]*】")
 TIMEOUT_SECONDS = 120.0
 
@@ -159,6 +165,31 @@ def parse_groq(data: dict) -> dict:
     return out
 
 
+def tavily_prompt(question: str, results: list[dict]) -> str:
+    sources = "\n\n".join(f"[{i}] {x.get('title') or ''}\n{x['url']}\n{x.get('content') or ''}" for i, x in enumerate(results, 1))
+    return (f"Answer the question using the web results below. After each claim, cite the result it came from "
+            f"as [number].\n\nQuestion: {question}\n\nWeb results:\n{sources}")
+
+
+def parse_tavily(data: dict) -> dict:
+    """`data` is {"search": Tavily body, "answer": Groq body}. A [n] marker cites result n; a number
+    with no such result is counted as unmapped."""
+    results = [x for x in data["search"].get("results") or [] if x.get("url")]
+    answer = data["answer"]
+    text = (((answer.get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+    citations, unmapped = [], 0
+    for m in re.finditer(r"\[(\d+)\]", text):
+        n = int(m.group(1))
+        if 1 <= n <= len(results):
+            x = results[n - 1]
+            citations.append({"url": x["url"], "title": x.get("title"), "start": m.start(), "end": m.end()})
+        else:
+            unmapped += 1
+    out = _result(answer, text, 1, [], citations, [x["url"] for x in results])
+    out["unmapped_markers"] = unmapped
+    return out
+
+
 def _result(
     data: dict, text: str, search_calls: int, queries: list[str], citations: list[dict], consulted: list[str],
     *, offsets_ok: bool = True, errors: list[str] | None = None,
@@ -209,15 +240,15 @@ def build_request(
     if provider == "mistral":
         body = {"model": model, "inputs": question, "tools": [{"type": "web_search"}], "stream": False, "store": False}
         return MISTRAL_URL, {"Authorization": f"Bearer {settings.mistral_api_key}"}, body
-    if provider == "groq":
+    if provider in ("groq", "tavily+groq"):
         body = {
             "model": model,
             "messages": [{"role": "user", "content": question}],
-            "tools": [{"type": "browser_search"}],
-            "tool_choice": tool_choice,
             "reasoning_effort": "low",
             "max_completion_tokens": MAX_ANSWER_TOKENS,
         }
+        if provider == "groq":
+            body |= {"tools": [{"type": "browser_search"}], "tool_choice": tool_choice}
         return GROQ_URL, {"Authorization": f"Bearer {settings.groq_api_key}"}, body
     body = {
         "model": model,
@@ -235,7 +266,7 @@ def _error(response: httpx.Response) -> str:
     """Status and error code only: a provider's error message can echo part of the key."""
     try:
         error = response.json().get("error") or {}
-        code = error.get("code") or error.get("type")
+        code = (error.get("code") or error.get("type")) if isinstance(error, dict) else None
     except (ValueError, AttributeError):
         code = None
     return f"HTTP {response.status_code}" + (f" ({code})" if code else "")
@@ -243,7 +274,7 @@ def _error(response: httpx.Response) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--provider", choices=tuple(DEFAULT_MODELS), default="mistral")
+    ap.add_argument("--provider", choices=tuple(DEFAULT_MODELS), default="groq")
     ap.add_argument("--brand", default="gajanan_vada_pav")
     ap.add_argument("--questions", type=int, default=5)
     ap.add_argument("--model", help="default: " + ", ".join(f"{m} ({p})" for p, m in DEFAULT_MODELS.items()))
@@ -253,12 +284,13 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     settings = Settings()
-    key_name = f"{args.provider}_api_key"
+    key_name = KEY_FIELDS.get(args.provider, f"{args.provider}_api_key")
     if not getattr(settings, key_name):
         print(f"{key_name.upper()} is not set (put it in .env.local)", file=sys.stderr)
         return 2
     model = args.model or DEFAULT_MODELS[args.provider]
-    parse = {"anthropic": parse_anthropic, "openai": parse_openai, "mistral": parse_mistral, "groq": parse_groq}[args.provider]
+    parse = {"anthropic": parse_anthropic, "openai": parse_openai, "mistral": parse_mistral, "groq": parse_groq,
+             "tavily+groq": parse_tavily}[args.provider]
     try:
         brand = get_brand(args.brand)
     except KeyError:
@@ -274,8 +306,25 @@ def main(argv: list[str] | None = None) -> int:
     results, failures = [], 0
     for i, q in enumerate(questions, 1):
         print(f"\n[{i}/{len(questions)}] {q.text}")
+        if i > 1:
+            time.sleep(PAUSE_SECONDS.get(args.provider, 0))
+        prompt, search = q.text, None
+        if args.provider == "tavily+groq":
+            try:
+                found = httpx.post(TAVILY_URL, headers={"X-Tavily-Access-Mode": "keyless"}, timeout=TIMEOUT_SECONDS,
+                                   json={"query": q.text, "max_results": TAVILY_RESULTS, "country": "india"})
+            except httpx.HTTPError as exc:
+                failures += 1
+                print(f"  FAILED search: {type(exc).__name__}")
+                continue
+            if found.status_code != 200:
+                failures += 1
+                print(f"  FAILED search: {_error(found)}")
+                continue
+            search = found.json()
+            prompt = tavily_prompt(q.text, [x for x in search.get("results") or [] if x.get("url")])
         url, headers, body = build_request(
-            args.provider, q.text, settings=settings, model=model, city=city, tool_choice=args.tool_choice
+            args.provider, prompt, settings=settings, model=model, city=city, tool_choice=args.tool_choice
         )
         start = time.monotonic()
         try:
@@ -289,6 +338,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FAILED {_error(response)}")
             continue
         raw = response.json()
+        if search is not None:
+            raw = {"search": search, "answer": raw}
         parsed = parse(raw)
         limits = {k: v for k, v in response.headers.items() if "ratelimit" in k}
         results.append({"question": q.text, "intent_type": q.intent_type, "parsed": parsed,

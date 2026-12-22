@@ -126,3 +126,13 @@ def test_groq_markers_without_a_page_are_counted_not_cited():
     parsed = probe.parse_groq({"choices": [{"message": {"content": "Ashok 【2†L6-L10】 is popular"}}]})
     assert parsed["unmapped_markers"] == 1
     assert parsed["cited_pages"] == []
+
+
+def test_tavily_markers_map_to_numbered_results():
+    parsed = probe.parse_tavily({
+        "search": {"results": [{"url": "https://example.com/a", "title": "A"}, {"url": "https://other.in/b"}]},
+        "answer": {"choices": [{"message": {"content": "Ashok [2] and Aaram [7]"}}]},
+    })
+    assert parsed["cited_pages"] == ["https://other.in/b"]
+    assert parsed["consulted_pages"] == ["https://example.com/a", "https://other.in/b"]
+    assert parsed["unmapped_markers"] == 1
