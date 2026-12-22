@@ -198,8 +198,9 @@ Error logs shall be sufficient to reconstruct the failure path without exposing 
 
 ## Data requirements (ER diagram and entities)
 
-This section describes the data the system holds today. Storage is files under `DATA_DIR`; the entities map onto the
-PostgreSQL tables planned in [DESIGN_v1.md §2](../DESIGN_v1.md#2-data-model), which do not exist yet.
+This section describes the data the system holds today. With `DATABASE_URL` set, the entities that have a table below are
+in PostgreSQL and the rest are files under `DATA_DIR`; without it, everything is a file. The tables hold whole records as
+JSON rather than the normalised design in [DESIGN_v1.md §2](../DESIGN_v1.md#2-data-model) (decision 13 there says why).
 
 ### ER diagram
 
@@ -209,6 +210,8 @@ erDiagram
     BRAND ||--o| QUESTION_SET : customises
     BRAND ||--o{ JOB : requests
     BRAND ||--o{ RUN : has
+    BRAND ||--o| SCHEDULE : repeats
+    RUN |o--o{ AI_REQUEST : sends
     BRAND ||--o{ BOARD_CARD : organises
     BRAND ||--o{ CAMPAIGN : owns
     BRAND ||--o{ IMPACT_ENTRY : records
@@ -292,22 +295,25 @@ erDiagram
 
 ### Entities and where they are stored
 
-| Entity | What it is | Stored in `DATA_DIR` | Planned table |
+| Entity | What it is | File in `DATA_DIR` | PostgreSQL table |
 |---|---|---|---|
-| Brand, Competitor | Name, category, cities, audiences, aliases and up to 10 competitors | `brands.json` (the 3 pilot brands are defined in code) | `Brand`, `TrackedEntity` |
-| Question set | The customer's edited questions; no file means the template defaults | `questions/<brand>.json` | `QuerySet`, `Query` |
-| Job | One queued or running task, with its progress and error | `jobs/<job_id>.json` (last 100 finished) | `AnalysisJob` |
-| Run | One completed measurement: scores, intervals, gaps, recommendations and every setting used | `tracking/<brand>.jsonl`, one line per run | `AnalysisResult`, `TrackingSnapshot` |
-| Observation, Mention | One AI answer in full, and the tracked names found in it with their positions | `tracking/<brand>/<run_id>.observations.jsonl` | `RawObservation`, `EntityMention` |
-| Gap, Recommendation | A detected weakness with its evidence, and the actions suggested for it | inside the run | `Gap`, `Recommendation` |
-| Board card | The column a recommendation has been moved to | `boards/<brand>.json` | `Recommendation.decision_status` |
-| Campaign, Variant, Asset, Deliverable, Distribution event | Drafted copy and images, the approval, and every publish attempt | `campaigns/<brand>/<campaign_id>.json`, images in `media/<campaign_id>/` | `DistributionEvent` and new tables |
-| Impact entry, Evaluation | A completed action, the gain predicted at that moment, and each later check | `impact/<brand>.jsonl` | none planned yet |
-| Connected account | A brand's social account; tokens are encrypted | `accounts/<brand>.json` | none planned yet |
-| Audit entry | Who created, edited, approved, published or deleted what | `audit/<brand>.jsonl` | `AuditLogEntry` |
+| Brand, Competitor | Name, category, cities, audiences, aliases and up to 10 competitors | `brands.json` (the 3 pilot brands are defined in code) | `brands` |
+| Question set | The customer's edited questions; no file means the template defaults | `questions/<brand>.json` | file only |
+| Job | One queued or running task, with its progress and error | `jobs/<job_id>.json` (last 100 finished) | `jobs` |
+| Run | One completed measurement: scores, intervals, gaps, recommendations and every setting used | `tracking/<brand>.jsonl`, one line per run | `runs` |
+| Observation, Mention | One AI answer in full, and the tracked names found in it with their positions | `tracking/<brand>/<run_id>.observations.jsonl` | `observations` |
+| Gap, Recommendation | A detected weakness with its evidence, and the actions suggested for it | inside the run | inside `runs` |
+| Board card | The column a recommendation has been moved to | `boards/<brand>.json` | file only |
+| Campaign, Variant, Asset, Deliverable, Distribution event | Drafted copy and images, the approval, and every publish attempt | `campaigns/<brand>/<campaign_id>.json`, images in `media/<campaign_id>/` | file only |
+| Impact entry, Evaluation | A completed action, the gain predicted at that moment, and each later check | `impact/<brand>.jsonl` | `impact_events` |
+| Connected account | A brand's social account; tokens are encrypted | `accounts/<brand>.json` | file only |
+| Audit entry | Who created, edited, approved, published or deleted what | `audit/<brand>.jsonl` | file only |
+| Schedule | How often a brand is measured again, with which AIs, and when next | `schedules.json` | `schedules` |
+| AI request | Model version, time, tokens, list price and error of one request to an AI; never the key or the text | `calls/<year-month>.jsonl` | `llm_calls` |
+| Unfinished run | Answers saved while a run is still collecting | `collecting/<brand>/<run_id>.jsonl` | `journal` |
 
-`metrics/<brand>/<run_id>.json` is a cache of recalculated scores for older runs. It can be deleted and is rebuilt on
-read.
+`metrics/<brand>/` (table `run_metrics`) caches scores recalculated under a newer metric version, beside the originals,
+which never change. It can be deleted and is rebuilt on read.
 
 ### Data rules
 

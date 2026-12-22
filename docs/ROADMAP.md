@@ -2,8 +2,8 @@
 
 Planned work after the core platform. Noted 2026-10-06, updated as items land.
 
-- [ ] **Database & queue setup** — proper PostgreSQL and Redis setup (the `db/` and `orchestration/` scaffolding is
-      currently unused; see *Known limitations* in the README).
+- [x] **Database & repeating runs** — PostgreSQL for brands, runs, jobs and schedules, an importer for the older files, and
+      daily or weekly runs. Celery and Redis were dropped: a job table is enough for one worker.
 - [x] **Mobile-native UX** — bottom tab bar, bottom sheets, swipeable Board lanes, touch-first motion and
       installable web app (`65e92ed`).
 - [ ] **Vercel deployment** — public hosted link. Prepared (same-origin `/api` rewrite, cold-start notice; see

@@ -17,6 +17,23 @@ jobs:
     name: Backend lint and tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: brandlens
+          POSTGRES_PASSWORD: brandlens # throwaway database, gone when the job ends
+          POSTGRES_DB: brandlens_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brandlens -d brandlens_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # Without it the PostgreSQL tests skip themselves.
+      TEST_DATABASE_URL: postgresql://brandlens:brandlens@localhost:5432/brandlens_test
     defaults:
       run:
         working-directory: backend

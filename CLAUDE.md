@@ -37,7 +37,7 @@ Opticians and a local perfume brand (`perfume_pilot`, placeholder name).
 1. `docs/METRICS_v2.md` for how anything is measured, and `docs/CONTRACT.md` for modules, the snapshot and the HTTP API.
 2. `PRD_v3.md` (requirements, AC numbers) and `DESIGN_v1.md` (original architecture and rationale). They are older:
    where they disagree with the two above, they lose. For example, the headline is now the Visibility Index, not the
-   0.4/0.3/0.3 composite, and the Celery, Redis and PostgreSQL design was never built.
+   0.4/0.3/0.3 composite, and a job table replaced Celery and Redis.
 
 If the code and a doc disagree, don't pick one silently: say so, and fix whichever is wrong in the same change. Record a
 reversed design decision in the Decisions Log, `DESIGN_v1.md` §7.
@@ -48,16 +48,17 @@ All docs go in lowercase `docs/`.
 
 ## Architecture as it is today
 
-Python 3.11 + FastAPI backend, React 19 + Vite + TypeScript frontend. **Storage is JSON and JSONL files under
-`DATA_DIR`** (`backend/data` locally, `/data` in Docker). **Jobs run in background threads inside the API process.**
-There is no database, message broker or scheduler: `celery`, `redis`, `sqlalchemy`, `alembic` and `psycopg` are listed
-in `pyproject.toml`, but nothing imports them.
+Python 3.11 + FastAPI backend, React 19 + Vite + TypeScript frontend. **With `DATABASE_URL` set, brands, runs,
+answers, jobs, schedules, impact events and the AI request log are in PostgreSQL; without it they are files under
+`DATA_DIR`** (`backend/data` locally, `/data` in Docker). Questions, boards, campaigns and accounts are always files. Both
+modes must keep working: the offline demo has no database. **Jobs and the scheduler are threads inside the API process**,
+with no message broker.
 
 A run, in `pipeline/runner.py` (shared by the API and the CLI):
 
 ```
 brand → frozen question set → providers × questions × samples → mention detection
-      → score + Visibility Index → gaps → recommendations → snapshot on disk
+      → score + Visibility Index → gaps → recommendations → stored snapshot
 ```
 
 Backend packages, in `backend/src/app/`:
@@ -65,16 +66,18 @@ Backend packages, in `backend/src/app/`:
 | Package | Job |
 |---|---|
 | `brands/`, `querysets/` | Brand profiles; question templates, customer edits, freezing and hashing |
-| `collection/` | LLM adapters, retry, pacing, usage. `synthetic` and `replay` work offline |
+| `collection/` | LLM adapters, retry, pacing, the request log (`trace.py`), list prices, usage. `synthetic` and `replay` work offline |
 | `analysis/` | Pure: mentions, list placement, scores, gaps, run comparison, trend, impact |
 | `recommendation/` | Pure: opportunity, priority, validation gate, translatable reasoning |
 | `pipeline/` | Runs the steps above and owns their I/O |
-| `tracking/` | Snapshot store, board, impact ledger, rescoring, verifiable bundles |
+| `tracking/` | Run store, answers saved mid-run (`journal.py`), board, impact ledger, rescoring, verifiable bundles |
+| `db/` | PostgreSQL: all SQL (`tables.py`), Alembic migrations, the importer from files |
+| `orchestration/` | Repeating runs: due times, daily request limits, the scheduler thread |
 | `distribution/` | Campaign Studio: copy, claim check, images, approval gate, channels, OAuth |
 | `interface/` | FastAPI routes, response schemas, job manager |
 | `config/`, `paths.py` | Settings from env; the only owner of `DATA_DIR` |
 
-`db/`, `models/`, `orchestration/`, `normalization/`, `core/` and `collection/sources/` are empty.
+`normalization/`, `core/` and `collection/sources/` are empty.
 
 Frontend, in `frontend/src/`: `pages/brand/` holds the brand hub, its four modules (Details, Analysis, Gaps, Board) and
 Campaign Studio. `components/` is grouped by surface, `api/` has the client and types, `styles/tokens.css` is the design
@@ -84,6 +87,11 @@ Easy to get wrong:
 - Of the five gap types, only presence, prominence and competitive can fire. The runner never passes the data that the
   source and representation rules need.
 - The template questions that name the brand are **off by default**. They are asked only if a customer enables them.
+- Send every request to a real AI through `collection/trace.py` (`traced_query`), with its own purpose. Requests sent any
+  other way are missing from usage and from the daily limits that schedules rely on.
+- A new kind of stored data needs both modes, a new migration file (never edit an applied one), an import step, and removal
+  in `store.delete_brand_data`.
+- Records go in `json` columns, not `jsonb`, which reorders keys and rewrites numbers, so old runs would stop verifying.
 - Read `paths.DATA_DIR` at call time (`from app import paths`), never `from app.paths import DATA_DIR`, or tests will
   write to the real data folder.
 
@@ -100,6 +108,8 @@ cd backend && uv sync && uv run python scripts/run_tracking_loop.py --brand all 
 # Backend tests: all, then one file
 cd backend && uv run pytest -q
 cd backend && uv run pytest -q tests/unit/analysis/test_scorer.py
+# PostgreSQL tests skip themselves without this. They WIPE the database, whose name must contain "test"
+cd backend && TEST_DATABASE_URL=postgresql://user:password@localhost/brandlens_test uv run pytest -q tests/unit/db
 
 # Backend lint (ruff)
 make lint

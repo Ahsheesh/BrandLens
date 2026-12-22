@@ -84,6 +84,14 @@ docs yet, so it uses the placeholder display name "Local Perfume Brand".
 
 ## 3. Data store — `app/tracking/store.py`
 
+With `DATABASE_URL` set, brands, runs with their answers, jobs, schedules, impact events and the AI request log are in
+PostgreSQL (`app/db/`); without it they are files under `DATA_DIR`. Callers use the functions below and never need to know
+which. All SQL is in `app/db/tables.py`; each store checks `db.enabled()`. Records are stored as `json`, not `jsonb`, so a
+run reads back exactly as written and its bundle still verifies. Schema changes are new Alembic files in
+`app/db/migrations/versions/`; an applied one is never edited.
+
+In file mode:
+
 `DATA_DIR = Path(os.environ.get("DATA_DIR", <backend>/data))`, with snapshots in `DATA_DIR/tracking/<brand_key>.jsonl`.
 
 ```python
@@ -200,7 +208,9 @@ the recommendation engine or the admission counts.
 **Metrics v2 additions** (all additive, docs/METRICS_v2.md): `metrics_v2` (Visibility Index block incl. per-cell
 sums; served without `cells`), `alias_table` + `alias_signature`, `detection_config`, `bootstrap {seed, iterations}`,
 `mde_reference`, `uptake_priors`, `code_sha`; the newest snapshot of a list also carries `trend_verdict_v2`. Runs
-without stored v2, or stored under an older metric version, are rescored from their answers into `DATA_DIR/metrics/<brand>/<run_id>.json` on read.
+without stored v2, or stored under an older metric version, are rescored from their answers on read.
+Rescored metrics are kept apart from the run, per metric version and alias table (`run_metrics`, or
+`DATA_DIR/metrics/<brand>/<run_id>.<versions>.json`); the run's own record never changes.
 
 ## 6. Recommendation engine — `app/recommendation/engine.py`
 
@@ -236,12 +246,16 @@ confidence / effort`. `delta_composite` (the v1 simulation) is kept as a legacy 
 | PUT    | `/brands/{key}/questions`                         | body `{questions: [{text, intent_type?, source?, enabled?}]}` → `QuestionSet`; 422 with a readable message |
 | DELETE | `/brands/{key}/questions`                         | reset to the suggested questions → `QuestionSet` |
 | POST   | `/brands/{key}/runs`                              | body `{providers?: "auto", samples?: 3, round?: null}` → 202 `Job`. `round` only affects synthetic data; when null it is the brand's synthetic run count + 1 |
+| GET    | `/brands/{key}/snapshots/{run_id}/calls`          | `{brand_key, run_id, summary[], calls[]}`: every request the run sent to a real AI (model version, latency, tokens, list-price `cost_usd`, error code) and a summary per provider. Empty for practice runs and runs older than the log |
+| GET    | `/brands/{key}/schedule`                          | the brand's repeating run, or `null` |
+| PUT    | `/brands/{key}/schedule`                          | body `{cadence: "daily" or "weekly", weekday: 0 (Monday) to 6, hour, timezone, providers, samples, enabled}` → `ScheduleOut`. Admin token when one is set; 422 invalid or Anthropic; 409 when all schedules together would exceed an AI's daily request limit |
+| DELETE | `/brands/{key}/schedule`                          | `{brand_key, deleted}`. A run it already started carries on |
 | GET    | `/jobs/{job_id}`                                  | `Job`                                            |
 | GET    | `/jobs?brand_key=`                                | `Job[]` submitted since server start, optionally filtered by brand |
 | POST   | `/jobs/{job_id}/cancel`                           | `Job`; 404 if unknown, 409 if already finished   |
 | POST   | `/jobs/{job_id}/skip`                             | body `{provider_id: str | null}` → `Job`. A provider id stops calling that provider; `null` skips every remaining call and goes straight to scoring what was collected. 404 unknown job; 409 unless running (cancel a queued job instead); 422 if the job doesn't use that provider |
 
-`Job` = `{job_id, brand_key, status: "queued"|"running"|"completed"|"partial"|"failed"|"cancelled", message, done, total, run_id|null, error|null, providers: ProviderProgress[]}`.
+`Job` = `{job_id, brand_key, status: "queued"|"running"|"completed"|"partial"|"failed"|"cancelled"|"interrupted", message, done, total, run_id|null, error|null, providers: ProviderProgress[]}`.
 
 `BrandSummary.question_count` is the number of scored questions the next run would ask (the brand's `QuestionSet`
 `scored_count`, §8); `null` for a brand that only has stored snapshots and no setup. `POST /brands` returns it too.
@@ -257,7 +271,10 @@ otherwise. The UI words this itself; `note` is the English fallback.
 other state — use it (not `note`) to show a translated "waiting 40s".
 A skipped provider's `done` equals its `total`.
 
-Jobs run in a background thread, one at a time, and are held in memory. That's an MVP stand-in for Celery.
+Jobs run in a background thread, one at a time. Each job's record is stored, so after a restart a queued run starts again
+and one that was cut off becomes `interrupted`. Answers are saved as they arrive (`app/tracking/journal.py`); once an
+interrupted run has been quiet for 10 minutes, the scheduler scores what was collected and stores it as `partial`.
+`Job.trigger` is `manual` or `schedule`.
 
 Cancelling a queued job drops it. Cancelling a running job is cooperative: the run stops at the next provider call
 during collection (interrupting a retry wait) and saves nothing. Once collection has finished, a late cancel is

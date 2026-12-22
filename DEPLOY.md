@@ -33,6 +33,18 @@ are noted at the bottom.
   commented-out `disk:` block in `render.yaml` adds a persistent volume, but that needs a
   paid plan.
 
+**PostgreSQL (optional).** Set `DATABASE_URL` on the service to keep brands, runs, jobs and schedules in a database, so
+they survive restarts even though `/data` does not. Any PostgreSQL works; the app creates its tables on the first start.
+- **Render's free database is deleted.** It [expires after 30 days, holds 1 GB and has no backups](https://render.com/docs/free),
+  so use it only for a short demo, or pick another host or a paid plan.
+- **Not everything moves.** Customised questions, boards, campaigns, images and connected accounts stay under `/data`
+  and still need the paid disk.
+- The URL contains the password. Set it in the dashboard, never in `render.yaml`.
+- If the database can't be reached at start, the service stops rather than showing an empty history.
+
+**Repeating runs on the free plan.** A sleeping service can't start a run. The missed one starts when the next visitor
+wakes it, so on this plan schedules run late, and only while someone uses the app. For runs on time, use a plan that stays on.
+
 ## 2. Frontend — Vercel
 
 The frontend calls the API at the relative path `/api/*` (the default `API_BASE` in
@@ -103,8 +115,10 @@ For a local demo instead of a hosted one, `docker-compose.yml` has a commented-o
 
 ## Run exactly one backend worker
 
-Analysis runs go through an in-process job queue (`app/interface/jobs.py`), so the API must run as a
-single worker. Job records are persisted under `DATA_DIR/jobs/` and a run cut off by a restart shows
-as "interrupted", but several workers would each keep their own queue and job table. The backend
+Runs, the scheduler and live job progress all live in the API process (`app/interface/jobs.py`,
+`app/orchestration/scheduler.py`), so the API must run as a single worker. Job records are stored, a queued run
+starts again after a restart, and one that was cut off is scored from its saved answers; but a second worker could not
+show, skip or cancel the first one's runs. During a deploy the old and new process may overlap: with PostgreSQL each
+queued run and due schedule is claimed by one of them only. The backend
 refuses to start when `WEB_CONCURRENCY` or `UVICORN_WORKERS` is greater than 1 — don't pass
 `--workers N` to uvicorn.
