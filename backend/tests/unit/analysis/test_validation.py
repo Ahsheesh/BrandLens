@@ -3,7 +3,6 @@ import math
 import pytest
 
 from app.analysis.validation import (
-    CohensKappa,
     ConsensusLabels,
     PrecisionRecallF1,
     cohens_kappa,

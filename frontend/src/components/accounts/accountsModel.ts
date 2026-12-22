@@ -174,7 +174,7 @@ export function accountView(a: AccountStatus, now: number = Date.now()): Account
 // ---------------------------------------------------------------------------
 
 export const SETUP_DOC_PATH = "docs/CHANNEL_SETUP.md";
-const SETUP_DOC_URL = `https://github.com/lowercaseboi/BrandVisibilty/blob/master/${SETUP_DOC_PATH}`;
+const SETUP_DOC_URL = `https://github.com/Ahsheesh/BrandLens/blob/main/${SETUP_DOC_PATH}`;
 const SETUP_ANCHORS: Partial<Record<ChannelId, string>> = {
   facebook_page: "2-meta-facebook-page--instagram",
   instagram: "2-meta-facebook-page--instagram",
