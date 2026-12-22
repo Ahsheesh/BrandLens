@@ -442,6 +442,10 @@ All `analysis/*` modules are covered by the purity test (no I/O, no LLM; CLAUDE.
 v2.1 when it is read; the stored records are not edited, and `verify_bundle.py` recomputes a v2.0 run with the v2.0
 formulas (test: `tests/fixtures/run_metrics_v2_0.zip`, made by the earlier code).
 
+Runs drafted before 30 September 2026 used a different action for "how do I" questions (`community_answer`, now
+`video`). `verify_bundle.py` recognises them by their missing `reasoning_key` and re-checks them with that table. If a
+run stored no alias table and its brand setup is gone, the Visibility Index check is reported as skipped.
+
 | change | why | evidence |
 |---|---|---|
 | Prose answers weigh 0.5 | "Try A, B, C, D or Gajanan" scored as a first place, because A–D were untracked | one answer: 100 → 50 |

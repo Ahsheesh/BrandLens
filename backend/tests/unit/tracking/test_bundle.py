@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import io
 import json
+import random
 import zipfile
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from app import paths
+from app.analysis.gap_detector import detect_gaps
+from app.analysis.scorer import score
 from app.brands.registry import get_brand
+from app.recommendation.engine import recommend_detailed
 from app.tracking import store
-from app.tracking.bundle import build_bundle, verify_bundle
+from app.tracking.bundle import _observation, build_bundle, verify_bundle
 
 BRAND = "gajanan_vada_pav"
 
@@ -96,3 +101,53 @@ def test_a_run_stored_under_metrics_v20_still_verifies_with_its_own_formulas():
     report = verify_bundle(data)
     assert set(_statuses(report).values()) == {"pass"}, report["checks"]
     assert report["manifest"]["metric_version"] == "v2.0"
+
+
+def _first_format(light, observations):
+    """The run as it was stored before 30 September 2026: the first action table, no translatable
+    reasoning, no Visibility Index and no alias table."""
+    obs = [_observation(o) for o in observations if o.get("scored") is not False]
+    rivals = get_brand(BRAND).competitor_ids()
+    recs = recommend_detailed(detect_gaps(obs, "self", rivals), obs, "self", rivals, entity_names=light["entities"],
+                              max_recommendations=50, first_action_table=True).passed
+    newer = ("reasoning_key", "reasoning_params", "evidence_count")
+    old = {k: v for k, v in light.items() if k not in (
+        "alias_table", "alias_signature", "metrics_v2", "uptake_priors", "recommendation_status",
+        "recommendation_error", "recommendations_total")}
+    old["recommendations"] = [{k: v for k, v in asdict(r).items() if k not in newer} for r in recs][:10]
+    return old
+
+
+def _with_problem_first_gap(run):
+    """Make the 'how do I' answers name nobody, so that intent has a presence gap."""
+    light, observations = run
+    observations = [{**o, "response_text": "", "mentions": []} if o["intent_type"] == "problem_first" else o
+                    for o in observations]
+    assert any(o["intent_type"] == "problem_first" for o in observations)
+    obs = [_observation(o) for o in observations if o.get("scored") is not False]
+    rivals = get_brand(BRAND).competitor_ids()
+    boot = light["bootstrap"]
+    result = score(obs, "self", rivals, n_bootstrap=boot["iterations"], rng=random.Random(boot["seed"]))
+    light = {**light, "analysis_result": asdict(result), "gaps": [asdict(g) for g in detect_gaps(obs, "self", rivals)]}
+    return light, observations
+
+
+def test_a_run_from_before_the_action_table_changed_is_checked_against_its_own_table(run):
+    light, observations = _with_problem_first_gap(run)
+    old = _first_format(light, observations)
+    problem_first = {g["gap_id"] for g in old["gaps"] if g["detail"].get("intent_type") == "problem_first"}
+    assert any(r["action"] == "community_answer" and r["gap_id"] in problem_first for r in old["recommendations"])
+    report = verify_bundle(_bundle(old, observations))
+    assert _statuses(report)["recommendations"] == "pass", report["checks"]
+    assert report["ok"], report["checks"]
+
+    old["recommendations"][0] = {**old["recommendations"][0], "priority": 99.0}
+    assert _statuses(verify_bundle(_bundle(old, observations)))["recommendations"] == "fail"
+
+
+def test_an_old_run_whose_brand_setup_is_gone_still_checks_what_it_can(run):
+    light, observations = run
+    report = verify_bundle(build_bundle(_first_format(light, observations), observations))
+    statuses = _statuses(report)
+    assert statuses["detection"] == statuses["v2_metrics"] == "skipped"
+    assert statuses["v1_score"] == statuses["gaps"] == statuses["recommendations"] == "pass", report["checks"]
