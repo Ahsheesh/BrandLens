@@ -350,6 +350,8 @@ every run finds a "change" in an unchanged brand about 1 time in 4 over eight ru
 4. **Reused baseline**: the run before the action is the one that first found the gap. Gaps are found when a score is
    low, partly by chance, so the next score tends to rise anyway. A rise is then reported without a verdict. To avoid
    this, run one more check between choosing an action and doing it.
+   An entry that is the fix of a planned experiment (§13) shows the experiment's result instead of this verdict.
+   The uptake priors learn only from decided experiments on real answers, never from these unplanned entries.
 5. **Prediction check**: expected gain against the measured change, converted to overall-index points.
 
 **Why difference-in-differences against competitors is not the primary estimate.** When you move up a list,
@@ -439,7 +441,9 @@ agrees with an earlier one.
 - **Rescored history uses today's competitor list**, which is what makes it comparable but may differ from what an old
   run's detector saw.
 - **The verdict can come early.** The first comparable run after an action decides, even if it is a day later and the
-  AI has not had time to pick up the change. Planned experiments with a fixed date are the answer to this.
+  AI has not had time to pick up the change. A planned experiment (§13) waits first and pools several checks.
+- **An experiment shows an association.** The comparison questions catch changes that hit every question alike, such as a
+  model update. They can't catch something else that helped only the target questions.
 - **Gap rules are unchanged** (v1 thresholds on detector ranks). Rewriting them on list slots is future work.
 
 ---
@@ -460,6 +464,8 @@ agrees with an earlier one.
 | Source Map (§12) | `analysis/source_map.py`, `gap_detector.source_gaps` | `test_source_map.py`, `test_gap_detector.py` |
 | rescoring | `tracking/rescore.py` | `tests/unit/tracking/test_rescore.py` |
 | impact ledger | `tracking/impact_ledger.py` | `test_impact_ledger.py` |
+| experiments (§13) | `analysis/experiment.py`, `tracking/experiments.py` | `test_experiment.py` (false alarms, power), `tests/unit/tracking/test_experiments.py` |
+| weekly brief (§14) | `analysis/brief.py`, `tracking/brief.py` | `test_brief.py` |
 | bundles | `tracking/bundle.py` | `test_bundle.py` |
 | frontend view model | `frontend/src/components/dashboard/visibility.ts` | `visibility.test.ts` |
 
@@ -536,3 +542,83 @@ read.
 - **As of 22 December 2026 no real answer from any of these services has been checked against the parsers.** Checks from
   such a service carry `provider_tested: false` and the UI says so. Service ids move to `web_search.TESTED` once
   `scripts/probe_web_search.py` has been run on them and its output compared by hand.
+
+---
+
+## 13. Experiments (`backend/src/app/analysis/experiment.py`, `tracking/experiments.py`)
+
+An **experiment** is a planned test of one fix. The plan is saved before anything is measured and can't be edited
+afterwards, only stopped. That is what the impact ledger (§7) can't offer: there, the questions and the date of the
+verdict follow from whatever happens.
+
+**The plan locks** the target questions, the comparison questions, the AIs, the samples per question, the number of checks
+before and after the fix, the waiting time and the deadline.
+
+| choice | default | rule |
+|---|---|---|
+| target questions | the ones the gap is about, topped up by measured opportunity | at least 6 |
+| comparison questions | every other scored question | at least 4 |
+| checks before / after | 3 / 3 | 1 to 6 each |
+| wait after the fix | 14 days (0 on practice data) | 0 to 90 days |
+| deadline | fix + wait + (checks after + 1) × days between checks | one spare interval for a missed check |
+
+**Which checks count.** A check must be complete, start after the plan was locked, and ask every locked question on every
+locked AI with at least the locked number of samples. So the run that found the gap is never part of the baseline, which
+removes the regression to the mean described in §7. The baseline is the last 3 such checks before the fix; the follow-up
+is the first 3 that start after the waiting time.
+
+**The change.** The checks on each side are pooled per question × AI, and the two sides are compared as in §5. The same is
+done for the comparison questions, and the difference between the two changes gets its own 95% interval. When none of the
+comparison questions changed, that interval holds only the target questions' uncertainty, and the UI says that none changed
+instead of showing a range of zero width.
+
+**One verdict**, on the day of the last planned check or at the deadline, whichever is first. It is stored and never
+recalculated. The verdict words are those of §5, on the target questions. A rise is described without a caveat ("clear")
+only when both the change and its difference from the comparison questions exclude 0. When the comparison questions moved
+the same way, the text says so.
+
+An AI whose model changed during the test is left out; if that is all of them, there is no verdict. Another finished fix on
+the same questions between the first and last counted check makes the result "confounded". Undoing the fix after a check has
+seen it stops the experiment. Two running experiments of one kind can't share questions.
+
+**Smallest detectable change.** Shown before the plan is locked. If two single checks differ per question with standard
+deviation $s$, then $b$ checks before and $f$ after leave $s\sqrt{(1/b + 1/f)/2}$, which goes into the MDE formula of §5
+with the number of target questions. $s$ comes from the brand's own consecutive past checks. With only one past check it
+comes from the spread inside that check, which misses day-to-day drift, so the figure is then optimistic and the UI says so.
+
+**Checked by simulation** (1,000 made-up brands per row, 2 AIs, 3 samples, 3 + 3 checks):
+
+| case | questions / targets | planned MDE | "rose after" | "fell after" | clear |
+|---|---|---|---|---|---|
+| nothing changed | 17 / 8 | | 1.9% | 2.7% | 1.4% |
+| nothing changed | 17 / 6 | | 1.5% | 2.7% | 0.7% |
+| every question rose alike (naming rate + 0.08) | 17 / 8 | | 30% | 0.1% | 1.3% |
+| targets rose by the MDE | 17 / 8 | 8.7 | 83% | 0% | 59% |
+| targets rose by the MDE | 17 / 6 | 10.7 | 83% | 0% | 70% |
+| targets rose by the MDE | 30 / 14 | 6.1 | 83% | 0% | 62% |
+
+The third row is why the comparison questions matter: a change that hits everything often looks like a rise on the targets,
+and is almost never called clear. The price is that "clear" is harder to reach than "rose after". A smaller version of
+these checks runs in `test_experiment.py`.
+
+**Two kinds, never mixed.** "answers" experiments use normal runs and the Visibility Index. "web" experiments, for a page in
+the Source Map, use source checks (§12) with the same formula on their own answers. Their result is a separate number and is
+not drawn on the trend chart.
+
+**On practice data**, the made-up AIs name the brand more often on the target questions once the fix is marked done, so the
+demo has something to find. The result teaches the priors nothing.
+
+---
+
+## 14. The weekly brief (`backend/src/app/analysis/brief.py`)
+
+What changed, what is wrong, and one next step. It measures nothing new: it picks and orders figures from the sections
+above with fixed rules, and no AI writes any of it.
+
+- **What changed**: the matched comparison (§5) of the newest usable run with the newest one that is about a week older, or
+  with the one before if there is none; and experiments decided in the last 7 days.
+- **What is wrong**: a failed, skipped or incomplete check; each wrong fact (§6.1); the gap with the largest opportunity, or
+  else the most used page that leaves the brand out.
+- **Next step**, the first that applies: repair the checks; correct a wrong fact; make the fix an experiment waits for; run
+  the check an experiment waits for; wait for a running experiment; the best open suggestion; the most used page that leaves
+  the brand out; nothing. No new fix is suggested while an experiment runs, because it would blur the result.

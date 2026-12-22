@@ -18,6 +18,9 @@ import type {
   BrandProfile,
   BrandSummary,
   CreateBrandRequest,
+  Experiment,
+  ExperimentPlan,
+  ExperimentRequest,
   ImpactResponse,
   Job,
   Observation,
@@ -32,6 +35,7 @@ import type {
   TrendVerdict,
   TruthCheck,
   UpdateBrandRequest,
+  WeeklyBrief,
   SourceAnswer,
   SourceMapResponse,
   SourceService,
@@ -47,10 +51,13 @@ const API_BASE: string = import.meta.env.VITE_API_BASE ?? "/api";
 
 export class ApiError extends Error {
   status: number;
+  /** A stable reason the UI can word itself, on the endpoints that send one. */
+  code: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -59,6 +66,7 @@ function describeDetail(body: unknown): string | null {
   if (!body || typeof body !== "object" || !("detail" in body)) return null;
   const detail = (body as { detail: unknown }).detail;
   if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && "message" in detail) return String((detail as { message: unknown }).message);
   if (Array.isArray(detail)) {
     return detail
       .map((d) => {
@@ -109,13 +117,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
+    let code: string | null = null;
     try {
-      const described = describeDetail(await res.json());
+      const body = (await res.json()) as { detail?: { code?: unknown } } | null;
+      if (typeof body?.detail?.code === "string") code = body.detail.code;
+      const described = describeDetail(body);
       if (described) message = described;
     } catch {
       // non-JSON error body; keep the status line
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, code);
   }
   return res.json() as Promise<T>;
 }
@@ -215,6 +226,34 @@ export function getTrend(brandKey: string): Promise<TrendVerdict> {
 /** Metrics v2 impact ledger: each completed action and the measured change after it. */
 export function getImpact(brandKey: string): Promise<ImpactResponse> {
   return getJson<ImpactResponse>(`/brands/${b(brandKey)}/impact`);
+}
+
+/** The weekly brief: what changed, what is wrong and the one next step. Calls no AI. */
+export function getBrief(brandKey: string): Promise<WeeklyBrief> {
+  return getJson(`/brands/${b(brandKey)}/brief`);
+}
+
+/** Planned experiments, oldest first, each with where it stands. */
+export function listExperiments(brandKey: string): Promise<Experiment[]> {
+  return getJson(`/brands/${b(brandKey)}/experiments`);
+}
+
+/** A complete plan for testing one fix, not saved. A 422's `code` says why a fix can't be tested. */
+export function planExperiment(brandKey: string, body: ExperimentRequest): Promise<ExperimentPlan> {
+  return postJson(`/brands/${b(brandKey)}/experiments/plan`, body);
+}
+
+/** Locks the plan: it can't be edited afterwards, only stopped. */
+export function startExperiment(brandKey: string, body: ExperimentRequest): Promise<Experiment> {
+  return lockable("POST", `/brands/${b(brandKey)}/experiments`, body);
+}
+
+export function recordFix(brandKey: string, experimentId: string): Promise<Experiment> {
+  return postJson(`/brands/${b(brandKey)}/experiments/${b(experimentId)}/fix`, {});
+}
+
+export function stopExperiment(brandKey: string, experimentId: string): Promise<Experiment> {
+  return postJson(`/brands/${b(brandKey)}/experiments/${b(experimentId)}/stop`, {});
 }
 
 /** Download URL of a run's verifiable bundle (zip; scripts/verify_bundle.py re-checks it). */

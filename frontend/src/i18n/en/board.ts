@@ -509,7 +509,6 @@ export const board = {
   // Trend chart markers
   "campaign.trend.legend": "Campaign published",
   "campaign.trend.marker": "Campaign published: {headline} ({date})",
-  "campaign.trend.since": "since then {delta} pts",
 
   // "Your campaigns" strip (Recommendations)
   "campaigns.title": "Your campaigns",

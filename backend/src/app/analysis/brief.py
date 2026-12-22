@@ -80,6 +80,8 @@ def build_brief(
     if others:
         biggest = max(others, key=lambda r: r.get("opportunity_vi") or 0.0)
         wrong.append({"kind": "gap", "gap": gaps[biggest["gap_id"]]})
+    elif source_page:
+        wrong.append({"kind": "page", "page": source_page})
 
     waiting = next((e for e in running if e["state"]["phase"] == "ready"), None)
     starved = next(

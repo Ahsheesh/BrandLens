@@ -29,7 +29,7 @@ from app.collection.types import CollectionResult, LLMProvider, QuotaState, Samp
 
 MODEL_VERSION = "synthetic-v1"
 ROUND_PRESENCE_STEP = 0.07
-BOOST = 0.45
+BOOST = 0.7
 _MAX_PRESENCE = 0.95
 
 

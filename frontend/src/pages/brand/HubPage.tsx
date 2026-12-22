@@ -7,6 +7,7 @@ import { viewTransitionFinished } from "../../components/module/transition";
 import { getBoard } from "../../api/client";
 import type { BoardState } from "../../api/types";
 import { buildBoard, summarizeBoard } from "../../components/board/boardModel";
+import { WeeklyBrief } from "../../components/brief/WeeklyBrief";
 import { BoardPreview } from "../../components/hub/BoardPreview";
 import { BrandCardBody } from "../../components/hub/BrandCardBody";
 import { peekBrandSummary } from "../../components/hub/brandCache";
@@ -151,6 +152,7 @@ export function HubPage() {
         </div>
       )}
 
+      <WeeklyBrief />
       <OnboardingChecklist />
       <div className="hub-stage" ref={stageRef} data-active={active ?? undefined}>
         <section className="hub-centre" aria-label={t("hub.centre.label", { brand: brandName })}>

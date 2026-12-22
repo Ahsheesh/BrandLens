@@ -71,9 +71,9 @@ Backend packages, in `backend/src/app/`:
 | `analysis/` | Pure: mentions, list placement, scores, gaps, run comparison, trend, impact |
 | `recommendation/` | Pure: opportunity, priority, validation gate, translatable reasoning |
 | `pipeline/` | Runs the steps above and owns their I/O |
-| `tracking/` | Run store, answers saved mid-run (`journal.py`), board, impact ledger, rescoring, verifiable bundles |
+| `tracking/` | Run store, answers saved mid-run (`journal.py`), board, impact ledger, experiments, weekly brief, rescoring, verifiable bundles |
 | `db/` | PostgreSQL: all SQL (`tables.py`), Alembic migrations, the importer from files |
-| `orchestration/` | Repeating runs: due times, daily request limits, the scheduler thread |
+| `orchestration/` | Repeating runs and the source checks experiments need: due times, daily request limits, the scheduler thread |
 | `distribution/` | Campaign Studio: copy, claim check, images, approval gate, channels, OAuth |
 | `interface/` | FastAPI routes, response schemas, job manager |
 | `config/`, `paths.py` | Settings from env; the only owner of `DATA_DIR` |
@@ -84,8 +84,12 @@ Backend packages, in `backend/src/app/`:
 the cited pages. Nothing from them may reach the Visibility Index or a run's gaps. `collection/sources/` holds the search
 services, the page reader and the made-up web for the offline demo.
 
+**Experiments** (`analysis/experiment.py`, `tracking/experiments.py`) are planned tests of one fix. A locked plan and a stored
+result are never edited or recalculated. They live in the impact ledger's event log. The **weekly brief**
+(`analysis/brief.py`) only picks and orders figures that other modules made.
+
 Frontend, in `frontend/src/`: `pages/brand/` holds the brand hub, its four modules (Details, Analysis, Gaps, Board) and
-Campaign Studio. `components/` is grouped by surface, `api/` has the client and types, `styles/tokens.css` is the design
+Campaign Studio, plus the Source Map and Experiments pages inside them. `components/` is grouped by surface, `api/` has the client and types, `styles/tokens.css` is the design
 system. Charts are inline SVG; there is no UI kit or chart library.
 
 Easy to get wrong:

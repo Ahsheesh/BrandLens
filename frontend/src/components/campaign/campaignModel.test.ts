@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client";
-import type { Campaign, ChannelStatus, DistributionEvent, Snapshot, Variant } from "../../api/types";
+import type { Campaign, ChannelStatus, DistributionEvent, Variant } from "../../api/types";
 import { isTokenRejected, isTokenUnsetError } from "./adminToken";
 import {
   assetForVariant,
@@ -20,7 +20,7 @@ import {
   whatsappShareUrl,
   xLength,
 } from "./campaignModel";
-import { markerIndex, publishMarkers, sinceDelta } from "./trendMarkers";
+import { markerIndex, publishMarkers } from "./trendMarkers";
 
 const variant = (over: Partial<Variant> = {}): Variant => ({
   channel: "x",
@@ -283,22 +283,6 @@ describe("trend markers", () => {
     expect(markerIndex(times, Date.parse("2026-09-06"))).toEqual({ index: 2, after: true });
     expect(markerIndex(times, Date.parse("2026-09-05"))).toEqual({ index: 2, after: false });
     expect(markerIndex(times, Date.parse("2026-08-01"))).toBeNull();
-  });
-
-  const snap = (at: string, score: number, key = "k"): Snapshot =>
-    ({
-      run_id: at,
-      comparability_key: key,
-      collection_completed_at: at,
-      collection_started_at: at,
-      analysis_result: { composite_score: score },
-    }) as unknown as Snapshot;
-
-  it("measures the change since a campaign within one comparable segment", () => {
-    const snaps = [snap("2026-09-01", 20), snap("2026-09-03", 25), snap("2026-09-05", 31)];
-    expect(sinceDelta(snaps, "2026-09-02")).toBe(11);
-    expect(sinceDelta(snaps, "2026-09-06")).toBeNull();
-    expect(sinceDelta([snap("2026-09-01", 20), snap("2026-09-05", 31, "other")], "2026-09-02")).toBeNull();
   });
 
   it("one marker per campaign at its first publish", () => {

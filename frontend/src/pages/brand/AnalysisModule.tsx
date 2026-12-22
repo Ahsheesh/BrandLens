@@ -8,6 +8,7 @@ import { RunPanel } from "../../components/RunPanel";
 import { RunRequests } from "../../components/RunRequests";
 import { SchedulePanel } from "../../components/SchedulePanel";
 import { TrendChart } from "../../components/TrendChart";
+import { useFixes } from "../../components/experiments/useFixes";
 import { usePublishMarkers } from "../../components/campaign/usePublishMarkers";
 import { HonestyBanners } from "../../components/dashboard/Banners";
 import { CompetitorBars } from "../../components/dashboard/CompetitorBars";
@@ -15,6 +16,7 @@ import { ImpactCard } from "../../components/dashboard/ImpactCard";
 import { VisibilityTables } from "../../components/dashboard/VisibilityTables";
 import { RivalSuggestions } from "../../components/dashboard/RivalSuggestions";
 import { ScoreHero } from "../../components/dashboard/ScoreHero";
+import { unpinnedPublishes } from "../../components/experiments/experimentModel";
 import { useListFormat } from "../../components/dashboard/helpers";
 import { useFormat, useT } from "../../i18n";
 import { Details } from "../../settings/details";
@@ -43,6 +45,7 @@ export function AnalysisModule() {
   const { brandKey, brandName, latest: snapshot, history, questions, providers, labelOf, reload } = useBrandData();
 
   const publishMarkers = usePublishMarkers(brandKey);
+  const { entries, pins } = useFixes(brandKey, snapshot?.run_id, history);
   const idx = snapshot ? history.findIndex((s) => s.run_id === snapshot.run_id) : -1;
   const previous = idx > 0 ? history[idx - 1] : null;
   const askedIds = snapshot
@@ -82,7 +85,7 @@ export function AnalysisModule() {
         <SchedulePanel brandKey={brandKey} providers={providers} questions={questions} />
       </div>
 
-      {snapshot && <ImpactCard brandKey={brandKey} version={snapshot.run_id} entities={snapshot.entities} />}
+      {snapshot && <ImpactCard brandKey={brandKey} items={entries} entities={snapshot.entities} />}
 
       {snapshot && (
         <>
@@ -96,7 +99,7 @@ export function AnalysisModule() {
                 <span className="count">{t.n("dashboard.trend.count", analysisCount)}</span>
               </Details>
             </div>
-            <TrendChart snapshots={history.length ? history : [snapshot]} currentRunId={snapshot.run_id} labelOf={labelOf} events={publishMarkers} />
+            <TrendChart snapshots={history.length ? history : [snapshot]} currentRunId={snapshot.run_id} labelOf={labelOf} events={unpinnedPublishes(publishMarkers, entries)} fixes={pins} />
           </section>
 
           <Reveal>

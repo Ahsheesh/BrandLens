@@ -1,0 +1,316 @@
+/* Planned experiments (pages/brand/ExperimentsPage), the fixes on the trend chart, and the weekly
+   brief at the top of the hub (components/brief). */
+
+.exp-plan,
+.exp-list {
+  margin-bottom: var(--space-5);
+}
+
+.exp-plan h2,
+.exp-card h3,
+.exp-list-title {
+  margin: 0;
+}
+
+.rec-test {
+  align-self: start;
+  justify-self: start;
+  margin-top: var(--space-2);
+}
+
+.exp-lead {
+  margin: var(--space-3) 0;
+  font-size: var(--fs-lg);
+  color: var(--text-h);
+}
+
+.exp-choices {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.exp-questions {
+  min-width: 0;
+  margin: var(--space-4) 0;
+  padding: 0;
+  border: 0;
+}
+
+.exp-questions legend {
+  padding: 0;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.exp-questions ul {
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exp-questions label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 36px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.exp-questions label > span:first-of-type {
+  flex: 1 1 200px;
+}
+
+.exp-mde {
+  margin: var(--space-4) 0;
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--accent);
+}
+
+.exp-mde p,
+.exp-result p {
+  margin: 0 0 var(--space-1);
+}
+
+.exp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.exp-stop {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.exp-list {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.exp-card.is-highlighted {
+  border-color: var(--accent);
+}
+
+.exp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+/* Progress: dots on a line, one per step. */
+.exp-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.exp-steps li {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  padding-right: var(--space-2);
+}
+
+.exp-steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--border-strong);
+}
+
+.exp-steps li.is-done:not(:last-child)::before {
+  background: var(--accent);
+}
+
+.exp-step-dot {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-solid);
+}
+
+.is-done > .exp-step-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.is-current > .exp-step-dot {
+  border-color: var(--accent);
+}
+
+.exp-steps .is-current {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.exp-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4) var(--space-5);
+  padding-top: var(--space-4);
+}
+
+.exp-sides ul {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.2em;
+}
+
+/* ---------- fixes on the trend chart ---------- */
+
+/* Greys only: a green "after" would read as a good result. */
+
+.trend-window-before,
+.swatch.is-before {
+  fill: var(--chart-other);
+  fill-opacity: 0.16;
+  background: color-mix(in srgb, var(--chart-other) 30%, transparent);
+}
+
+.trend-window-wait,
+.swatch.is-wait {
+  fill: var(--chart-other);
+  fill-opacity: 0.05;
+  background: color-mix(in srgb, var(--chart-other) 10%, transparent);
+}
+
+.trend-window-after,
+.swatch.is-after {
+  fill: var(--chart-other);
+  fill-opacity: 0.32;
+  background: color-mix(in srgb, var(--chart-other) 60%, transparent);
+}
+
+.trend-fix-line {
+  stroke: var(--text-h);
+  stroke-width: 1.5;
+}
+
+.trend-fix-pin {
+  fill: var(--text-h);
+  stroke: var(--surface-solid);
+  stroke-width: 1.5;
+}
+
+.swatch-fix {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-h);
+}
+
+/* ---------- the weekly brief (on the hub, which keeps its own px sizes) ---------- */
+
+.brief {
+  padding: 18px 22px;
+  font-size: 14px;
+}
+
+.brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-bottom: 12px;
+}
+
+.brief-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.brief-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 16px 28px;
+}
+
+.brief-cols h3 {
+  margin: 0 0 6px;
+}
+
+.brief-cols p {
+  margin: 0 0 6px;
+}
+
+.brief-cols ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brief-next {
+  padding-left: 18px;
+  border-left: 3px solid var(--accent);
+}
+
+.brief-next .brief-step {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-h);
+}
+
+.brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 6px;
+}
+
+.brief[aria-busy="true"] {
+  min-height: 150px;
+}
+
+@media (max-width: 900px) {
+  .brief-cols {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .brief-next {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .brief-cols,
+  .exp-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .exp-steps {
+    grid-auto-flow: row;
+    gap: var(--space-2);
+  }
+
+  .exp-steps li {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+
+  .exp-steps li:not(:last-child)::before {
+    display: none;
+  }
+}

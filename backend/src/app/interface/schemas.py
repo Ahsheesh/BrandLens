@@ -785,7 +785,9 @@ class ExperimentRequest(BaseModel):
     targets: list[str] | None = Field(default=None, max_length=60, description="Question keys; null for the proposed ones")
     baseline_checks: int = Field(default=3, ge=1, le=6)
     followup_checks: int = Field(default=3, ge=1, le=6)
-    wait_days: int = Field(default=14, ge=0, le=90, description="Days after the fix before a check counts")
+    wait_days: int | None = Field(
+        default=None, ge=0, le=90, description="Days after the fix before a check counts; null: 14, or 0 on practice data"
+    )
     check_every_days: int = Field(default=7, ge=1, le=30, description="Web only; runs follow the brand's schedule")
 
 
@@ -853,6 +855,7 @@ class ExperimentOut(ExperimentPlan):
     experiment_id: str
     locked_at: str
     stopped_at: str | None
+    questions_missing: int = Field(description="Locked questions the next check would not ask (edited or turned off)")
     state: ExperimentState
 
 

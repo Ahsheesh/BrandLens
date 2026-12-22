@@ -101,6 +101,15 @@ On a brand's **Analysis** page, **Repeat automatically** runs the analysis every
 
 The API is `GET/PUT/DELETE /brands/{key}/schedule`.
 
+### Testing one fix (experiments)
+Choose **Test this fix** on a suggestion or on a page in the Source Map. You pick the questions it should help and see the
+smallest change the test could detect. Then: 3 checks, make the fix, wait 14 days, 3 more checks, one result.
+- Don't make the fix before the first checks are in. The page tells you when.
+- Turn on **Repeat automatically** so the checks happen by themselves. For a Source Map page they are started for you, which
+  uses that service's requests.
+- To try it without keys, use simulated data: there is no waiting time, so run three analyses, choose **I made this fix**,
+  and run three more.
+
 ### If the server stops during a run
 Answers are saved as they arrive. A run that had not started yet starts after the restart. A run that was cut off shows
 as interrupted, and about 10 minutes later its saved answers are scored as a `partial` run. A run you cancel saves nothing.

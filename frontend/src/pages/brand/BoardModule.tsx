@@ -19,7 +19,7 @@ import type { CampaignIndexValue } from "../../components/campaign/CampaignIndex
 import type { BoardStatus } from "../../components/board/useBoardState";
 import { groupSuggestions, useShortDate } from "../../components/dashboard/helpers";
 import { ModuleShell } from "../../components/module/ModuleShell";
-import { brandHref } from "../../components/module/modules";
+import { brandHref, experimentsHref } from "../../components/module/modules";
 import { TransitionLink, useTransitionNavigate } from "../../components/module/transition";
 import { toast } from "../../components/Toaster";
 import { useFormat, useT } from "../../i18n";
@@ -258,7 +258,14 @@ export function BoardModule() {
     );
 
   return (
-    <ModuleShell id="recommendations">
+    <ModuleShell
+      id="recommendations"
+      actions={
+        <TransitionLink to={experimentsHref(brandKey)} className="btn btn-secondary">
+          {t("experiments.open")}
+        </TransitionLink>
+      }
+    >
       <div className="board-stack">
         <HowItWorks />
         {body}

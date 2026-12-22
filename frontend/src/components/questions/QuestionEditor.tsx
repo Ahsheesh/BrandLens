@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { getObservations, resetQuestions, saveQuestions } from "../../api/client";
+import { getObservations, listExperiments, resetQuestions, saveQuestions } from "../../api/client";
 import type { QuestionInput, QuestionSet, QuestionSource } from "../../api/types";
 import { useAsync } from "../../api/useAsync";
 import { useIntentLabel } from "../../format";
 import { T, useFormat, useT } from "../../i18n";
 import { useBrandData } from "../../pages/brand/BrandContext";
 import { Details } from "../../settings/details";
+import { isActive } from "../experiments/experimentModel";
 import { Collapse } from "../ui/Collapse";
 import { DisclosureMark } from "../ui/DisclosureMark";
 
@@ -107,6 +108,7 @@ export function QuestionEditor() {
   const fmt = useFormat();
   const intentLabel = useIntentLabel();
   const { brandKey, questions: ctxQuestions, latest, reload } = useBrandData();
+  const experiments = useAsync(() => listExperiments(brandKey), [brandKey]);
   const [server, setServer] = useState<QuestionSet | null>(ctxQuestions);
   const [rows, setRows] = useState<Row[]>(() => (ctxQuestions ? toRows(ctxQuestions) : []));
   const [error, setError] = useState<ErrorState | null>(null);
@@ -319,6 +321,7 @@ export function QuestionEditor() {
       </div>
 
       <div className="alert alert-info small">{t("pages.q.baseline")}</div>
+      {experiments.status === "ready" && experiments.data.some(isActive) && <div className="alert alert-warn small">{t("experiments.questionsWarning")}</div>}
 
       {unscored > 0 && (
         <div className="q-why">

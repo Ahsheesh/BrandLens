@@ -10,6 +10,7 @@ describe("tabForPath", () => {
     expect(tabForPath("/brands/vada-pav/gaps")).toBe("gaps");
     expect(tabForPath("/brands/vada-pav/sources")).toBe("gaps");
     expect(tabForPath("/brands/vada-pav/recommendations")).toBe("recommendations");
+    expect(tabForPath("/brands/vada-pav/experiments")).toBe("recommendations");
   });
   it("hides in Campaign Studio, which has its own bottom action bar", () => {
     expect(tabForPath("/brands/vada-pav/recommendations/c-42")).toBeNull();

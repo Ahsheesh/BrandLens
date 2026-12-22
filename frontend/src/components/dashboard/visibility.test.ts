@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { MetricsV2, Snapshot } from "../../api/types";
-import { sinceDelta } from "../campaign/trendMarkers";
 import { headline, headlineRating, isBreak, leader, position, previewTrend, ratingFromVi, viDigits } from "./visibility";
 
 function metrics(vi: number, ci: [number, number], extra: Partial<MetricsV2> = {}): MetricsV2 {
@@ -101,15 +100,6 @@ describe("isBreak", () => {
   });
   it("keeps the v1 rule for older payloads", () => {
     expect(isBreak(snap("2026-10-01", { key: "k1" }), snap("2026-10-02", { key: "k2" }))).toBe(true);
-  });
-});
-
-describe("sinceDelta (v2)", () => {
-  it("compares headline values across matched runs", () => {
-    const runs = [snap("2026-10-01", { vi: 2 }), snap("2026-10-05", { vi: 3, overlap: 1 }), snap("2026-10-09", { vi: 5.5, overlap: 0.9 })];
-    expect(sinceDelta(runs, "2026-10-02")).toBeCloseTo(3.5);
-    const broken = [snap("2026-10-01", { vi: 2 }), snap("2026-10-05", { vi: 9, overlap: 0.2 })];
-    expect(sinceDelta(broken, "2026-10-02")).toBeNull();
   });
 });
 

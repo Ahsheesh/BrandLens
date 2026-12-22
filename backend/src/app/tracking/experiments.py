@@ -26,6 +26,7 @@ from app.tracking import impact_ledger, source_store, store
 
 ANSWERS, WEB = "answers", "web"
 DEFAULT_CHECK_EVERY_DAYS = 7
+DEFAULT_WAIT_DAYS = 14
 SCHEDULE_DAYS = {"daily": 1, "weekly": 7}
 
 
@@ -108,7 +109,7 @@ def draft(
     targets: Sequence[str] | None = None,
     baseline_checks: int = 3,
     followup_checks: int = 3,
-    wait_days: int = 14,
+    wait_days: int | None = None,
     check_every_days: int = DEFAULT_CHECK_EVERY_DAYS,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -162,6 +163,8 @@ def draft(
     else:
         per_check = len(asked) * samples
     live = not set(providers) <= {*OFFLINE_PROVIDER_IDS, DEMO}
+    if wait_days is None:
+        wait_days = DEFAULT_WAIT_DAYS if live else 0  # made-up answers have no lag to wait for
     detail = gap.get("detail") or {}
     return {
         "surface": surface,
@@ -281,6 +284,12 @@ def _other_actions(events: Sequence[dict], folded: dict[str, dict], own: dict) -
     return ledger + others
 
 
+def _asked_now(brand: BrandConfig) -> set[str]:
+    from app.querysets import custom
+
+    return {question_key(q.text) for q in custom.build_query_set(brand)[1]}
+
+
 def load(brand_key: str, now: datetime | None = None) -> list[dict]:
     """Every experiment, oldest first: its plan plus `state`. A result is stored the first time it
     is seen and read back from then on, so it can't change when the setup does."""
@@ -293,6 +302,7 @@ def load(brand_key: str, now: datetime | None = None) -> list[dict]:
         brand: BrandConfig | None = get_brand(brand_key)
     except KeyError:
         brand = None
+    asked = _asked_now(brand) if brand else set()
     checks: dict[str, list[dict]] = {}
     out = []
     for eid, x in folded.items():
@@ -309,7 +319,8 @@ def load(brand_key: str, now: datetime | None = None) -> list[dict]:
             state = {**state, "phase": method.DECIDED, "reason": None, "result": x["result"]}
         elif state["phase"] == method.DECIDED:
             _store_result(brand_key, eid, state["result"], now)
-        out.append({**plan, "stopped_at": x["stopped_at"], "state": state})
+        missing = len({*plan["targets"], *plan["comparison"]} - asked) if state["phase"] in method.ACTIVE_PHASES else 0
+        out.append({**plan, "stopped_at": x["stopped_at"], "questions_missing": missing, "state": state})
     return out
 
 

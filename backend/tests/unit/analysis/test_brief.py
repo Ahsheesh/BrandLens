@@ -65,6 +65,9 @@ def test_what_changed_is_only_this_weeks_news():
 def test_problems():
     b = _brief(recommendations=[LISTING, FACT], schedule={**SCHEDULE, "last_outcome": "skipped_quota"})
     assert [w["kind"] for w in b["wrong"]] == ["check_skipped", "wrong_fact", "gap"]
+    # Never "nothing wrong" next to a page to fix.
+    assert _brief(recommendations=[], source_page=PAGE)["wrong"] == [{"kind": "page", "page": PAGE}]
+    assert _brief(recommendations=[])["wrong"] == []
 
 
 def test_the_comparison_reaches_back_a_week():

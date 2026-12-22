@@ -1,48 +1,43 @@
-import { useEffect, useId, useState } from "react";
-import { getImpact } from "../../api/client";
-import type { ImpactEntry, ImpactResponse } from "../../api/types";
+import { useId } from "react";
+import type { ImpactEntry } from "../../api/types";
 import { T, useFormat, useT } from "../../i18n";
-import type { MessageKey } from "../../i18n";
 import { Details } from "../../settings/details";
 import { actionTitle } from "./actions";
-import { VERDICT_KEY, verdictTone } from "./visibility";
+import { verdictPill } from "../experiments/experimentModel";
+import { experimentsHref } from "../module/modules";
+import { TransitionLink } from "../module/transition";
+import { verdictTone } from "./visibility";
 
-/** The impact ledger for a brand; null until loaded or when the API has none. */
-function useImpact(brandKey: string, version: string | undefined): ImpactResponse | null {
-  const [data, setData] = useState<ImpactResponse | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    getImpact(brandKey)
-      .then((d) => !cancelled && setData(d))
-      .catch(() => !cancelled && setData(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [brandKey, version]);
-  return data;
-}
-
-function statusKey(e: ImpactEntry): MessageKey {
-  const s = e.evaluation.status;
-  if (s === "waiting") return "dashboard.impact.status.waiting";
-  if (s === "no_baseline") return "dashboard.impact.status.no_baseline";
-  if (s === "confounded") return "dashboard.impact.status.confounded";
-  if (s === "baseline_reused") return "dashboard.impact.status.baseline_reused";
-  return VERDICT_KEY[s];
-}
-
-function Entry({ e, entities }: { e: ImpactEntry; entities?: Record<string, string> }) {
+function Entry({ e, brandKey, entities }: { e: ImpactEntry; brandKey: string; entities?: Record<string, string> }) {
   const t = useT();
   const fmt = useFormat();
   const ev = e.evaluation;
   const p = ev.primary;
   const competitor = e.competitor_id ? (entities?.[e.competitor_id] ?? e.competitor_id) : null;
+  // A planned test of this fix has its own, stricter result: showing a second verdict here, from
+  // the first check alone, could contradict it.
+  if (e.experiment_id)
+    return (
+      <li className="impact-row">
+        <div className="impact-row-top">
+          <span className="impact-action">{actionTitle(e.action, competitor, t)}</span>
+          <span className="status-pill" data-tone="muted">
+            {t("experiments.impact.partOf")}
+          </span>
+        </div>
+        <p className="muted small">
+          {t(e.source === "campaign" ? "dashboard.impact.doneCampaign" : "dashboard.impact.done", { date: fmt.date(e.done_at) })}
+          {" · "}
+          <TransitionLink to={experimentsHref(brandKey, e.experiment_id)}>{t("experiments.impact.see")}</TransitionLink>
+        </p>
+      </li>
+    );
   return (
     <li className="impact-row">
       <div className="impact-row-top">
         <span className="impact-action">{actionTitle(e.action, competitor, t)}</span>
         <span className="status-pill" data-tone={verdictTone(ev.status)}>
-          <T k={statusKey(e)} />
+          <T k={verdictPill(ev.status)} />
         </span>
       </div>
       <p className="muted small">
@@ -110,12 +105,11 @@ function Entry({ e, entities }: { e: ImpactEntry; entities?: Record<string, stri
  * meant to help, as a plain verdict that never claims cause ("rose after", not "worked"). The numbers,
  * the noise checks and the prediction it is compared against are Analytical view.
  */
-export function ImpactCard({ brandKey, version, entities }: { brandKey: string; version?: string; entities?: Record<string, string> }) {
+export function ImpactCard({ brandKey, items, entities }: { brandKey: string; items: ImpactEntry[]; entities?: Record<string, string> }) {
   const t = useT();
   const headingId = useId();
-  const data = useImpact(brandKey, version);
-  if (!data || data.entries.length === 0) return null;
-  const entries = [...data.entries].sort((a, b) => b.done_at.localeCompare(a.done_at));
+  if (items.length === 0) return null;
+  const entries = [...items].sort((a, b) => b.done_at.localeCompare(a.done_at));
   return (
     <section className="card impact-card" aria-labelledby={headingId}>
       <p className="eyebrow">{t("dashboard.impact.eyebrow")}</p>
@@ -125,7 +119,7 @@ export function ImpactCard({ brandKey, version, entities }: { brandKey: string; 
       <p className="section-note">{t("dashboard.impact.intro")}</p>
       <ul className="impact-list">
         {entries.map((e) => (
-          <Entry key={e.ledger_id} e={e} entities={entities} />
+          <Entry key={e.ledger_id} e={e} brandKey={brandKey} entities={entities} />
         ))}
       </ul>
     </section>
