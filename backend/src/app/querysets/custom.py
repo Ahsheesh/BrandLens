@@ -20,6 +20,7 @@ from typing import Any
 
 from app import paths
 from app.analysis.mention_detector import detect_mentions
+from app.brands import facts as facts_store
 from app.brands.registry import SELF_ENTITY_ID, BrandConfig
 from app.querysets.generator import (
     Query,
@@ -160,6 +161,9 @@ def get_questions(brand: BrandConfig) -> dict[str, Any]:
         result = _annotate(default_questions(brand), brand, customized=False)
     else:
         result = _annotate(saved, brand, customized=True)
+    # Asked on top of the list while facts are confirmed (Truth Check); never scored.
+    unscored = [Query(q["text"], q["intent_type"], True) for q in result["questions"] if q["enabled"] and q["names_brand"]]
+    result["fact_questions"] = [q.text for q in facts_store.extra_queries(brand, unscored)]
     result["content_hash"] = build_query_set(brand)[0].content_hash
     return result
 

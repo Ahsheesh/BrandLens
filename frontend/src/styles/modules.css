@@ -351,3 +351,141 @@
     transform: none !important;
   }
 }
+
+/* ---------- Truth Check (Gaps & evidence) and the confirmed-facts form (Details) ---------- */
+
+.truth-card {
+  margin-bottom: var(--space-5);
+}
+
+.truth-card > .btn {
+  margin-top: var(--space-2);
+}
+
+.truth-list,
+.rivals-list,
+.rivals-undo {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.truth-row,
+.rivals-row {
+  padding: var(--space-3) 0;
+  background: var(--rule) top left / 100% 1px no-repeat;
+}
+
+.truth-row p,
+.rivals-row p {
+  margin: var(--space-1) 0 0;
+}
+
+.truth-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.truth-fact {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.truth-confirmed {
+  color: var(--muted);
+}
+
+.truth-quote {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+
+.truth-quote cite {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.truth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.rivals-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.rivals-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.facts-rows {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.facts-rows legend {
+  padding: 0;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.facts-rows .field-hint {
+  margin: 0 0 var(--space-2);
+}
+
+.facts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.facts-row input,
+.facts-row select {
+  flex: 1 1 110px;
+  width: auto;
+  min-width: 0;
+}
+
+.facts-row .facts-name {
+  flex: 3 1 200px;
+}
+
+.facts-row select {
+  flex-basis: 190px;
+}
+
+.facts-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.form .facts-check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-weight: 400;
+}
+
+.facts-ask {
+  margin-top: var(--space-4);
+}
+
+.facts-ask .field-hint {
+  display: block;
+}

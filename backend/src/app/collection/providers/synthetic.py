@@ -129,8 +129,9 @@ def _title(text: str) -> str:
 class SyntheticProvider(LLMProvider):
     """SYNTHETIC offline demo generator — see module docstring. Never a real model."""
 
-    def __init__(self, brand: Any = None, round: int = 1):  # noqa: A002 - contract name
+    def __init__(self, brand: Any = None, round: int = 1, facts: dict | None = None):  # noqa: A002 - contract name
         self._brand = brand
+        self._facts = facts or {}
         self._round = max(1, int(round))
         self._calls: dict[str, int] = defaultdict(int)
 
@@ -168,6 +169,8 @@ class SyntheticProvider(LLMProvider):
 
         if _EXPANSION_MARKER in prompt.lower():
             text = self._rephrase(prompt, rng)
+        elif self._facts and self._brand_name and self._brand_name.lower() in prompt.lower():
+            text = self._about_brand(rng)
         else:
             text = self._answer(prompt, rng)
 
@@ -206,6 +209,28 @@ class SyntheticProvider(LLMProvider):
         topic = re.sub(r"^(what are|which are|can you recommend|what is|tell me)\s+(the\s+)?", "", topic, flags=re.I)
         topic = re.sub(r"^(the\s+)?(best|top)\s+", "", topic, flags=re.I)
         return rng.choice(_INTROS).format(topic=topic[:1].lower() + topic[1:] if topic else f"{self._category}s")
+
+    def _about_brand(self, rng: random.Random) -> str:
+        """A made-up answer to a brand-named question. Each fact is usually the confirmed one and
+        sometimes wrong, so Truth Check has something to find in the offline demo."""
+        f, name = self._facts, self._brand_name
+        wrong = lambda share: rng.random() < share  # noqa: E731
+        lines = [f"{name} is a {self._category} that locals often mention. Here is what I know:", ""]
+        area = (f.get("areas") or [f.get("address")])[0]
+        if area:
+            lines.append(f"- **Location:** {'Nagpur' if wrong(0.2) else area}")
+        if f.get("hours"):
+            opens, closes = f["hours"]["open"], f["hours"]["close"]
+            if wrong(0.7):
+                opens = f"{(int(opens[:2]) + 3) % 24:02d}:00"
+            lines.append(f"- **Hours:** open {opens} - {closes}")
+        for p in f.get("prices", [])[:3]:
+            low = p["min"] * (2 if wrong(0.3) else 1)
+            lines.append(f"- **{p['item'][:1].upper() + p['item'][1:]}:** around ₹{low:g}")
+        for s in f.get("services", [])[:4]:
+            offered = s["offered"] != wrong(0.25)
+            lines.append(f"- **{s['name'][:1].upper() + s['name'][1:]}:** {'Available' if offered else 'Not available'}")
+        return "\n".join([*lines, "", rng.choice(_CLOSINGS)])
 
     def _fillers(self, rng: random.Random) -> list[str]:
         cat_title = _title(self._category)

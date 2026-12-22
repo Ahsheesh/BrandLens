@@ -197,6 +197,9 @@ def delete_brand_data(brand_key: str) -> None:
     shutil.rmtree(observations_dir(brand_key), ignore_errors=True)
     (paths.DATA_DIR / "questions" / f"{brand_key}.json").unlink(missing_ok=True)
     (paths.DATA_DIR / "boards" / f"{brand_key}.json").unlink(missing_ok=True)
+    # Confirmed facts (app.brands.facts) and rival choices (app.brands.rivals).
+    (paths.DATA_DIR / "facts" / f"{brand_key}.json").unlink(missing_ok=True)
+    (paths.DATA_DIR / "rivals" / f"{brand_key}.json").unlink(missing_ok=True)
     shutil.rmtree(paths.DATA_DIR / "metrics" / _safe_name(brand_key, "brand_key"), ignore_errors=True)
     (paths.DATA_DIR / "impact" / f"{brand_key}.jsonl").unlink(missing_ok=True)
     # Campaign Studio data: campaigns, their media and the brand's audit log. Imported here, not

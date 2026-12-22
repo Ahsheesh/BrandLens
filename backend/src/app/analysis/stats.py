@@ -94,6 +94,19 @@ def r6(value: float | None) -> float | None:
     return None if value is None else round(value, 6)
 
 
+def wilson_interval(share: float, n: int, z: float = Z95) -> tuple[float, float]:
+    """Wilson score interval for a share. Stays inside [0, 1] and keeps a real width at 0% and
+    100%, where the usual ± interval collapses to a point. `n` is the number of *independent*
+    readings: pass the number of clusters (questions, or question × AI), not of answers, when
+    answers repeat each other. With n = 0 nothing is known: [0, 1]."""
+    if n <= 0:
+        return 0.0, 1.0
+    z2 = z * z
+    centre = (share + z2 / (2 * n)) / (1 + z2 / n)
+    half = z / (1 + z2 / n) * math.sqrt(share * (1 - share) / n + z2 / (4 * n * n))
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
 def paired_summary(diffs: Sequence[float], rng: random.Random, n_bootstrap: int) -> dict:
     """Mean of per-question differences with 95% and 80% intervals (wider of t and bootstrap)
     and the MDE implied by the observed spread."""

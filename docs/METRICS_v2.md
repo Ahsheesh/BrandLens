@@ -288,6 +288,29 @@ On the latest live run:
 measured uptake (measured gain ÷ opportunity, clipped to [0, 1]) is shrunk towards the prior, which counts as 3
 pseudo-observations. The next run's recommendations use the updated priors, and the priors used are stored with the run.
 
+### 6.1 Truth Check (`backend/src/app/analysis/truth_check.py`)
+
+Stored answers that mention the brand are compared with facts the owner confirmed, by fixed rules and with no AI call.
+Each answer is *right*, *wrong*, *unclear* or silent on each fact.
+
+- **Wrong share** = wrong / (wrong + right). Silent and unclear answers are left out of the denominator, because an
+  answer that says nothing about the price does not agree with it.
+- **Interval**: 95% Wilson. Its n is the number of independent readings (question × AI) that state the fact, not the
+  number of answers, because repeated samples of one question mostly repeat each other. This is deliberately cautious.
+- **Gap**: a `representation` gap needs at least 3 brand-named answers that state the fact and a wrong share of at least
+  50%. This replaces the v1 rule, which no run ever fed.
+- **Confidence** of its recommendation = one-sided score test that the true share is at least 50%, on the same readings.
+- Its expected gain is 0: a wrong address is not a visibility problem and never moves the index. Priority would then
+  always cut it from the capped list, so up to 2 places are held for these fixes.
+
+### 6.2 Rival discovery (`backend/src/app/analysis/rivals.py`)
+
+Names come from the list parser (§3) over the latest run's scored answers. A name is suggested once at
+least 3 answers list it as a business, over at least 2 questions. It counts as listed as a business when it carries the
+category ("Vijay Vada Pav") or when at least half of that list's items are shops. "14 of 51 answers" counts answers; the interval is Wilson with n = questions, for
+the reason above. Near-spellings of a tracked rival are reported separately and not suggested. Tracking a rival changes
+which names are counted from then on, and never the brand's own index (§1.3).
+
 ---
 
 ## 7. Proof of working: the impact ledger (`backend/src/app/analysis/impact.py`, `tracking/impact_ledger.py`)
@@ -392,6 +415,11 @@ agrees with an earlier one.
 - **Detector false positives** remain, e.g. "Shri Gajanan Bhel Puri" matched as Gajanan. v2 inherits the detector.
 - **Uptake priors are assumptions** until the ledger has settled outcomes. The calibration data will stay small for
   a long time.
+- **Truth Check reads English wording only**, and knows a fixed list of places. Anything else is "unclear", never "wrong".
+  Its rules were tuned by reading its verdicts on the stored live runs that asked about Gajanan by name (Sep 2026);
+  nobody has measured its error rate against independently labelled answers.
+- **Rival discovery prefers missing a shop to suggesting a dish.** A name without the category in it ("Kunj Vihar") is
+  only seen in lists where at least half the items are shops. An assistant can also invent a shop, so the owner decides.
 - **Rescored history uses today's competitor list**, which is what makes it comparable but may differ from what an old
   run's detector saw.
 - **Gap rules are unchanged** (v1 thresholds on detector ranks). Rewriting them on list slots is future work.
@@ -409,6 +437,8 @@ agrees with an earlier one.
 | trend v2 | `analysis/trend.py` | `test_trend.py` |
 | impact evaluation | `analysis/impact.py` | `test_impact.py` |
 | opportunity, priors | `recommendation/opportunity.py` | `tests/unit/recommendation/test_opportunity.py` |
+| Truth Check | `analysis/truth_check.py`, `analysis/places.py` | `tests/unit/analysis/test_truth_check.py` |
+| rival discovery | `analysis/rivals.py` | `tests/unit/analysis/test_rivals.py` |
 | rescoring | `tracking/rescore.py` | `tests/unit/tracking/test_rescore.py` |
 | impact ledger | `tracking/impact_ledger.py` | `test_impact_ledger.py` |
 | bundles | `tracking/bundle.py` | `test_bundle.py` |

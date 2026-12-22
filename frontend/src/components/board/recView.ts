@@ -5,6 +5,7 @@ import type { Gap, Observation, Recommendation } from "../../api/types";
 import { dashboard as enDashboard } from "../../i18n/en/dashboard";
 import type { Formatter, MessageKey, TFunction, Vars } from "../../i18n";
 import { gapTypeText, humanizeId } from "../dashboard/helpers";
+import { factName } from "../truth/factsModel";
 import { oneIn, wholeRank } from "../ui/plain";
 
 export interface Msg {
@@ -123,6 +124,7 @@ export function localizeReasoningParams(
   const exampleKey = `intent.${intent}`;
   if (intent && typeof DASHBOARD_KEYS[exampleKey] === "string") out.intent_example = t(`dashboard.${exampleKey}` as MessageKey);
   else if (!("intent_example" in out) && typeof params.intent_label === "string") out.intent_example = `“${params.intent_label}”`;
+  if (typeof params.fact_key === "string") out.fact = factName(params.fact_key, t);
   if (typeof params.gap_type === "string") out.gap_type = gapTypeText(params.gap_type, t);
   return out;
 }
@@ -343,6 +345,7 @@ export function plainFinding(
       return { key: (numberOf(d, "beat_rate") ?? 0) >= 0.75 ? "board.finding.competitiveMost" : "board.finding.competitiveOften", vars: { competitor } };
     }
     case "representation": {
+      if (typeof d.fact === "string") return { key: "board.finding.fact", vars: { fact: factName(d.fact, t) } };
       const rate = numberOf(d, "disagreement_rate") ?? 0;
       const mixed = d.disagree_with_each_other === true;
       if (rate > 0 && mixed) return { key: "board.finding.representationBoth" };

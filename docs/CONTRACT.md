@@ -270,6 +270,24 @@ The frontend's Run panel re-attaches to a brand's active job via `GET /jobs?bran
 Metrics v2 routes: `GET /brands/{key}/compare?from=&to=` (matched comparison of two runs), `GET /brands/{key}/impact`
 (impact ledger with evaluations and calibrated priors), `GET /brands/{key}/snapshots/{run_id}/bundle` (verifiable zip).
 
+Truth Check and rival discovery (neither calls an AI):
+
+| method | path | result |
+|--------|------|--------|
+| GET / PUT | `/brands/{key}/facts` | `BrandFacts`: `{address, areas[], hours {open, close} or null, closed_days[] or null, prices[{item, min, max}], services[{name, offered}], ask_in_checks, updated_at, fact_questions[]}`. Empty or null means not confirmed, so not checked. 422 with a readable message |
+| GET | `/brands/{key}/truth-check?run=` | one run's stored answers (default: the latest) compared with the current facts: `{confirmed, by_name_answers, facts[]}`, one row per confirmed fact (METRICS_v2 §6.1) |
+| GET / POST | `/brands/{key}/rivals` | businesses the latest answers name that the brand doesn't track (METRICS_v2 §6.2). POST body `{name, choice: "track" or "dismiss" or "reset"}` |
+
+When `ADMIN_TOKEN` is set, changing a pilot brand's facts or rivals needs it. Files: `DATA_DIR/facts/<brand_key>.json`
+(`app/brands/facts.py`) and `DATA_DIR/rivals/<brand_key>.json` (`app/brands/rivals.py`); deleting a brand removes both.
+
+While facts are confirmed and `ask_in_checks` is on, a run asks up to 4 more questions that name the brand (intent
+`fact_check`, `scored: false`). They are listed in `QuestionSet.fact_questions`, are not part of the frozen set, and so
+change neither the content hash, the `comparability_key` nor any score. The snapshot stores the facts it was checked
+against as `confirmed_facts` (absent on older runs), and the bundle verifier recomputes the comparison from them.
+A `representation` gap's `detail` carries `fact` (`location`, `hours`, `closed_days`, `price:<item>`, `service:<name>`),
+`wrong_count` and `stated_count`. `detect_gaps` takes the comparison as `fact_checks=`.
+
 CORS is open to `http://localhost:5173` and `http://localhost:8080`. The frontend reads its API base from `VITE_API_BASE`
 (default `/api`); nginx or the Vite proxy forward `/api/*` to the backend with the `/api` prefix stripped.
 

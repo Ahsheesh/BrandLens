@@ -136,6 +136,7 @@ export const board: Record<keyof typeof enBoard, string> = {
   "finding.competitiveMost": "तुम्हा दोघांचाही उल्लेख होतो तेव्हा AI असिस्टंट साधारणपणे {competitor} ला तुमच्या पुढे ठेवतात.",
   "finding.competitiveOften": "तुम्हा दोघांचाही उल्लेख होतो तेव्हा AI असिस्टंट अनेकदा {competitor} ला तुमच्या पुढे ठेवतात.",
   "finding.representation": "काही AI प्रतिसाद तुमच्या व्यवसायाचे चुकीचे वर्णन करतात.",
+  "finding.fact": "AI ग्राहकांना तुमच्याबद्दल चुकीचे सांगतो: {fact}.",
   "finding.representationBoth": "काही AI प्रतिसाद तुमच्या व्यवसायाचे चुकीचे वर्णन करतात, आणि वेगवेगळे असिस्टंट एकमेकांच्या विरुद्ध सांगतात.",
   "finding.representationMixed": "AI असिस्टंट तुमच्या व्यवसायाचे विसंगत वर्णन करतात.",
   "finding.sourceMost": "तुमच्या प्रकारच्या व्यवसायासाठी AI असिस्टंट ज्या वेबसाइटवर अवलंबून असतात, त्यांपैकी बहुतेकांवर तुमचा उल्लेख नाही.",

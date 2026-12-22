@@ -124,8 +124,77 @@ export interface QuestionSet {
   questions: Question[];
   scored_count: number;
   unscored_count: number;
+  /** Extra brand-named questions the next run asks for the confirmed facts; never scored. */
+  fact_questions?: string[];
   /** Hash of the set the next run would use; compare with Snapshot.query_set_content_hash. */
   content_hash?: string;
+}
+
+/** What the owner confirmed about the business (Truth Check). null / empty = not confirmed, never checked. */
+export interface BrandFactsInput {
+  address: string;
+  areas: string[];
+  hours: { open: string; close: string } | null;
+  closed_days: string[] | null;
+  prices: { item: string; min: number; max: number | null }[];
+  services: { name: string; offered: boolean }[];
+  ask_in_checks: boolean;
+}
+
+export interface BrandFacts extends BrandFactsInput {
+  brand_key: string;
+  updated_at: string | null;
+  fact_questions: string[];
+}
+
+export interface FactExample {
+  observation_id: string;
+  provider_id: string;
+  question: string;
+  verdict: "right" | "wrong" | "unclear";
+  said: string;
+  quote: string;
+}
+
+export interface FactCheck {
+  /** "location" | "hours" | "closed_days" | "price:<item>" | "service:<name>" */
+  fact: string;
+  wrong: number;
+  right: number;
+  unclear: number;
+  /** wrong + right: what `wrong_share` is a share of. */
+  stated: number;
+  wrong_share: number | null;
+  /** 95% interval of `wrong_share`, 0–1. */
+  ci: [number, number] | null;
+  readings: number;
+  answers: number;
+  evidence_refs: string[];
+  examples: FactExample[];
+}
+
+export interface TruthCheck {
+  brand_key: string;
+  run_id: string | null;
+  checked_at: string | null;
+  data_origin: string | null;
+  confirmed: boolean;
+  by_name_answers: number;
+  facts: FactCheck[];
+}
+
+export type RivalChoice = "track" | "dismiss" | "reset";
+
+export interface RivalsResponse {
+  brand_key: string;
+  run_id: string | null;
+  total_answers: number;
+  total_questions: number;
+  rivals: { name: string; answers: number; questions: number; share: number; ci: [number, number]; providers: string[]; evidence_refs: string[] }[];
+  spellings: { name: string; entity_id: string; answers: number }[];
+  added: string[];
+  dismissed: string[];
+  can_track: boolean;
 }
 
 export interface QuestionInput {

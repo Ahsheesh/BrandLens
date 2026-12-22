@@ -28,7 +28,9 @@ from app.analysis.gap_detector import detect_gaps
 from app.analysis.mention_detector import detect_mentions
 from app.analysis.scorer import DEFAULT_BOOTSTRAP_SEED, score
 from app.analysis.summary import mention_summary
+from app.analysis.truth_check import check_run
 from app.analysis.types import DetectionConfig, Observation
+from app.brands import facts as facts_store
 from app.brands.registry import SELF_ENTITY_ID, BrandConfig, get_brand
 from app.collection.types import QuotaExhausted, SamplingParams
 from app.collection.usage import normalize_usage, tally_answers, was_truncated
@@ -446,6 +448,10 @@ def run_pipeline(
     query_set, queries, unscored_queries = question_sets.build_query_set(brand)
     if not queries:
         raise ValueError(f"{brand.name} has no enabled questions that can be scored")
+    # One short question per kind of confirmed fact. Never scored, and outside the frozen query set,
+    # so confirming facts doesn't start a new trend baseline.
+    unscored_queries = [*unscored_queries, *facts_store.extra_queries(brand, unscored_queries)]
+    confirmed_facts = facts_store.for_check(brand)
     query_ids = [f"q{i}" for i in range(len(queries))]
     sampling_params = SamplingParams()
 
@@ -516,7 +522,11 @@ def run_pipeline(
         n_bootstrap=_BOOTSTRAP_ITERATIONS, rng=random.Random(_BOOTSTRAP_SEED),
     )
     metrics_v2 = compute_for_answers(raw_observations, brand.alias_table(), competitor_ids, run_id=run_id)
-    gaps = detect_gaps(observations, SELF_ENTITY_ID, competitor_ids, detection_config)
+    fact_checks = (
+        check_run(unscored_raws, confirmed_facts, brand.alias_table(), brand.params.category, by_name_only=True)
+        if confirmed_facts else []
+    )
+    gaps = detect_gaps(observations, SELF_ENTITY_ID, competitor_ids, detection_config, fact_checks=fact_checks)
     # A drafting failure must not lose a collected run, and must not pass for "nothing to
     # recommend" either: the snapshot records it (recommendation_status / _error).
     recommendation_status, recommendation_error = "ok", None
@@ -570,6 +580,9 @@ def run_pipeline(
         pid: tally_answers((raw for raw, _ in records), provider_status.get(pid, {}))
         for pid, records in zip(provider_ids, per_provider, strict=True)
     }
+    if confirmed_facts:
+        # The facts as they were at this run: the wrong-fact gaps are recomputed from these.
+        snapshot["confirmed_facts"] = confirmed_facts
     # Inputs of the recommendation ranking that come from history, kept so the run's
     # recommendations can be recomputed from this record alone (scripts/verify_bundle.py).
     snapshot["mde_reference"] = mde_reference

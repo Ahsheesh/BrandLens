@@ -152,7 +152,13 @@ def gap_probability(
     base_seed: int = DEFAULT_BASE_SEED,
 ) -> float | None:
     """Share of bootstrap resamples (over the scope's questions) where the gap still holds.
-    None for gap types the visibility cells don't measure (representation, source)."""
+    A Truth Check gap isn't in the cells: its probability is the one-sided score test that the
+    true wrong share is at least the threshold, on independent readings (not on answers, whose
+    count alone would push it to 100%). None for source gaps and pre-Truth Check records."""
+    if gap.gap_type == "representation" and gap.detail.get("readings"):
+        p0 = (config or DetectionConfig()).representation_disagreement_threshold
+        z = (float(gap.detail["disagreement_rate"]) - p0) / math.sqrt(p0 * (1 - p0) / int(gap.detail["readings"]))
+        return r6(0.5 * (1 + math.erf(z / math.sqrt(2))))
     if gap.gap_type not in SCORED_GAP_TYPES:
         return None
     config = config or DetectionConfig()

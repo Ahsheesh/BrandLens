@@ -11,6 +11,7 @@ import { HonestyBanners } from "../../components/dashboard/Banners";
 import { CompetitorBars } from "../../components/dashboard/CompetitorBars";
 import { ImpactCard } from "../../components/dashboard/ImpactCard";
 import { VisibilityTables } from "../../components/dashboard/VisibilityTables";
+import { RivalSuggestions } from "../../components/dashboard/RivalSuggestions";
 import { ScoreHero } from "../../components/dashboard/ScoreHero";
 import { useListFormat } from "../../components/dashboard/helpers";
 import { useFormat, useT } from "../../i18n";
@@ -106,6 +107,7 @@ export function AnalysisModule() {
                 selfName={brandName}
                 metrics={snapshot.metrics_v2}
               />
+              <RivalSuggestions brandKey={brandKey} version={snapshot.run_id} onTracked={reload} />
             </section>
           </Reveal>
 

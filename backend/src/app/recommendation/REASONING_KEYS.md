@@ -30,7 +30,7 @@ English `reasoning` string.
 | param | type | meaning |
 |---|---|---|
 | `brand` | str | The brand's display name |
-| `evidence_count` | int | Number of AI answers behind the gap (the *n* in confidence = min(1, n/10), floor 0.2) |
+| `evidence_count` | int | Number of AI answers behind the gap |
 | `coverage_pct` | int | Brand coverage within the gap's answers, whole percent (0–100) |
 | `provider` | str | Provider id, e.g. `gemini`, `groq` (the English shows the raw id) |
 | `intent` | str | Raw intent id, e.g. `problem_first`, `local_contextual`, `custom` |
@@ -41,7 +41,11 @@ English `reasoning` string.
 | `competitor_id` | str | Competitor entity id |
 | `co_occurrence_pct` | int | Share of answers naming both, whole percent |
 | `beat_pct` | int | Of those, share where the competitor ranks ahead, whole percent |
-| `disagreement_pct` | int | Share of brand-named answers that contradict the profile, whole percent |
+| `disagreement_pct` | int | Share of brand-named answers that contradict the profile, whole percent (runs before Truth Check) |
+| `fact_key` | str | The wrong fact: `location`, `hours`, `closed_days`, `price:<item>`, `service:<name>`. Translate by this, not by `fact` |
+| `fact` | str | English name of that fact, e.g. `opening hours`, `price for vada pav` |
+| `wrong_count` | int | Brand-named answers that contradict the confirmed fact |
+| `stated_count` | int | Brand-named answers that state the fact at all |
 | `non_mentioning_count` | int | Dominant web/video sources that never mention the brand |
 | `dominant_source_count` | int | Dominant web/video sources for the category |
 | `gap_type` | str | Raw gap type (only for `finding.generic`) |
@@ -90,6 +94,7 @@ uses the `_generic` finding keys.
 | `finding.competitive` | `{competitor} shows up alongside {brand} in {co_occurrence_pct}% of answers and is ranked ahead of it in {beat_pct}% of those ({evidence_count} responses).` | competitor, brand, co_occurrence_pct, beat_pct, evidence_count |
 | `finding.representation` | `When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile.` | brand, disagreement_pct |
 | `finding.representation_conflicting` | `When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile, and the assistants disagree with each other.` | brand, disagreement_pct |
+| `finding.representation_fact` | `When asked about {brand} by name, {wrong_count} of the {stated_count} AI answers that state its {fact} get it wrong, compared with what you confirmed.` | brand, wrong_count, stated_count, fact |
 | `finding.source` | `{non_mentioning_count} of the {dominant_source_count} web/video sources that dominate this category never mention {brand}.` | non_mentioning_count, dominant_source_count, brand |
 | `finding.generic` | `A {gap_type} gap was detected for {brand}.` | gap_type, brand |
 

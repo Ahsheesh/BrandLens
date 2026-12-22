@@ -141,6 +141,7 @@ export const board = {
   "finding.competitiveMost": "When you both come up, AI assistants usually put {competitor} ahead of you.",
   "finding.competitiveOften": "When you both come up, AI assistants often put {competitor} ahead of you.",
   "finding.representation": "Some AI answers describe your business inaccurately.",
+  "finding.fact": "AI tells customers something wrong about you: {fact}.",
   "finding.representationBoth": "Some AI answers describe your business inaccurately, and different assistants contradict each other.",
   "finding.representationMixed": "AI assistants describe your business inconsistently.",
   "finding.sourceMost": "Most of the websites AI assistants rely on for your kind of business don't mention you.",

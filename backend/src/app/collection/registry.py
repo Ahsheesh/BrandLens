@@ -164,7 +164,9 @@ def resolve_provider_ids(spec: str) -> list[str]:
 def build_provider(provider_id: str, *, brand: BrandConfig | Any | None = None, round: int = 1) -> LLMProvider:  # noqa: A002
     s = Settings()
     if provider_id == "synthetic":
-        return SyntheticProvider(brand, round=round)
+        from app.brands import facts  # practice answers about the brand echo its confirmed facts, some wrongly
+
+        return SyntheticProvider(brand, round=round, facts=facts.for_check(brand) if brand is not None else None)
     if provider_id == "replay":
         if brand is None:
             raise ValueError("replay provider needs a brand (the cache is per brand)")
