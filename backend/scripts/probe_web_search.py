@@ -1,17 +1,18 @@
 """Small live test of one web-search provider, before the Source Map is built on it.
 
-Asks Claude (Messages API) or OpenAI (Responses API) a few of a brand's scored questions with the
+Asks Mistral, Groq, Claude or OpenAI a few of a brand's scored questions with the
 provider's web search tool on and reports what the Source Map needs to know: did a search run, how
 many billable searches each answer took, which pages were cited in the answer as opposed to only
 returned by the search, whether the URLs are real page addresses, and the rate-limit headers.
 Nothing is stored in the tracking history and no score is computed.
 
-Run (from backend/, with ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.local):
-    uv run python scripts/probe_web_search.py --brand gajanan_vada_pav --questions 5
-    uv run python scripts/probe_web_search.py --provider openai
+Run (from backend/, with the provider's key, e.g. MISTRAL_API_KEY, in .env.local):
+    uv run python scripts/probe_web_search.py --provider mistral --questions 5
+    uv run python scripts/probe_web_search.py --provider groq
     uv run python scripts/probe_web_search.py --out /tmp/probe.json      # keep the raw responses
 
-Each question is one paid request: about $0.01 per search plus tokens.
+Claude and OpenAI charge about $0.01 per search plus tokens. Whether Mistral's and Groq's free plans
+include search is not documented, so for those the test is also how we find out.
 Exit code: 0 when every request succeeded, 1 when any failed, 2 on bad usage. The key is never printed.
 """
 
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -32,12 +34,16 @@ from app.brands.registry import get_brand
 from app.config.settings import Settings
 from app.querysets import custom as question_sets
 
-DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "openai": "gpt-6-luna"}
-USD_PER_SEARCH_CALL = 0.01  # both providers' published price, checked 2026-12-22
+DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "openai": "gpt-6-luna",
+                  "mistral": "mistral-medium-latest", "groq": "openai/gpt-oss-120b"}
+USD_PER_SEARCH = {"anthropic": 0.01, "openai": 0.01}  # published prices, checked 2026-12-22
 MAX_SEARCHES = 5  # per answer (Claude only: OpenAI has no such setting)
 MAX_ANSWER_TOKENS = 4096
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
+MISTRAL_URL = "https://api.mistral.ai/v1/conversations"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+_GROQ_MARKER = re.compile(r"【[^】]*】")
 TIMEOUT_SECONDS = 120.0
 
 
@@ -115,6 +121,44 @@ def parse_anthropic(data: dict) -> dict:
     return _result(data, text, billed, queries, citations, consulted, errors=errors)
 
 
+def parse_mistral(data: dict) -> dict:
+    """Conversations API: the answer interleaves text chunks with `tool_reference` chunks, so a
+    citation's span is the text chunk just before it."""
+    text = ""
+    citations: list[dict] = []
+    last_start = 0
+    for item in data.get("outputs") or []:
+        if item.get("type") != "message.output":
+            continue
+        content = item.get("content")
+        chunks = [{"type": "text", "text": content}] if isinstance(content, str) else content or []
+        for chunk in chunks:
+            if chunk.get("type") == "text":
+                last_start = len(text)
+                text += chunk.get("text") or ""
+            elif chunk.get("type") == "tool_reference" and chunk.get("url"):
+                citations.append({"url": chunk["url"], "title": chunk.get("title"), "start": last_start, "end": len(text)})
+    connectors = (data.get("usage") or {}).get("connectors") or {}
+    return _result(data, text, connectors.get("web_search") or 0, [], citations, [])
+
+
+def parse_groq(data: dict) -> dict:
+    """Chat completions with `browser_search`. Groq's docs show inline markers (【2†L6-L10】) but not
+    how they map to pages, so markers are only counted; pages come from annotations if there are any."""
+    message = ((data.get("choices") or [{}])[0]).get("message") or {}
+    text = message.get("content") or ""
+    citations = []
+    for a in message.get("annotations") or []:
+        c = a.get("url_citation") or a
+        if c.get("url"):
+            citations.append({"url": c["url"], "title": c.get("title"), "start": c.get("start_index"), "end": c.get("end_index")})
+    tools = message.get("executed_tools") or []
+    consulted = [x["url"] for t in tools for x in (t.get("search_results") or {}).get("results") or [] if x.get("url")]
+    out = _result(data, text, len(tools), [], citations, consulted)
+    out["unmapped_markers"] = len(_GROQ_MARKER.findall(text))
+    return out
+
+
 def _result(
     data: dict, text: str, search_calls: int, queries: list[str], citations: list[dict], consulted: list[str],
     *, offsets_ok: bool = True, errors: list[str] | None = None,
@@ -162,6 +206,19 @@ def build_request(
         if tool_choice == "required":
             body["tool_choice"] = {"type": "tool", "name": "web_search"}
         return ANTHROPIC_URL, {"x-api-key": settings.anthropic_api_key, "anthropic-version": ANTHROPIC_VERSION}, body
+    if provider == "mistral":
+        body = {"model": model, "inputs": question, "tools": [{"type": "web_search"}], "stream": False, "store": False}
+        return MISTRAL_URL, {"Authorization": f"Bearer {settings.mistral_api_key}"}, body
+    if provider == "groq":
+        body = {
+            "model": model,
+            "messages": [{"role": "user", "content": question}],
+            "tools": [{"type": "browser_search"}],
+            "tool_choice": tool_choice,
+            "reasoning_effort": "low",
+            "max_completion_tokens": MAX_ANSWER_TOKENS,
+        }
+        return GROQ_URL, {"Authorization": f"Bearer {settings.groq_api_key}"}, body
     body = {
         "model": model,
         "input": question,
@@ -186,12 +243,12 @@ def _error(response: httpx.Response) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--provider", choices=tuple(DEFAULT_MODELS), default="anthropic")
+    ap.add_argument("--provider", choices=tuple(DEFAULT_MODELS), default="mistral")
     ap.add_argument("--brand", default="gajanan_vada_pav")
     ap.add_argument("--questions", type=int, default=5)
     ap.add_argument("--model", help="default: " + ", ".join(f"{m} ({p})" for p, m in DEFAULT_MODELS.items()))
     ap.add_argument("--tool-choice", choices=("required", "auto"), default="auto",
-                    help='"auto" lets the model answer without searching, as a user would see; "required" forces a search')
+                    help='"auto" lets the model answer without searching, as a user would see; "required" forces a search (Mistral ignores this)')
     ap.add_argument("--out", type=Path, help="write the raw responses and parsed results here (JSON)")
     args = ap.parse_args(argv)
 
@@ -201,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{key_name.upper()} is not set (put it in .env.local)", file=sys.stderr)
         return 2
     model = args.model or DEFAULT_MODELS[args.provider]
-    parse = parse_anthropic if args.provider == "anthropic" else parse_openai
+    parse = {"anthropic": parse_anthropic, "openai": parse_openai, "mistral": parse_mistral, "groq": parse_groq}[args.provider]
     try:
         brand = get_brand(args.brand)
     except KeyError:
@@ -238,13 +295,17 @@ def main(argv: list[str] | None = None) -> int:
                         "latency_ms": int((time.monotonic() - start) * 1000), "rate_limits": limits, "raw": raw})
         print(f"  searches {parsed['search_calls']} · cited {len(parsed['cited_pages'])} pages · consulted "
               f"{len(parsed['consulted_pages'])} · offsets {'ok' if parsed['offsets_ok'] else 'OUT OF RANGE'} · {parsed['stop_reason']}")
+        if parsed.get("unmapped_markers"):
+            print(f"    {parsed['unmapped_markers']} citation markers with no page address")
         if parsed["search_errors"]:
             print(f"    search errors: {', '.join(parsed['search_errors'])}")
         for page in parsed["cited_pages"]:
             print(f"    {page}")
 
     calls = sum(r["parsed"]["search_calls"] for r in results)
-    print(f"\n{len(results)} answered, {failures} failed · {calls} search calls (about ${calls * USD_PER_SEARCH_CALL:.2f} plus tokens)")
+    price = USD_PER_SEARCH.get(args.provider)
+    cost = f"about ${calls * price:.2f} plus tokens" if price else "price not documented for the free plan"
+    print(f"\n{len(results)} answered, {failures} failed · {calls} searches ({cost})")
     if results:
         print(f"model {results[-1]['parsed']['model_version']} · limits {results[-1]['rate_limits'] or 'not reported'}")
     if args.out:

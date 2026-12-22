@@ -92,9 +92,37 @@ def test_claude_counts_billed_searches_and_reports_failed_ones():
 
 
 def test_keys_go_in_headers_only():
-    settings = SimpleNamespace(anthropic_api_key="k-a", openai_api_key="k-o", openai_base_url="https://api.openai.com/v1")
-    for provider, key in (("anthropic", "k-a"), ("openai", "k-o")):
+    settings = SimpleNamespace(anthropic_api_key="k-a", openai_api_key="k-o", mistral_api_key="k-m",
+                               groq_api_key="k-g", openai_base_url="https://api.openai.com/v1")
+    for provider, key in (("anthropic", "k-a"), ("openai", "k-o"), ("mistral", "k-m"), ("groq", "k-g")):
         url, headers, body = probe.build_request(
             provider, "q", settings=settings, model="m", city="Mumbai", tool_choice="required")
         assert key in "".join(headers.values())
         assert key not in url + str(body)
+
+
+def test_mistral_reference_points_at_the_text_before_it():
+    # The documented Conversations API shape, not a recorded live answer.
+    parsed = probe.parse_mistral({
+        "usage": {"connectors": {"web_search": 1}},
+        "outputs": [
+            {"type": "tool.execution", "name": "web_search"},
+            {"type": "message.output", "content": [
+                {"type": "text", "text": "Hello. "},
+                {"type": "text", "text": "Ashok is popular"},
+                {"type": "tool_reference", "tool": "web_search", "title": "A", "url": "https://example.com/a", "source": "brave"}]}],
+    })
+    (c,) = parsed["citations"]
+    assert parsed["text"][c["start"]:c["end"]] == "Ashok is popular"
+    assert parsed["search_calls"] == 1
+
+
+def test_mistral_plain_string_answer_has_no_citations():
+    parsed = probe.parse_mistral({"outputs": [{"type": "message.output", "content": "Hi"}]})
+    assert parsed["text"] == "Hi" and parsed["cited_pages"] == []
+
+
+def test_groq_markers_without_a_page_are_counted_not_cited():
+    parsed = probe.parse_groq({"choices": [{"message": {"content": "Ashok 【2†L6-L10】 is popular"}}]})
+    assert parsed["unmapped_markers"] == 1
+    assert parsed["cited_pages"] == []
