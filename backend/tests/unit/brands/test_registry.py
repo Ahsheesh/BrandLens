@@ -1,7 +1,9 @@
 import pytest
 
 from app import paths
+from app.analysis.mention_detector import detect_mentions
 from app.brands import registry
+from app.brands.registry import _space_variants, get_brand
 from app.querysets.generator import generate_draft
 
 
@@ -104,3 +106,21 @@ def test_devanagari_only_names_get_a_stable_ascii_key(tmp_data_dir):
     # Accents fold to their base letters instead of being dropped.
     assert registry.slugify("Café Mocha") == "cafe_mocha"
     assert registry.slugify("Crème Brûlée Co.") == "creme_brulee_co"
+
+
+def _found(brand_key: str, text: str) -> set[str]:
+    return {m.entity_id for m in detect_mentions(text, get_brand(brand_key).alias_table())}
+
+
+@pytest.mark.parametrize("name", ["Ashok Vada\u202fPav", "Ashok\u202fVada\u202fPav", "Ashok\u00a0Vada Pav"])
+def test_names_with_no_break_spaces_are_found(name):
+    assert _found("gajanan_vada_pav", f"Try **{name}** first.") == {"ashok_vada_pav"}
+
+
+def test_common_ai_spellings_of_rivals_are_found():
+    assert _found("gajanan_vada_pav", "Aram Vada Pav (CST), or chains like Goli.") == {"aaram_vada_pav", "goli_vada_pav"}
+
+
+def test_long_names_do_not_explode_the_alias_table():
+    assert len(_space_variants("one two three four five six seven eight")) == 3
+    assert _space_variants("Lenskart") == ("Lenskart",)

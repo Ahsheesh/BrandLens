@@ -79,7 +79,7 @@ def test_labelling_page_hides_verdicts_and_escapes_answers(tool, tmp_path):
 
 
 def test_merge_and_score(tool, tmp_path, capsys):
-    good, missed = "Try Gajanan.", "Go to Aram Vada Pav."
+    good, missed = "Try Gajanan.", "Go to Arram Vada Pav."
     _store_run("run1", [("gemini", good), ("gemini", missed)])
     sheet = tmp_path / "sheet.csv"
     tool("export", "--out", sheet, "--seed", 1)

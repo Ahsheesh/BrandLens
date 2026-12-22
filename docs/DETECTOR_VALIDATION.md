@@ -178,6 +178,19 @@ CST/Fort. Leaving them out, recall is 0.87 overall and 0.85 on scored questions.
 
 The one false alarm is "Shri Gajanan Bhel Puri", a different business.
 
+**After the fix.** `BrandConfig.alias_table()` now adds each name with no-break spaces, and the pilot adds "Aram
+Vada Pav", "Aram" and "Goli". On the same answers and AI labels:
+
+| Scope | Correct / false alarm / missed | Precision | Recall |
+|---|---:|---:|---:|
+| Overall | 1198 / 1 / 24 | 1.00 | 0.98 |
+| Scored questions only | 945 / 1 / 24 | 1.00 | 0.98 |
+
+**This is optimistic**, because the fix was chosen from these same answers. The only check on other answers is small:
+in 113 Prashant Corner answers, the rival "Tip Top" is now found in 14 of 15 instead of 10 of 15, from the spaces
+alone. New runs are needed to test the added spellings. "Jumbo Vada Pav" was left out on purpose, because it is often
+the name of a dish.
+
 ### Human-labelled round
 
 *(Do not fabricate values here — fill this in only after a real labelling round with
