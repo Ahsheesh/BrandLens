@@ -29,7 +29,7 @@ def _body(end: int = 32) -> dict:
 
 
 def test_cited_pages_are_kept_apart_from_consulted_ones():
-    parsed = probe.parse_response(_body())
+    parsed = probe.parse_openai(_body())
     assert parsed["cited_pages"] == ["https://example.com/a"]
     assert parsed["consulted_pages"] == ["https://example.com/a", "https://other.in/b"]
     assert parsed["text"] == TEXT
@@ -37,11 +37,11 @@ def test_cited_pages_are_kept_apart_from_consulted_ones():
 
 
 def test_only_searches_are_counted_as_billable_calls():
-    assert probe.parse_response(_body())["search_calls"] == 1
+    assert probe.parse_openai(_body())["search_calls"] == 1
 
 
 def test_out_of_range_offsets_are_reported():
-    assert not probe.parse_response(_body(end=999))["offsets_ok"]
+    assert not probe.parse_openai(_body(end=999))["offsets_ok"]
 
 
 def test_canonical_url_drops_tracking_but_keeps_page_parameters():
@@ -56,3 +56,45 @@ def test_pick_questions_spreads_over_intents():
 def test_error_summary_never_carries_the_provider_message():
     r = httpx.Response(401, json={"error": {"code": "invalid_api_key", "message": "Incorrect key sk-abc"}})
     assert probe._error(r) == "HTTP 401 (invalid_api_key)"
+
+
+def _claude_body() -> dict:
+    # The documented Messages API shape, not a recorded live answer.
+    return {
+        "model": "claude-x", "stop_reason": "end_turn",
+        "usage": {"server_tool_use": {"web_search_requests": 1}},
+        "content": [
+            {"type": "server_tool_use", "name": "web_search", "input": {"query": "best vada pav"}},
+            {"type": "web_search_tool_result", "content": [
+                {"type": "web_search_result", "url": "https://example.com/a"},
+                {"type": "web_search_result", "url": "https://other.in/b"}]},
+            {"type": "web_search_tool_result", "content": {
+                "type": "web_search_tool_result_error", "error_code": "max_uses_exceeded"}},
+            {"type": "text", "text": "Try "},
+            {"type": "text", "text": "Ashok Vada Pav", "citations": [
+                {"type": "web_search_result_location", "url": "https://example.com/a", "title": "A", "cited_text": "..."}]},
+        ],
+    }
+
+
+def test_claude_citation_spans_point_at_the_cited_block():
+    parsed = probe.parse_anthropic(_claude_body())
+    (c,) = parsed["citations"]
+    assert parsed["text"][c["start"]:c["end"]] == "Ashok Vada Pav"
+    assert parsed["cited_pages"] == ["https://example.com/a"]
+    assert parsed["consulted_pages"] == ["https://example.com/a", "https://other.in/b"]
+
+
+def test_claude_counts_billed_searches_and_reports_failed_ones():
+    parsed = probe.parse_anthropic(_claude_body())
+    assert parsed["search_calls"] == 1
+    assert parsed["search_errors"] == ["max_uses_exceeded"]
+
+
+def test_keys_go_in_headers_only():
+    settings = SimpleNamespace(anthropic_api_key="k-a", openai_api_key="k-o", openai_base_url="https://api.openai.com/v1")
+    for provider, key in (("anthropic", "k-a"), ("openai", "k-o")):
+        url, headers, body = probe.build_request(
+            provider, "q", settings=settings, model="m", city="Mumbai", tool_choice="required")
+        assert key in "".join(headers.values())
+        assert key not in url + str(body)

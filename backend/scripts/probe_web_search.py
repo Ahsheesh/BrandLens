@@ -1,16 +1,17 @@
 """Small live test of one web-search provider, before the Source Map is built on it.
 
-Asks OpenAI's Responses API a few of a brand's scored questions with the `web_search` tool on and
-reports what the Source Map needs to know: did a search run, how many billable search calls each
-answer took, which pages were cited (inline `url_citation` annotations) as opposed to only
-consulted (`web_search_call.action.sources`), whether the URLs are real page addresses, and the
-rate-limit headers. Nothing is stored in the tracking history and no score is computed.
+Asks Claude (Messages API) or OpenAI (Responses API) a few of a brand's scored questions with the
+provider's web search tool on and reports what the Source Map needs to know: did a search run, how
+many billable searches each answer took, which pages were cited in the answer as opposed to only
+returned by the search, whether the URLs are real page addresses, and the rate-limit headers.
+Nothing is stored in the tracking history and no score is computed.
 
-Run (from backend/, with OPENAI_API_KEY set):
+Run (from backend/, with ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.local):
     uv run python scripts/probe_web_search.py --brand gajanan_vada_pav --questions 5
+    uv run python scripts/probe_web_search.py --provider openai
     uv run python scripts/probe_web_search.py --out /tmp/probe.json      # keep the raw responses
 
-Each question is one paid request: about $0.01 per search call plus tokens.
+Each question is one paid request: about $0.01 per search plus tokens.
 Exit code: 0 when every request succeeded, 1 when any failed, 2 on bad usage. The key is never printed.
 """
 
@@ -31,8 +32,12 @@ from app.brands.registry import get_brand
 from app.config.settings import Settings
 from app.querysets import custom as question_sets
 
-DEFAULT_MODEL = "gpt-6-luna"
-USD_PER_SEARCH_CALL = 0.01  # published price, checked 2026-12-22
+DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "openai": "gpt-6-luna"}
+USD_PER_SEARCH_CALL = 0.01  # both providers' published price, checked 2026-12-22
+MAX_SEARCHES = 5  # per answer (Claude only: OpenAI has no such setting)
+MAX_ANSWER_TOKENS = 4096
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_VERSION = "2023-06-01"
 TIMEOUT_SECONDS = 120.0
 
 
@@ -48,7 +53,7 @@ def canonical_url(url: str) -> str:
     return urlunsplit(("https", host, parts.path.rstrip("/"), query, ""))
 
 
-def parse_response(data: dict) -> dict:
+def parse_openai(data: dict) -> dict:
     """Reduce one Responses API body to answer text, citations, consulted pages and search calls.
     Citation offsets are kept as sent; `offsets_ok` says whether they all fall inside the text."""
     text_parts: list[str] = []
@@ -77,15 +82,54 @@ def parse_response(data: dict) -> dict:
                     if not (isinstance(start, int) and isinstance(end, int) and 0 <= start <= end <= len(text)):
                         offsets_ok = False
                     citations.append({"url": a["url"], "title": a.get("title"), "start": start, "end": end})
+    return _result(data, "\n".join(text_parts), search_calls, queries, citations, consulted, offsets_ok=offsets_ok)
+
+
+def parse_anthropic(data: dict) -> dict:
+    """Reduce one Messages API body to the same shape. Claude attaches citations to a whole text
+    block, so a citation's span is that block's place in the joined answer text."""
+    text = ""
+    citations: list[dict] = []
+    consulted: list[str] = []
+    queries: list[str] = []
+    errors: list[str] = []
+    for block in data.get("content") or []:
+        kind = block.get("type")
+        if kind == "server_tool_use" and block.get("name") == "web_search":
+            if (block.get("input") or {}).get("query"):
+                queries.append(block["input"]["query"])
+        elif kind == "web_search_tool_result":
+            content = block.get("content")
+            if isinstance(content, dict):  # a failed search is one error object, inside a 200 response
+                errors.append(content.get("error_code") or "unknown")
+            else:
+                consulted.extend(x["url"] for x in content or [] if x.get("url"))
+        elif kind == "text":
+            start = len(text)
+            text += block.get("text") or ""
+            citations.extend(
+                {"url": c["url"], "title": c.get("title"), "start": start, "end": len(text), "cited_text": c.get("cited_text")}
+                for c in block.get("citations") or [] if c.get("url")
+            )
+    billed = ((data.get("usage") or {}).get("server_tool_use") or {}).get("web_search_requests") or 0
+    return _result(data, text, billed, queries, citations, consulted, errors=errors)
+
+
+def _result(
+    data: dict, text: str, search_calls: int, queries: list[str], citations: list[dict], consulted: list[str],
+    *, offsets_ok: bool = True, errors: list[str] | None = None,
+) -> dict:
     return {
         "model_version": data.get("model"),
-        "text": "\n".join(text_parts),
+        "text": text,
         "search_calls": search_calls,
+        "search_errors": errors or [],
         "queries": queries,
         "citations": citations,
         "cited_pages": sorted({canonical_url(c["url"]) for c in citations}),
         "consulted_pages": sorted({canonical_url(u) for u in consulted}),
         "offsets_ok": offsets_ok,
+        "stop_reason": data.get("stop_reason") or data.get("status"),
         "usage": data.get("usage"),
     }
 
@@ -101,9 +145,24 @@ def pick_questions(queries: list, n: int) -> list:
     return ordered[:n]
 
 
-def request_body(question: str, *, model: str, city: str | None, tool_choice: str) -> dict:
+def build_request(
+    provider: str, question: str, *, settings: Settings, model: str, city: str | None, tool_choice: str
+) -> tuple[str, dict, dict]:
+    """(url, headers, JSON body) for one question. The key goes in a header only."""
     location = {"type": "approximate", "country": "IN", **({"city": city} if city else {})}
-    return {
+    if provider == "anthropic":
+        body: dict = {
+            "model": model,
+            "max_tokens": MAX_ANSWER_TOKENS,
+            "messages": [{"role": "user", "content": question}],
+            # The basic tool version: every result page comes back, not only what a filter kept.
+            "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": MAX_SEARCHES,
+                       "user_location": location}],
+        }
+        if tool_choice == "required":
+            body["tool_choice"] = {"type": "tool", "name": "web_search"}
+        return ANTHROPIC_URL, {"x-api-key": settings.anthropic_api_key, "anthropic-version": ANTHROPIC_VERSION}, body
+    body = {
         "model": model,
         "input": question,
         "tools": [{"type": "web_search", "user_location": location}],
@@ -111,12 +170,15 @@ def request_body(question: str, *, model: str, city: str | None, tool_choice: st
         "include": ["web_search_call.action.sources"],
         "store": False,
     }
+    url = f"{settings.openai_base_url.rstrip('/')}/responses"
+    return url, {"Authorization": f"Bearer {settings.openai_api_key}"}, body
 
 
 def _error(response: httpx.Response) -> str:
-    """Status and error code only: OpenAI's error message can echo part of the key."""
+    """Status and error code only: a provider's error message can echo part of the key."""
     try:
-        code = (response.json().get("error") or {}).get("code")
+        error = response.json().get("error") or {}
+        code = error.get("code") or error.get("type")
     except (ValueError, AttributeError):
         code = None
     return f"HTTP {response.status_code}" + (f" ({code})" if code else "")
@@ -124,18 +186,22 @@ def _error(response: httpx.Response) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--provider", choices=tuple(DEFAULT_MODELS), default="anthropic")
     ap.add_argument("--brand", default="gajanan_vada_pav")
     ap.add_argument("--questions", type=int, default=5)
-    ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--tool-choice", choices=("required", "auto"), default="required",
-                    help='"auto" lets the model answer without searching, as a user would see')
+    ap.add_argument("--model", help="default: " + ", ".join(f"{m} ({p})" for p, m in DEFAULT_MODELS.items()))
+    ap.add_argument("--tool-choice", choices=("required", "auto"), default="auto",
+                    help='"auto" lets the model answer without searching, as a user would see; "required" forces a search')
     ap.add_argument("--out", type=Path, help="write the raw responses and parsed results here (JSON)")
     args = ap.parse_args(argv)
 
     settings = Settings()
-    if not settings.openai_api_key:
-        print("OPENAI_API_KEY is not set", file=sys.stderr)
+    key_name = f"{args.provider}_api_key"
+    if not getattr(settings, key_name):
+        print(f"{key_name.upper()} is not set (put it in .env.local)", file=sys.stderr)
         return 2
+    model = args.model or DEFAULT_MODELS[args.provider]
+    parse = parse_anthropic if args.provider == "anthropic" else parse_openai
     try:
         brand = get_brand(args.brand)
     except KeyError:
@@ -148,17 +214,15 @@ def main(argv: list[str] | None = None) -> int:
     questions = pick_questions(scored, args.questions)
     city = brand.params.cities[0] if brand.params.cities else None
 
-    url = f"{settings.openai_base_url.rstrip('/')}/responses"
-    headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
     results, failures = [], 0
     for i, q in enumerate(questions, 1):
         print(f"\n[{i}/{len(questions)}] {q.text}")
+        url, headers, body = build_request(
+            args.provider, q.text, settings=settings, model=model, city=city, tool_choice=args.tool_choice
+        )
         start = time.monotonic()
         try:
-            response = httpx.post(
-                url, headers=headers, timeout=TIMEOUT_SECONDS,
-                json=request_body(q.text, model=args.model, city=city, tool_choice=args.tool_choice),
-            )
+            response = httpx.post(url, headers=headers, json=body, timeout=TIMEOUT_SECONDS)
         except httpx.HTTPError as exc:
             failures += 1
             print(f"  FAILED {type(exc).__name__}")
@@ -168,12 +232,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FAILED {_error(response)}")
             continue
         raw = response.json()
-        parsed = parse_response(raw)
-        limits = {k: v for k, v in response.headers.items() if k.startswith("x-ratelimit-")}
+        parsed = parse(raw)
+        limits = {k: v for k, v in response.headers.items() if "ratelimit" in k}
         results.append({"question": q.text, "intent_type": q.intent_type, "parsed": parsed,
                         "latency_ms": int((time.monotonic() - start) * 1000), "rate_limits": limits, "raw": raw})
         print(f"  searches {parsed['search_calls']} · cited {len(parsed['cited_pages'])} pages · consulted "
-              f"{len(parsed['consulted_pages'])} · offsets {'ok' if parsed['offsets_ok'] else 'OUT OF RANGE'}")
+              f"{len(parsed['consulted_pages'])} · offsets {'ok' if parsed['offsets_ok'] else 'OUT OF RANGE'} · {parsed['stop_reason']}")
+        if parsed["search_errors"]:
+            print(f"    search errors: {', '.join(parsed['search_errors'])}")
         for page in parsed["cited_pages"]:
             print(f"    {page}")
 
