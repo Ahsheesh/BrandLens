@@ -1,13 +1,12 @@
 """Background job runner for pipeline runs (CONTRACT §7).
 
-MVP stand-in for Celery: one worker thread drains a FIFO queue, so runs execute
-one at a time. Every state change is also persisted to
-`DATA_DIR/jobs/<job_id>.json` (atomic tempfile + os.replace), so a restart doesn't
-silently lose a job: `recover_from_restart()` reloads every record at startup and
-flips any job still "queued"/"running" to "interrupted" (the process that would have
-finished it is gone). Progress-only updates (on_progress/on_provider, which can fire
-many times a second) are throttled to at most one disk write every 0.5s; status
-changes always persist immediately.
+One worker thread drains a FIFO queue, so runs execute one at a time. Every state change is also
+saved (`app.interface.job_store`: a table or files), so a restart doesn't silently lose a job:
+`recover_from_restart()` reloads every record at startup. A run that was still queued keeps its
+settings and starts again with `resume_queued()`; anything that was already running becomes
+"interrupted", and its collected answers are scored later by `app.orchestration.scheduler`.
+Progress-only updates (on_progress/on_provider, which can fire many times a second) are throttled
+to at most one write every 0.5s; status changes are always saved immediately.
 
 Cancelling a queued job drops it before it starts. Cancelling a running job is
 cooperative: it stops at the next provider-call boundary during collection and saves
@@ -27,26 +26,22 @@ runs of the same kind still execute one at a time. A task reports simple progres
 ignored, like the end of an analysis run), because a half-generated campaign is worse than a
 finished one the user can delete.
 
-Single-worker only: the queue and job table above live in this process's memory (the
-files on disk are a restart-safety net, not a way to share state between workers), so
+Single-worker only: the queue and job list above live in this process's memory (the saved
+records are a restart-safety net, not a way to share state between workers), so
 `check_single_worker()` refuses to start if WEB_CONCURRENCY/UVICORN_WORKERS > 1.
 """
 
 from __future__ import annotations
 
-import contextlib
-import json
 import os
 import queue
-import tempfile
 import threading
 import time
 import uuid
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
-from app import paths
+from app.interface import job_store
 
 # (brand_key, providers, samples, round, on_progress, should_skip, on_provider) -> snapshot record
 RunFn = Callable[..., dict]
@@ -59,14 +54,8 @@ JOB_KINDS = ("analysis", "campaign")
 TERMINAL_STATUSES = frozenset({"completed", "partial", "failed", "cancelled", "interrupted"})
 MAX_FINISHED_JOBS = 100
 PERSIST_THROTTLE_SECONDS = 0.5
-
-
-def _jobs_dir() -> Path:
-    return paths.DATA_DIR / "jobs"
-
-
-def _job_path(job_id: str) -> Path:
-    return _jobs_dir() / f"{job_id}.json"
+# A run queued longer ago than this is not started after a restart: nobody expects it any more.
+RESUME_WITHIN_SECONDS = 24 * 3600
 
 
 class JobNotRunning(Exception):
@@ -79,6 +68,8 @@ class UnknownProvider(ValueError):
 
 class JobCancelled(Exception):
     """Raised from on_progress inside the pipeline to unwind a cancelled run."""
+
+    discard_answers = True  # tells the pipeline not to keep what was collected
 
 
 class MultipleWorkersError(RuntimeError):
@@ -104,7 +95,7 @@ def check_single_worker(env: dict[str, str] | None = None) -> None:
         if n > 1:
             raise MultipleWorkersError(
                 f"{var}={raw}, but this server's job queue (app.interface.jobs.JobManager) lives in a "
-                "single process's memory and on-disk job files. Running more than one worker would give "
+                "single process's memory. Running more than one worker would give "
                 "each worker its own queue and job table, so runs could silently vanish or double-run. "
                 "Start the server with exactly one worker (omit --workers/-w or WEB_CONCURRENCY, or set "
                 "it to 1)."
@@ -128,9 +119,12 @@ class JobManager:
         self._last_persist: dict[str, float] = {}
 
     def submit(
-        self, brand_key: str, *, providers: str, samples: int, round: int | None = None, live: bool = False
+        self, brand_key: str, *, providers: str, samples: int, round: int | None = None, live: bool = False,
+        trigger: str = "manual",
     ) -> dict[str, Any]:
-        """`live`: the run asks a real AI (the demo lock gates cancel/skip on it)."""
+        """`live`: the run asks a real AI (the demo lock gates cancel/skip on it).
+        `trigger`: "manual", or "schedule" for a run the scheduler started."""
+        params = {"providers": providers, "samples": samples, "round": round}
         job_id = uuid.uuid4().hex
         job = {
             "job_id": job_id,
@@ -145,6 +139,8 @@ class JobManager:
             "created_at": time.time(),
             "kind": "analysis",
             "live": live,
+            "trigger": trigger,
+            "params": params,
         }
         with self._lock:
             self._jobs[job_id] = job
@@ -152,7 +148,7 @@ class JobManager:
             self._persist_locked(job_id, force=True)
             submitted = self._copy(job)
         self._ensure_worker("analysis")
-        self._queues["analysis"].put((job_id, {"providers": providers, "samples": samples, "round": round}))
+        self._queues["analysis"].put((job_id, params))
         return submitted
 
     def submit_task(
@@ -199,9 +195,8 @@ class JobManager:
         return {**job, "providers": [dict(p) for p in job["providers"]]}
 
     def _persist_locked(self, job_id: str, *, force: bool = False) -> None:
-        """Write the job's current state to disk. Must be called with `self._lock` held.
+        """Save the job's current state. Must be called with `self._lock` held.
 
-        Best-effort: a disk error here must never crash a run, so failures are swallowed.
         Throttled to `PERSIST_THROTTLE_SECONDS` unless `force` (used for every status
         change, so a job's terminal/interrupted state is never lost to throttling).
         """
@@ -212,21 +207,7 @@ class JobManager:
         if not force and now - self._last_persist.get(job_id, 0.0) < PERSIST_THROTTLE_SECONDS:
             return
         self._last_persist[job_id] = now
-        record = self._copy(job)
-        path = _job_path(job_id)
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{job_id}-", suffix=".json.tmp")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(record, f, ensure_ascii=False)
-                os.replace(tmp_name, path)
-            except BaseException:
-                with contextlib.suppress(OSError):
-                    os.unlink(tmp_name)
-                raise
-        except OSError:
-            pass
+        job_store.save(self._copy(job))
 
     def get(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -310,40 +291,53 @@ class JobManager:
             self._order.remove(job_id)
             self._last_persist.pop(job_id, None)
             self._tasks.pop(job_id, None)
-            with contextlib.suppress(OSError):
-                _job_path(job_id).unlink()
+            job_store.delete(job_id)
 
     def recover_from_restart(self) -> None:
-        """Reload every persisted job record at startup. Any job still "queued"/"running" is
-        marked "interrupted" (the process that would have finished it is gone) and re-saved;
-        finished jobs are restored as-is, so `GET /jobs` and `GET /jobs/{id}` keep serving them
-        after a restart. Call once, right after constructing the JobManager.
+        """Reload every saved job record. Finished jobs are restored as they are, so `GET /jobs`
+        and `GET /jobs/{id}` keep serving them. A run that had not started stays "queued" for
+        `resume_queued()`; anything else unfinished is marked "interrupted". Call once, right
+        after constructing the JobManager. Starts nothing.
         """
-        directory = _jobs_dir()
-        if not directory.is_dir():
-            return
-        records: list[dict[str, Any]] = []
-        for path in sorted(directory.glob("*.json")):
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if isinstance(data, dict) and isinstance(data.get("job_id"), str):
-                records.append(data)
-        records.sort(key=lambda r: r.get("created_at") or 0.0)
+        records = job_store.load_all()
         with self._lock:
             for record in records:
                 job_id = record["job_id"]
                 record.setdefault("providers", [])
                 record.setdefault("kind", "analysis")
-                if record.get("status") in ("queued", "running"):
+                if record.get("status") in ("queued", "running") and not self._resumable(record):
                     record["status"] = "interrupted"
                     record["message"] = "Interrupted"
                     record["error"] = "server restarted before the run finished"
+                    self._jobs[job_id] = record
+                    self._persist_locked(job_id, force=True)
                 self._jobs[job_id] = record
                 self._order.append(job_id)
-                self._persist_locked(job_id, force=True)
             self._prune_locked()
+
+    @staticmethod
+    def _resumable(record: dict[str, Any]) -> bool:
+        # A campaign draft's callable died with the old process; a run is described by its params.
+        return (
+            record.get("status") == "queued"
+            and record["kind"] == "analysis"
+            and isinstance(record.get("params"), dict)
+            and time.time() - (record.get("created_at") or 0.0) < RESUME_WITHIN_SECONDS
+        )
+
+    def resume_queued(self) -> int:
+        """Start the runs that were still waiting when the previous process stopped. Called when
+        the server starts serving, not on import. Returns how many."""
+        with self._lock:
+            waiting = [
+                j for j in self._order if self._jobs[j]["status"] == "queued" and self._jobs[j]["kind"] == "analysis"
+            ]
+            entries = [(j, dict(self._jobs[j]["params"])) for j in waiting]
+        for entry in entries:
+            self._queues["analysis"].put(entry)
+        if entries:
+            self._ensure_worker("analysis")
+        return len(entries)
 
     def _ensure_worker(self, kind: str = "analysis") -> None:
         with self._lock:
@@ -362,6 +356,10 @@ class JobManager:
                 with self._lock:
                     job = self._jobs.get(job_id)
                     runnable = job is not None and job["status"] != "cancelled"
+                if runnable and not job_store.claim(job_id):
+                    with self._lock:  # not saved: the record belongs to the process that has the job
+                        self._jobs[job_id].update(status="interrupted", message="Taken over by another server process")
+                    runnable = False
                 if runnable:
                     if kind == "analysis":
                         self._execute(job_id, kwargs)

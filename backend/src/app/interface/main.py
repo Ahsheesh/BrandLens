@@ -11,10 +11,11 @@ from collections.abc import Iterator
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response, status
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
+from app import paths
 from app.brands import registry as brands_registry
 from app.collection import registry as provider_registry
 from app.interface.jobs import JobManager, JobNotRunning, UnknownProvider
@@ -48,8 +49,12 @@ from app.interface.schemas import (
     PublishRequest,
     QuestionSet,
     RegenerateImageRequest,
+    RunCallsResponse,
     RunRequest,
     SaveQuestionsRequest,
+    ScheduleDeleteResponse,
+    ScheduleOut,
+    ScheduleRequest,
     SkipRequest,
     Snapshot,
     TrendVerdict,
@@ -62,6 +67,8 @@ from app.interface.snapshots import (
     with_metrics_v2,
     with_trend_verdict,
 )
+from app.orchestration import quota, schedules
+from app.orchestration.scheduler import Scheduler
 from app.tracking import rescore, store
 
 DESCRIPTION = """
@@ -120,7 +127,18 @@ TAGS = [
     },
 ]
 
+
+@contextlib.asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Background work starts when the server starts serving, never on import."""
+    jobs.resume_queued()
+    scheduler.start()
+    yield
+    scheduler.stop()
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="AI Visibility & Brand Intelligence API",
     version="0.1.0",
     description=DESCRIPTION,
@@ -161,6 +179,13 @@ def parse_cors_origin_regex(raw: str | None) -> str | None:
     return pattern or None
 
 
+
+@app.exception_handler(paths.DamagedFileError)
+def _damaged_file(_request: Request, exc: RuntimeError) -> JSONResponse:
+    """A saved file is unreadable, so the change was refused instead of overwriting the file."""
+    return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_CORS_ORIGINS + parse_cors_origins(os.environ.get("CORS_ORIGINS")),
@@ -180,7 +205,24 @@ def _run_fn():
 
 
 jobs = JobManager(_run_fn)
-jobs.recover_from_restart()  # mark any job left "queued"/"running" by a previous process as interrupted
+jobs.recover_from_restart()  # reload saved jobs; ones cut off by the restart become "interrupted"
+
+
+def _finish_run(brand_key: str, run_id: str) -> dict | None:
+    from app.pipeline.runner import finish_interrupted_run
+
+    return finish_interrupted_run(brand_key, run_id)
+
+
+def _has_setup(brand_key: str) -> bool:
+    try:
+        brands_registry.get_brand(brand_key)
+    except KeyError:
+        return False
+    return True
+
+
+scheduler = Scheduler(jobs, _finish_run, _has_setup)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -241,15 +283,22 @@ def health() -> dict[str, Any]:
 
 @app.get("/providers/usage", tags=["providers"], response_model=list[ProviderUsageOut])
 def provider_usage() -> list[dict[str, Any]]:
-    """Calls, failures, tokens and today's use per AI provider over every stored run (AC-11), with
-    each provider's published free-tier cap. Providers expose no live "remaining" balance, so
-    `calls_today` vs the cap is an estimate. Campaign drafting calls are not included."""
+    """Requests, failures, tokens, list-price cost and today's use per AI provider (AC-11), with each
+    provider's published free-tier cap. Counted from the request log, so retries, cancelled runs and
+    campaign drafting are included; runs older than the log count one request per answer. Providers
+    expose no live "remaining" balance, so `calls_today` vs the cap is an estimate, and `cost_usd` is
+    what the tokens cost at list price, not a bill."""
     from datetime import UTC, datetime
 
+    from app.collection import trace
     from app.collection.usage import summarize
+    from app.orchestration.quota import daily_request_limit
 
     snaps = (snap for key in sorted(store.brand_keys_with_data()) for snap in store.load_snapshots(key))
-    rows = summarize(snaps, today=datetime.now(UTC).date())
+    rows = summarize(snaps, today=datetime.now(UTC).date(), calls=trace.load())
+    for pid, row in rows.items():
+        if row["free_tier"]:
+            row["free_tier"]["requests_per_day"] = daily_request_limit(pid)
     return [{**row, "label": provider_registry.provider_label(pid)} for pid, row in sorted(rows.items())]
 
 
@@ -529,6 +578,20 @@ def snapshot_bundle(brand_key: str, run_id: str) -> Response:
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+@app.get("/brands/{brand_key}/snapshots/{run_id}/calls", tags=["snapshots"], response_model=RunCallsResponse)
+def snapshot_calls(brand_key: str, run_id: str) -> dict[str, Any]:
+    """Every request this run sent to a real AI, retries included: model version, latency, tokens,
+    list-price cost and a short error code, with a summary per provider. Empty for practice runs
+    (they send nothing) and for runs older than the request log."""
+    from app.collection import trace
+
+    if store.get_snapshot(brand_key, run_id, include_raw=False) is None:
+        raise HTTPException(status_code=404, detail=f"No snapshot '{run_id}' for brand '{brand_key}'")
+    calls = trace.load(run_id)
+    summary = [{**row, "label": provider_registry.provider_label(row["provider_id"])} for row in trace.summarize_run(calls)]
+    return {"brand_key": brand_key, "run_id": run_id, "summary": summary, "calls": calls}
+
+
 @app.get("/brands/{brand_key}/compare", tags=["snapshots"], response_model=CompareResponse)
 def compare_runs(
     brand_key: str,
@@ -614,6 +677,62 @@ def start_run(
     return jobs.submit(brand_key, providers=body.providers, samples=body.samples, round=body.round, live=live)
 
 
+def _schedule_out(record: dict[str, Any], brand: Any) -> dict[str, Any]:
+    try:
+        providers = schedules.scheduled_provider_ids(record["providers"])
+    except ValueError:
+        providers = []
+    job = jobs.get(record["last_job_id"]) if record["last_job_id"] else None
+    return {
+        **record,
+        "resolved_providers": providers,
+        "requests_per_run": quota.requests_per_provider(brand, record["samples"]) * len(providers),
+        "last_status": job["status"] if job else None,
+    }
+
+
+@app.get("/brands/{brand_key}/schedule", tags=["runs"], response_model=ScheduleOut | None)
+def get_schedule(brand_key: str) -> dict[str, Any] | None:
+    """The brand's recurring run, or null when it has none."""
+    brand = _brand_or_404(brand_key)
+    record = schedules.get_schedule(brand_key)
+    return None if record is None else _schedule_out(record, brand)
+
+
+@app.put("/brands/{brand_key}/schedule", tags=["runs"], response_model=ScheduleOut)
+def save_schedule(
+    brand_key: str,
+    body: ScheduleRequest,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Create or replace the brand's recurring run (AC-8): daily or weekly at an hour in a time zone.
+    It needs the admin token when one is set, even for practice data, because it keeps running after
+    the visitor leaves. Anthropic is never scheduled (PRD §8). 422 with a reason if it is invalid; 409 if
+    all schedules together would ask an AI more questions in a day than it allows."""
+    brand = _brand_or_404(brand_key)
+    _require_admin(x_admin_token)
+    try:
+        record = schedules.build_schedule(brand_key, **body.model_dump(), previous=schedules.get_schedule(brand_key))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    over = quota.over_daily_limit(record, brand)
+    if over:
+        raise HTTPException(status_code=409, detail=over)
+    schedules.save_schedule(record)
+    return _schedule_out(record, brand)
+
+
+@app.delete("/brands/{brand_key}/schedule", tags=["runs"], response_model=ScheduleDeleteResponse)
+def delete_schedule(
+    brand_key: str, x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC)
+) -> dict[str, Any]:
+    """Stop the brand's recurring run. A run it already started carries on. Needs the admin token
+    when one is set."""
+    _brand_or_404(brand_key)
+    _require_admin(x_admin_token)
+    return {"brand_key": brand_key, "deleted": schedules.delete_schedule(brand_key)}
+
+
 @app.get("/jobs/{job_id}", tags=["runs"], response_model=Job)
 def get_job(job_id: str) -> dict[str, Any]:
     job = jobs.get(job_id)
@@ -663,7 +782,7 @@ def skip_job(
 
 @app.get("/jobs", tags=["runs"], response_model=list[Job])
 def list_jobs(brand_key: str | None = Query(default=None)) -> list[dict[str, Any]]:
-    """Jobs submitted since the server started (in-memory), optionally filtered by brand."""
+    """Recent jobs, oldest first, including ones from before the last restart; optionally one brand's."""
     return jobs.list(brand_key)
 
 

@@ -1,8 +1,8 @@
 """Recompute metrics v2 for every stored run and print the history side by side with v1.
 
 Old runs are rescored from their stored answers with the current metric config and competitor
-list (cached in DATA_DIR/metrics/, see app.tracking.rescore); the snapshot history files are
-read only — their SHA-256 is printed before and after to show they are unchanged.
+list (kept apart from the runs, see app.tracking.rescore); the stored history is read only — its
+SHA-256 is printed before and after to show they are unchanged.
 
 Run:
     uv run python scripts/rescore_history.py --brand gajanan_vada_pav
@@ -12,7 +12,6 @@ Run:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from pathlib import Path
@@ -24,17 +23,12 @@ from app.brands.registry import list_brands  # noqa: E402
 from app.tracking import rescore, store  # noqa: E402
 
 
-def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:16] if path.exists() else "-"
-
-
 def _fmt(v, digits: int = 1) -> str:
     return "—" if v is None else f"{v:.{digits}f}"
 
 
 def rescore_brand(brand_key: str) -> list[dict]:
-    path = store.snapshot_path(brand_key)
-    before = _sha(path)
+    before = store.history_fingerprint(brand_key)
     rows = []
     previous = None
     for light in store.load_snapshots(brand_key):
@@ -60,7 +54,7 @@ def rescore_brand(brand_key: str) -> list[dict]:
                 row["vs_previous"] = {k: c[k] for k in ("overlap", "questions", "delta", "ci95", "mde", "verdict")}
             previous = m
         rows.append(row)
-    after = _sha(path)
+    after = store.history_fingerprint(brand_key)
     print(f"\n{brand_key}  (history sha256 {before} -> {after}{'' if before == after else '  CHANGED!'})")
     print(f"{'run':10} {'origin':9} {'v1':>6} {'VI':>6} {'VI 95% CI':>15} {'named':>8} {'pos':>4} {'reach':>6}  vs previous")
     for r in rows:

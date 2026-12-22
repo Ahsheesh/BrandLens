@@ -1,6 +1,6 @@
 """Impact ledger — an append-only record of completed actions and how visibility moved after.
 
-`DATA_DIR/impact/<brand_key>.jsonl`, one event per line:
+The `impact_events` table with DATABASE_URL set, else `DATA_DIR/impact/<brand_key>.jsonl`, one event per line:
 
     {"type": "action_done", "ledger_id", "suggestion_key", "action", "competitor_id",
      "gap_ids", "recommendation_ids", "scopes", "done_at", "source", "campaign_id",
@@ -26,9 +26,10 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app import paths
+from app import db, paths
 from app.analysis.impact import evaluate
 from app.analysis.types import Gap
+from app.db import tables
 from app.recommendation.opportunity import calibrated_priors, scope_of
 
 log = logging.getLogger(__name__)
@@ -49,6 +50,9 @@ def ledger_path(brand_key: str) -> Path:
 
 def _append(brand_key: str, event: dict) -> None:
     path = ledger_path(brand_key)
+    if db.enabled():
+        tables.append_impact_event(brand_key, event)
+        return
     with _LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
@@ -57,6 +61,8 @@ def _append(brand_key: str, event: dict) -> None:
 
 def load_events(brand_key: str) -> list[dict]:
     path = ledger_path(brand_key)
+    if db.enabled():
+        return tables.impact_events(brand_key)
     if not path.exists():
         return []
     events = []

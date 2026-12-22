@@ -1,21 +1,24 @@
 """Brand registry (CONTRACT §2, PRD §13.2 Brand Setup, AC-1).
 
 Pilot brands (PRD §9.2) are defined in code; user-created brands are persisted to
-`DATA_DIR/brands.json`. A `BrandConfig` bundles the template parameters that drive
+the `brands` table (DATABASE_URL set) or `DATA_DIR/brands.json`. A `BrandConfig` bundles the template parameters that drive
 query-set generation with the alias table MentionDetector needs.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
-from app import paths
+from app import db, paths
 from app.analysis.types import EntityAlias
+from app.db import tables
 from app.querysets.templates import BrandParams
 from app.tracking import store
 
@@ -177,20 +180,63 @@ _PILOTS: tuple[BrandConfig, ...] = (
 _PILOTS_BY_KEY: dict[str, BrandConfig] = {b.brand_key: b for b in _PILOTS}
 
 
-# --- user-created brands (DATA_DIR/brands.json) ---------------------------------------
+# --- user-created brands ----------------------------------------------------------------
 
 
 def _brands_path():
     return paths.DATA_DIR / "brands.json"
 
 
+# One read-change-write of brands.json at a time.
+_FILE_LOCK = threading.RLock()
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _FILE_LOCK:
+            return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _specs_for_update() -> list[dict]:
+    """The stored specs, for a caller about to rewrite the file. Unlike `_load_user_specs`, which
+    lets the app keep showing the pilot brands, this refuses to continue on a damaged file."""
+    path = _brands_path()
+    if db.enabled() or not path.exists():
+        return _load_user_specs()
+    return read_brands_file(path)
+
+
+def read_brands_file(path) -> list[dict]:
+    """Every spec in the file; `paths.DamagedFileError` unless all of it is readable."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:  # invalid JSON or invalid UTF-8
+        raise paths.DamagedFileError(path) from exc
+    if not isinstance(data, list) or not all(isinstance(d, dict) and d.get("brand_key") for d in data):
+        raise paths.DamagedFileError(path)
+    return data
+
+
+def _write_specs(specs: list[dict]) -> None:
+    path = _brands_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(specs, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
 def _load_user_specs() -> list[dict]:
+    if db.enabled():
+        return tables.brand_specs()
     path = _brands_path()
     if not path.exists():
         return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return []
     return [d for d in data if isinstance(d, dict) and d.get("brand_key")] if isinstance(data, list) else []
 
@@ -308,6 +354,7 @@ class PilotBrandDeleteError(ValueError):
     """Raised when the caller tries to delete one of the built-in sample (pilot) brands."""
 
 
+@_locked
 def delete_brand(brand_key: str) -> None:
     """Remove a user-created brand's spec plus its stored runs/snapshots and saved
     question list. Raises `PilotBrandDeleteError` for one of the built-in pilots (they
@@ -315,33 +362,33 @@ def delete_brand(brand_key: str) -> None:
     if brand_key in _PILOTS_BY_KEY:
         raise PilotBrandDeleteError(brand_key)
 
-    specs = _load_user_specs()
+    specs = _specs_for_update()
     remaining = [s for s in specs if s["brand_key"] != brand_key]
     if len(remaining) == len(specs):
         raise KeyError(brand_key)
 
-    path = _brands_path()
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(remaining, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    if db.enabled():
+        tables.delete_brand(brand_key)
+    else:
+        _write_specs(remaining)
     store.delete_brand_data(brand_key)
 
 
+@_locked
 def create_brand(spec: dict) -> BrandConfig:
     """Validate (AC-1), persist to DATA_DIR/brands.json and return the new brand.
     Raises ValueError with a human-readable message on invalid input or a duplicate key."""
     clean = _validate_spec(spec)
     existing = {b.brand_key for b in list_brands()}
+    duplicate = ValueError(f"A brand named {clean['name']!r} already exists (key {clean['brand_key']!r})")
     if clean["brand_key"] in existing:
-        raise ValueError(f"A brand named {clean['name']!r} already exists (key {clean['brand_key']!r})")
+        raise duplicate
 
-    specs = _load_user_specs()
-    specs.append(clean)
-    path = _brands_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(specs, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    if db.enabled():
+        if not tables.insert_brand(clean):
+            raise duplicate
+    else:
+        _write_specs([*_specs_for_update(), clean])
     return _config_from_spec(clean)
 
 
@@ -349,6 +396,7 @@ class PilotBrandUpdateError(ValueError):
     """Raised when the caller tries to edit one of the built-in sample (pilot) brands."""
 
 
+@_locked
 def update_brand(brand_key: str, spec: dict) -> BrandConfig:
     """Edit a user-created brand's setup in place: validated exactly like `create_brand`
     (AC-1), but `brand_key` never changes even when `spec["name"]` does — it stays the
@@ -362,7 +410,7 @@ def update_brand(brand_key: str, spec: dict) -> BrandConfig:
     if brand_key in _PILOTS_BY_KEY:
         raise PilotBrandUpdateError(brand_key)
 
-    specs = _load_user_specs()
+    specs = _specs_for_update()
     existing = next((s for s in specs if s["brand_key"] == brand_key), None)
     if existing is None:
         raise KeyError(brand_key)
@@ -372,10 +420,8 @@ def update_brand(brand_key: str, spec: dict) -> BrandConfig:
     clean["tasks"] = existing.get("tasks", [])
     clean["use_cases"] = existing.get("use_cases", [])
 
-    updated_specs = [clean if s["brand_key"] == brand_key else s for s in specs]
-    path = _brands_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(updated_specs, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    if db.enabled():
+        tables.update_brand(clean)
+    else:
+        _write_specs([clean if s["brand_key"] == brand_key else s for s in specs])
     return _config_from_spec(clean)

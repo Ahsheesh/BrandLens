@@ -874,12 +874,14 @@ def resolve_copy_provider(settings: Any | None = None) -> str | None:
 
 def _provider_call(provider_id: str) -> LLMCall:
     from app.collection.registry import build_provider
+    from app.collection.trace import CAMPAIGN_COPY, CallContext, traced_query
     from app.collection.types import SamplingParams
 
     provider = build_provider(provider_id)
 
     def call(prompt: str, system: str) -> tuple[str, str]:
-        result = provider.query(prompt, SamplingParams(temperature=0.7, system_prompt=system, max_output_tokens=4096))
+        params = SamplingParams(temperature=0.7, system_prompt=system, max_output_tokens=4096)
+        result = traced_query(provider, provider_id, prompt, params, CallContext(CAMPAIGN_COPY))
         return result.payload, result.model_version or ""
 
     return call

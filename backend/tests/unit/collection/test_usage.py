@@ -41,4 +41,4 @@ def test_tally_and_summarize_counts_today_and_legacy_runs():
     assert out["total_tokens"] == 300 and out["tokens_known_runs"] == 1
     assert out["avg_latency_ms"] == 2000
     assert out["last_used_at"].startswith("2026-10-26")
-    assert out["free_tier"]["requests_per_day"] == 1000
+    assert out["free_tier"]["requests_per_day"] == 100
