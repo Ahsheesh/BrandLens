@@ -242,6 +242,86 @@ class Job(BaseModel):
         default="analysis", description='"analysis" = a tracking run; "campaign" = Campaign Studio drafting (copy + images)'
     )
     campaign_id: str | None = Field(default=None, description='For kind "campaign": the campaign being drafted')
+    trigger: Literal["manual", "schedule"] = Field(default="manual", description="What started a tracking run")
+
+
+class ScheduleRequest(BaseModel):
+    cadence: Literal["daily", "weekly"] = "weekly"
+    weekday: int = Field(default=0, ge=0, le=6, description="0 = Monday to 6 = Sunday; ignored for a daily schedule")
+    hour: int = Field(default=9, ge=0, le=23, description="Hour of the day in `timezone`")
+    timezone: str = Field(default="Asia/Kolkata", max_length=64, description="IANA time zone name")
+    providers: str = Field(default="auto", description='As for a run, but Anthropic is left out of "auto" and refused by name')
+    samples: int = Field(default=3, ge=1, le=10, description="Times each question is asked per provider")
+    enabled: bool = True
+
+
+class ScheduleOut(BaseModel):
+    brand_key: str
+    enabled: bool
+    cadence: Literal["daily", "weekly"]
+    weekday: int
+    hour: int
+    timezone: str
+    providers: str = Field(description='The choice as saved, e.g. "auto"')
+    resolved_providers: list[str] = Field(description="The AIs that choice means right now; empty if unavailable")
+    samples: int
+    live: bool = Field(description="True when it asks real AIs, false for practice data")
+    requests_per_run: int = Field(description="Questions x samples x AIs, without retries")
+    next_run_at: str | None = Field(description="ISO time in UTC; null while disabled")
+    last_due_at: str | None
+    last_outcome: Literal["started", "skipped_busy", "skipped_providers", "skipped_quota"] | None = Field(
+        description="What happened at the last due time"
+    )
+    last_job_id: str | None
+    last_status: JobStatus | None = Field(description="Status of the last run it started, while the job is remembered")
+
+
+class ScheduleDeleteResponse(BaseModel):
+    brand_key: str
+    deleted: bool
+
+
+class CallOut(BaseModel):
+    at: str
+    purpose: str
+    query_id: str | None
+    sample: int | None
+    attempt: int = Field(description="1 for the first request for this answer, 2 and up for retries")
+    provider_id: str
+    model: str | None = Field(description="The model version the provider reported (the one asked for, if it failed)")
+    ok: bool
+    error: str | None = Field(
+        description='"rate_limited", "server_error", "rejected", "timeout", "network" or "bad_response"'
+    )
+    http_status: int | None
+    latency_ms: int
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    total_tokens: int | None
+    truncated: bool
+    cost_usd: float | None = Field(description="At list price; null when the price or tokens are unknown")
+
+
+class CallSummaryOut(BaseModel):
+    provider_id: str
+    label: str
+    models: list[str]
+    requests: int
+    answered: int
+    retries: int
+    errors: dict[str, int]
+    total_tokens: int
+    cost_usd: float | None
+    unpriced: int = Field(description="Answers with no known price, so not in cost_usd")
+    median_latency_ms: int | None
+    max_latency_ms: int | None
+
+
+class RunCallsResponse(BaseModel):
+    brand_key: str
+    run_id: str
+    summary: list[CallSummaryOut]
+    calls: list[CallOut]
 
 
 class SkipRequest(BaseModel):
@@ -276,6 +356,9 @@ class ProviderUsageOut(BaseModel):
     tokens_known_runs: int = Field(description="Runs whose token counts were recorded (older runs only have call counts)")
     calls_today: int
     tokens_today: int
+    image_calls: int = Field(default=0, description="Campaign image requests; not part of `calls`")
+    cost_usd: float | None = Field(default=None, description="List-price cost of `priced_answers` answers; not a bill")
+    priced_answers: int = 0
     avg_latency_ms: int | None
     last_used_at: str | None
     free_tier: FreeTierOut | None

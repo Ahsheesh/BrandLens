@@ -373,7 +373,7 @@ def show_history(brand_key: str, snaps: list[dict]) -> None:
 def show_all() -> int:
     keys = sorted(store.brand_keys_with_data())
     if not keys:
-        print(f"No snapshots under {paths.DATA_DIR / 'tracking'} — run scripts/run_tracking_loop.py first.")
+        print(f"No stored runs — run scripts/run_tracking_loop.py first.")
         return 1
     rule("All brands (latest snapshot)")
     rows = []

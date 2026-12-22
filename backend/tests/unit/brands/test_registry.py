@@ -104,3 +104,31 @@ def test_devanagari_only_names_get_a_stable_ascii_key(tmp_data_dir):
     # Accents fold to their base letters instead of being dropped.
     assert registry.slugify("Café Mocha") == "cafe_mocha"
     assert registry.slugify("Crème Brûlée Co.") == "creme_brulee_co"
+
+
+def test_a_damaged_brands_file_is_never_overwritten(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    spec = {"name": "First Cafe", "category": "cafe", "cities": ["Pune"]}
+    registry.create_brand(spec)
+    path = tmp_path / "brands.json"
+    path.write_text(path.read_text(encoding="utf-8")[:-10], encoding="utf-8")
+    damaged = path.read_bytes()
+    assert all(b.is_pilot for b in registry.list_brands())  # the app still works
+    for change in (
+        lambda: registry.create_brand({**spec, "name": "Second Cafe"}),
+        lambda: registry.update_brand("first_cafe", spec),
+        lambda: registry.delete_brand("first_cafe"),
+    ):
+        with pytest.raises(paths.DamagedFileError):
+            change()
+    assert path.read_bytes() == damaged
+
+
+def test_brands_created_at_the_same_moment_are_all_kept(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    names = [f"Cafe {i}" for i in range(12)]
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(lambda n: registry.create_brand({"name": n, "category": "cafe", "cities": ["Pune"]}), names))
+    assert {b.name for b in registry.list_brands() if not b.is_pilot} == set(names)

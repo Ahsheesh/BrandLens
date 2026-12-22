@@ -25,6 +25,7 @@ import httpx
 from PIL import Image, UnidentifiedImageError
 
 import app.paths as paths
+from app.collection.trace import CAMPAIGN_IMAGE, CallContext, traced_image
 from app.config.settings import Settings
 from app.distribution.imagegen.base import ImageProvider, ProviderUnavailable, harden_prompt, stable_seed
 from app.distribution.imagegen.cloudflare import CloudflareProvider
@@ -101,7 +102,10 @@ def render_base(
     model_prompt = harden_prompt(prompt, style)
     for provider in providers:
         try:
-            data = provider.generate(model_prompt, size, seed, brand_name=brand_name, style=style)
+            data = traced_image(
+                lambda p=provider: p.generate(model_prompt, size, seed, brand_name=brand_name, style=style),
+                provider.name, getattr(provider, "model", None), CallContext(CAMPAIGN_IMAGE), ProviderUnavailable,
+            )
             return _decode(data), provider.name
         except ProviderUnavailable as exc:
             log.debug("imagegen: %s skipped (%s)", provider.name, exc)

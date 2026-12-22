@@ -74,7 +74,7 @@ def test_old_runs_are_rescored_once_and_history_is_never_rewritten(data_dir, mon
     before = _sha(history)
     light = store.load_snapshots(BRAND)[-1]
     first = rescore.metrics_for(BRAND, light)
-    assert store.metrics_cache_path(BRAND, light["run_id"]).exists()
+    assert store.load_metrics(BRAND, light["run_id"], first["metric_config_hash"], first["alias_signature"])
     assert _sha(history) == before
     monkeypatch.setattr(rescore, "compute_for_answers", lambda *a, **k: pytest.fail("cache not used"))
     assert rescore.metrics_for(BRAND, light) == first
