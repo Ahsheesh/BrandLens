@@ -106,7 +106,11 @@ def _sidecar_path(out: Path) -> Path:
 def _brand_configs(brand_arg: str) -> list[BrandConfig]:
     if brand_arg == "all":
         keys_with_data = store.brand_keys_with_data()
-        return [b for b in list_brands() if b.brand_key in keys_with_data]
+        brands = [b for b in list_brands() if b.brand_key in keys_with_data]
+        # A copied tracking folder doesn't include brands.json, where user-added brands live.
+        for key in sorted(keys_with_data - {b.brand_key for b in brands}):
+            print(f"Skipping {key}: it has stored answers but no brand settings here (DATA_DIR/brands.json).")
+        return brands
     return [get_brand(brand_arg)]
 
 
