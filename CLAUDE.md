@@ -101,6 +101,9 @@ cd backend && uv sync && uv run python scripts/run_tracking_loop.py --brand all 
 cd backend && uv run pytest -q
 cd backend && uv run pytest -q tests/unit/analysis/test_scorer.py
 
+# Backend lint (ruff)
+make lint
+
 # Frontend: lint (code, translations, breakpoints), tests, type-check + build
 cd frontend && npm ci && npm run lint && npm test && npm run build
 
@@ -109,7 +112,8 @@ cd backend && uv run python scripts/export_bundle.py --brand gajanan_vada_pav --
 cd backend && uv run python scripts/verify_bundle.py run.zip
 ```
 
-The backend has no linter or type checker configured. Tests that call real providers are skipped unless
+CI (`.github/workflows/ci.yml`) runs both lints, both test suites, the frontend build and the Docker image builds on every
+pull request. The backend has no type checker. Tests that call real providers are skipped unless
 `RUN_LIVE_TESTS=1` is set. Keys go in `.env.local` at the repo root (copy `.env.example`).
 
 ## Where a change goes
