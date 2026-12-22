@@ -633,7 +633,7 @@ export const dashboard = {
   "schedule.practice": "These runs use simulated data, not a real AI.",
   "schedule.sleepNote": "If the server is off at that time, one run starts when it is back on.",
   "schedule.last.busy": "The last scheduled run was skipped because another run was still going.",
-  "schedule.last.providers": "The last scheduled run was skipped because the chosen AIs are not connected.",
+  "schedule.last.providers": "The last scheduled run was skipped because the connected AIs have changed since the schedule was saved. Check which AIs to ask and save it again.",
   "schedule.last.quota": "The last scheduled run was skipped because it would have gone over an AI's daily request limit.",
   "schedule.last.unfinished": "The last scheduled run did not finish.",
   "schedule.error.load": "The schedule could not be loaded.",

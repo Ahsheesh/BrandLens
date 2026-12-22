@@ -102,6 +102,16 @@ def test_anthropic_is_never_scheduled(keys):
         schedules.scheduled_provider_ids("auto")
 
 
+def test_a_schedule_can_be_turned_off_after_its_ai_is_gone(keys):
+    keys.add("gemini")
+    on = schedules.build_schedule(BRAND, cadence="daily", hour=9, providers="gemini", now=NOW)
+    keys.discard("gemini")
+    with pytest.raises(ValueError):
+        schedules.build_schedule(BRAND, cadence="daily", hour=9, providers="gemini", now=NOW, previous=on)
+    off = schedules.build_schedule(BRAND, cadence="daily", hour=9, providers="gemini", enabled=False, now=NOW, previous=on)
+    assert (off["enabled"], off["next_run_at"], off["live"]) == (False, None, True)
+
+
 @pytest.mark.parametrize("before,after", [({"gemini"}, set()), (set(), {"gemini"})])
 def test_a_schedule_never_switches_between_real_and_practice_data(keys, before, after):
     keys |= before
