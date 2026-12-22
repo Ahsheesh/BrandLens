@@ -1,0 +1,420 @@
+/* Design tokens. `:root` is the light theme; `[data-theme="dark"]` is dark;
+   `[data-theme="system"]` follows the OS. ThemeProvider (src/settings/theme.tsx)
+   and the inline script in index.html set data-theme on <html>.
+   Every text/background pair below was checked for WCAG AA (>= 4.5:1).
+
+   Look: flat, calm surfaces (`--surface` is opaque) over a faint dot grid painted behind the page
+   (base.css, body::before/::after). Only the Hub and the brand cards keep some glass. Use
+   `--surface-solid` wherever something must be fully opaque (chart strokes, popovers). */
+
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  /* Light theme follows the landing page: cream paper, navy ink, teal accent (amber in dark). */
+  --bg: oklch(96.3% 0.011 90); /* warm off-white page */
+  --surface: oklch(98.4% 0.007 90); /* flat cards: opaque, so the page's dot grid doesn't show through */
+  --surface-solid: oklch(99.2% 0.005 90);
+  --surface-2: oklch(94.6% 0.015 91); /* panels, table heads, subtle fills */
+  --surface-3: oklch(92.5% 0.019 92); /* tracks, hover fills */
+  /* Rules you can actually see (from --text-h so they flip with the theme). */
+  --border: color-mix(in srgb, var(--text-h) 24%, transparent);
+  --border-strong: color-mix(in srgb, var(--text-h) 38%, transparent); /* hover borders, inputs */
+  --field-bg: oklch(99% 0.006 90 / 0.8);
+  --popover: oklch(99.2% 0.005 90); /* menus: opaque, since blur can't see past the header */
+
+  /* Drawn-ink lines (dotted leaders, hairline rules, control outlines): the same as --border-strong
+     here; kept as separate names so a surface (the Hub) can restore its own softer/crisper pair. */
+  --line: var(--border-strong);
+  --line-strong: color-mix(in srgb, var(--text-h) 52%, transparent);
+
+  /* Section/list dividers are drawn as a background line 80% of the element's width (a border can't
+     be shortened). Use: background: var(--rule) top center / var(--rule-w) 1px no-repeat. */
+  --rule: linear-gradient(var(--border), var(--border));
+  --rule-w: 80%;
+
+  /* text */
+  --text: oklch(31% 0.045 274.6);
+  --text-h: oklch(24.3% 0.045 274.6);
+  --muted: oklch(47% 0.035 274.6); /* >= 5:1 on every surface */
+
+  /* accent: deep teal in light mode (amber in dark) — primary buttons, focus, "you" in charts */
+  --accent: oklch(50% 0.09 195);
+  --accent-hover: oklch(44% 0.09 195);
+  --accent-soft: oklch(50% 0.09 195 / 0.16);
+  --accent-text: oklch(42% 0.09 195);
+  --accent-grad: oklch(50% 0.09 195); /* solid (no gradient); white text >= 4.5:1 */
+  --accent-grad-hover: oklch(44% 0.09 195);
+  --on-accent: oklch(99% 0.005 195);
+  --focus: oklch(42% 0.09 195);
+
+  /* depth */
+  --card-sheen: rgb(255 255 255 / 0.55); /* thin inner top highlight on the lightly-glassy brand cards */
+  --glass-highlight: transparent; /* flat now; the Hub restores its glass edge */
+  --blur: blur(18px) saturate(170%);
+  /* Pencil-line shadows: a hard, offset hollow-outline frame (no blur) instead of a soft drop
+     shadow — layer 1 (--bg, spread -1) sits on top of layer 2 (--line, spread 0), leaving a 1px
+     inked line showing around the offset silhouette. --shadow-2/--shadow-accent-hover are the
+     "lifted" (hover) versions: bigger offset, stronger line. Written once in terms of --bg/--line/
+     --accent. Custom properties resolve where they're declared, so the .on-band scope (below)
+     redeclares them — otherwise frames on the navy band would inherit the cream --bg ring. */
+  --shadow-1: 0 0 0 0 transparent;
+  --shadow-2: 0 0 0 0 transparent;
+  --shadow-accent: 0 0 0 0 transparent;
+  --shadow-accent-hover: 0 0 0 0 transparent;
+  --shadow-pop: 0 18px 44px -14px oklch(22.3% 0.049 274.6 / 0.3), 0 2px 6px oklch(22.3% 0.049 274.6 / 0.06);
+
+  /* Double-border frame: a box-shadow ring outside the element's own 1px border — a 1px line,
+     a small --bg-coloured gap, then a second 1px line. -sm is for compact controls (icon buttons). */
+  --frame-gap: 3px;
+  --frame-gap-sm: 2px;
+  --frame-ring: 0 0 0 0 transparent;
+  --frame-ring-sm: 0 0 0 0 transparent;
+  --frame-ring-accent: 0 0 0 0 transparent;
+
+  /* Crop-mark corner ticks (::after on key frames). */
+  --mark-size: 0px; /* crop marks off (the Hub restores 9px) */
+
+  /* page glow + faint grid (behind everything) */
+  --glow-1: oklch(75% 0.155 60 / 0.22);
+  --glow-2: oklch(68.8% 0.079 183.5 / 0.16);
+  --glow-3: oklch(40% 0.08 274.6 / 0.1);
+  --grid-line: oklch(22.3% 0.049 274.6 / 0.05);
+  --grid-line-major: oklch(22.3% 0.049 274.6 / 0.12);
+
+  /* scores out of 100: a solid, slightly translucent accent (no gradient); "/100" is accent-tinted */
+  --score-ink: color-mix(in srgb, var(--accent) 80%, transparent);
+  --score-outof: color-mix(in srgb, var(--accent-text) 75%, var(--muted));
+
+  /* Glass score numbers: see-through fill + crisp edge (darker amber so it reads on cream). */
+  --score-glass-fill: color-mix(in srgb, var(--accent) 82%, transparent); /* yellow, solid-ish */
+  --score-glass-edge: oklch(44% 0.09 195);
+
+  /* Warm-earthy rating bands (replace generic err/warn/ok for score colour): brick (low) / gold
+     (mid) / sage (high). Darker than the dark-theme versions below so they clear AA (>= 4.5:1) on
+     the cream --bg. -bg variants are soft translucent fills for chips/hover states. */
+  --rate-low: oklch(50% 0.15 30); /* brick */
+  --rate-low-bg: color-mix(in srgb, var(--rate-low) 12%, transparent);
+  --rate-mid: oklch(52% 0.12 80); /* gold */
+  --rate-mid-bg: color-mix(in srgb, var(--rate-mid) 12%, transparent);
+  --rate-high: oklch(50% 0.10 150); /* sage */
+  --rate-high-bg: color-mix(in srgb, var(--rate-high) 12%, transparent);
+
+  /* Landing bands (alternating sections). Light: navy ink + cream paper, as designed. */
+  --band-dark: oklch(22.3% 0.049 274.6);
+  --band-dark-raised: oklch(28.3% 0.06 274.6);
+  --band-dark-fg: oklch(95.5% 0.014 90);
+  --band-dark-dim: oklch(95.5% 0.014 90 / 0.66);
+  --band-dark-line: oklch(96% 0.02 90 / 0.18);
+  --band-light: oklch(96.3% 0.011 90);
+  --band-light-raised: oklch(92.5% 0.019 92);
+  --band-light-fg: oklch(24.3% 0.045 274.6);
+  --band-light-dim: oklch(24.3% 0.045 274.6 / 0.64);
+  --band-light-line: oklch(22.3% 0.049 274.6 / 0.14);
+  --signal: oklch(50% 0.09 195);
+  --signal-fg: oklch(99% 0.005 195);
+  --detected: oklch(58% 0.13 150); /* green: never the accent's teal */
+  --missing: oklch(66% 0.15 28);
+
+  /* status */
+  --ok: #047857;
+  --ok-bg: #ecfdf5;
+  --ok-border: #a7f3d0;
+  --ok-dot: #16a34a;
+  --warn: #92400e;
+  --warn-bg: #fffbeb;
+  --warn-border: #fcd34d;
+  --err: #b91c1c;
+  --err-bg: #fef2f2;
+  --err-border: #fecaca;
+  --info: #1d4ed8;
+  --info-bg: #eff6ff;
+  --info-border: #bfdbfe;
+  --synthetic-bg: #fef9c3;
+  --synthetic-border: #facc15;
+  --synthetic-text: #713f12;
+  --synthetic-stripe: rgb(250 204 21 / 0.18);
+
+  /* mention highlights (evidence) */
+  --hl-self: #bbf7d0;
+  --hl-self-line: #15803d;
+  --hl-comp: #fed7aa;
+  --hl-comp-line: #c2410c;
+  --hl-disc: #e9d5ff;
+  --hl-disc-line: #7e22ce;
+
+  /* charts */
+  --chart-self: oklch(50% 0.09 195); /* "you" */
+  --chart-other: #9ca3af; /* competitors */
+  --chart-line: oklch(22.3% 0.049 274.6);
+  --chart-band: oklch(50% 0.09 195 / 0.22);
+  --chart-grid: rgb(24 20 16 / 0.08);
+
+  /* type */
+  /* One monospace family for the whole UI; Devanagari falls back to Noto Sans. */
+  --sans: "Geist Mono", "Noto Sans Devanagari", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --display: "Space Grotesk", "Noto Sans Devanagari", system-ui, sans-serif; /* headings, wordmark, big numbers */
+  --mono: var(--sans);
+  --fs-2xs: 10.5px; /* eyebrows, status labels */
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 14px;
+  --fs-lg: 16.5px;
+  --fs-xl: 21px;
+  --fs-2xl: 30px;
+  --fs-hero: 64px;
+
+  /* spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* shape: sharp, drafted geometry. --radius-pill survives only for actual toggle tracks. */
+  --radius-lg: 2px; /* big feature cards */
+  --radius: 2px; /* cards */
+  --radius-sm: 2px; /* buttons, inputs, panels */
+  --radius-xs: 2px;
+  --radius-pill: 999px;
+
+  /* card size: every card-like surface pads with these, so phones can tighten them in one place */
+  --card-pad-y: 16px;
+  --card-pad-x: 18px;
+  --card-gap: 14px;
+
+  /* motion: short, transform/opacity-only. --ease-out is the iOS-like sheet/push curve. */
+  --dur-fast: 0.12s; /* press feedback */
+  --dur: 0.18s;
+  --dur-med: 0.24s; /* entrances, sheets */
+  --dur-slow: 0.32s;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* quick out, soft landing */
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* mobile chrome: the bottom tab bar's height, without the safe-area inset */
+  --tabbar-h: 60px;
+
+  /* layout */
+  --maxw: 1080px;
+  --gutter: 20px;
+
+  /* Breakpoints — the ONLY widths allowed in @media (enforced by scripts/check-breakpoints.mjs,
+     part of `npm run lint`). CSS custom properties can't be used inside a media query, so these
+     are documentation: write the literal value, and pair them like this:
+       phone      @media (max-width: 480px)   — small phones; single column, tightest spacing
+       mobile     @media (max-width: 640px)   — phones in general; stacked cards, compact chrome
+       tablet     @media (max-width: 900px)   — two-up grids collapse, the hub stacks
+       laptop     @media (max-width: 1100px)  — wide multi-column layouts ease off
+     and "from this width up" is the same value + 1 (min-width: 481px / 641px / 901px / 1101px),
+     so a max/min pair never overlaps or leaves a 1px gap. A new layout change picks the nearest
+     of these rather than a width of its own; container queries are the tool for truly local fits. */
+  --bp-phone: 480px;
+  --bp-mobile: 640px;
+  --bp-tablet: 900px;
+  --bp-laptop: 1100px;
+}
+
+/* Dark: warm grey-brown (Claude/Discord-like), cards a shade darker than the page. Keep this block and the one below identical. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --score-glass-fill: color-mix(in srgb, var(--accent) 32%, transparent);
+  --score-glass-edge: color-mix(in srgb, var(--accent) 85%, transparent);
+  --rate-low: oklch(66% 0.15 30); /* brick */
+  --rate-low-bg: color-mix(in srgb, var(--rate-low) 16%, transparent);
+  --rate-mid: oklch(80% 0.12 88); /* gold */
+  --rate-mid-bg: color-mix(in srgb, var(--rate-mid) 16%, transparent);
+  --rate-high: oklch(76% 0.10 150); /* sage */
+  --rate-high-bg: color-mix(in srgb, var(--rate-high) 16%, transparent);
+  --band-dark: #1a1a18;
+  --band-dark-raised: #242320;
+  --band-dark-fg: #f5f3ec;
+  --band-dark-dim: rgb(245 243 236 / 0.66);
+  --band-dark-line: rgb(236 230 215 / 0.12);
+  --band-light: #20201f;
+  --band-light-raised: #292825;
+  --band-light-fg: #f5f3ec;
+  --band-light-dim: rgb(245 243 236 / 0.64);
+  --band-light-line: rgb(236 230 215 / 0.1);
+  --signal: #c8592e;
+  --signal-fg: #fff8f2;
+  --detected: oklch(74% 0.13 150);
+  --missing: #f2a58e;
+  --bg: #20201f;
+  --surface: #252522;
+  --surface-solid: #1a1a18;
+  --surface-2: #252522;
+  --surface-3: #2e2d28;
+  --border: color-mix(in srgb, var(--text-h) 24%, transparent);
+  --border-strong: color-mix(in srgb, var(--text-h) 38%, transparent);
+  --line: var(--border-strong);
+  --line-strong: color-mix(in srgb, var(--text-h) 52%, transparent);
+  --field-bg: rgb(20 20 18 / 0.6);
+  --popover: #252522;
+  --text: #e8e5dc;
+  --text-h: #f5f3ec;
+  --muted: #b5b0a3;
+  --accent: #c8592e;
+  --accent-hover: #d96a3f;
+  --accent-soft: rgb(200 89 46 / 0.18);
+  --accent-text: #e07a52;
+  --accent-grad: #c8592e;
+  --accent-grad-hover: #d96a3f;
+  --on-accent: #fff8f2;
+  --focus: #e07a52;
+  --glass-highlight: transparent;
+  --card-sheen: rgb(255 250 240 / 0.04);
+  --glow-1: rgb(255 106 61 / 0.12);
+  --glow-2: rgb(217 160 90 / 0.08);
+  --glow-3: rgb(170 150 120 / 0.07);
+  --grid-line: rgb(236 230 215 / 0.04);
+  --grid-line-major: rgb(236 230 215 / 0.09);
+  --score-ink: color-mix(in srgb, var(--accent) 85%, transparent);
+  --score-outof: color-mix(in srgb, var(--accent) 60%, var(--muted));
+  --ok: #6ee7b7;
+  --ok-bg: #052e1f;
+  --ok-border: #14532d;
+  --ok-dot: #22c55e;
+  --warn: #fcd34d;
+  --warn-bg: #2d2305;
+  --warn-border: #713f12;
+  --err: #fca5a5;
+  --err-bg: #2c0b0b;
+  --err-border: #7f1d1d;
+  --info: #93c5fd;
+  --info-bg: #0b1a33;
+  --info-border: #1e3a8a;
+  --synthetic-bg: #3a3005;
+  --synthetic-border: #a16207;
+  --synthetic-text: #fde68a;
+  --synthetic-stripe: rgb(250 204 21 / 0.08);
+  --hl-self: rgb(34 197 94 / 0.28);
+  --hl-self-line: #4ade80;
+  --hl-comp: rgb(249 115 22 / 0.28);
+  --hl-comp-line: #fb923c;
+  --hl-disc: rgb(168 85 247 / 0.3);
+  --hl-disc-line: #c084fc;
+  --chart-self: #c8592e;
+  --chart-other: #8a857a;
+  --chart-line: #f5f3ec;
+  --chart-band: rgb(200 89 46 / 0.22);
+  --chart-grid: rgb(236 230 215 / 0.08);
+  --shadow-pop: 0 18px 44px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 250 240 / 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --score-glass-fill: color-mix(in srgb, var(--accent) 32%, transparent);
+    --score-glass-edge: color-mix(in srgb, var(--accent) 85%, transparent);
+    --rate-low: oklch(66% 0.15 30); /* brick */
+    --rate-low-bg: color-mix(in srgb, var(--rate-low) 16%, transparent);
+    --rate-mid: oklch(80% 0.12 88); /* gold */
+    --rate-mid-bg: color-mix(in srgb, var(--rate-mid) 16%, transparent);
+    --rate-high: oklch(76% 0.10 150); /* sage */
+    --rate-high-bg: color-mix(in srgb, var(--rate-high) 16%, transparent);
+    --band-dark: #1a1a18;
+    --band-dark-raised: #242320;
+    --band-dark-fg: #f5f3ec;
+    --band-dark-dim: rgb(245 243 236 / 0.66);
+    --band-dark-line: rgb(236 230 215 / 0.12);
+    --band-light: #20201f;
+    --band-light-raised: #292825;
+    --band-light-fg: #f5f3ec;
+    --band-light-dim: rgb(245 243 236 / 0.64);
+    --band-light-line: rgb(236 230 215 / 0.1);
+    --signal: #c8592e;
+    --signal-fg: #fff8f2;
+    --detected: oklch(74% 0.13 150);
+    --missing: #f2a58e;
+    --bg: #20201f;
+    --surface: #252522;
+    --surface-solid: #1a1a18;
+    --surface-2: #252522;
+    --surface-3: #2e2d28;
+    --border: color-mix(in srgb, var(--text-h) 24%, transparent);
+    --border-strong: color-mix(in srgb, var(--text-h) 38%, transparent);
+    --line: var(--border-strong);
+    --line-strong: color-mix(in srgb, var(--text-h) 52%, transparent);
+    --field-bg: rgb(20 20 18 / 0.6);
+    --popover: #252522;
+    --text: #e8e5dc;
+    --text-h: #f5f3ec;
+    --muted: #b5b0a3;
+    --accent: #c8592e;
+    --accent-hover: #d96a3f;
+    --accent-soft: rgb(200 89 46 / 0.18);
+    --accent-text: #e07a52;
+    --accent-grad: #c8592e;
+    --accent-grad-hover: #d96a3f;
+    --on-accent: #fff8f2;
+    --focus: #e07a52;
+    --glass-highlight: transparent;
+    --card-sheen: rgb(255 250 240 / 0.04);
+    --glow-1: rgb(255 106 61 / 0.12);
+    --glow-2: rgb(217 160 90 / 0.08);
+    --glow-3: rgb(170 150 120 / 0.07);
+    --grid-line: rgb(236 230 215 / 0.04);
+    --grid-line-major: rgb(236 230 215 / 0.09);
+    --score-ink: color-mix(in srgb, var(--accent) 85%, transparent);
+    --score-outof: color-mix(in srgb, var(--accent) 60%, var(--muted));
+    --ok: #6ee7b7;
+    --ok-bg: #052e1f;
+    --ok-border: #14532d;
+    --ok-dot: #22c55e;
+    --warn: #fcd34d;
+    --warn-bg: #2d2305;
+    --warn-border: #713f12;
+    --err: #fca5a5;
+    --err-bg: #2c0b0b;
+    --err-border: #7f1d1d;
+    --info: #93c5fd;
+    --info-bg: #0b1a33;
+    --info-border: #1e3a8a;
+    --synthetic-bg: #3a3005;
+    --synthetic-border: #a16207;
+    --synthetic-text: #fde68a;
+    --synthetic-stripe: rgb(250 204 21 / 0.08);
+    --hl-self: rgb(34 197 94 / 0.28);
+    --hl-self-line: #4ade80;
+    --hl-comp: rgb(249 115 22 / 0.28);
+    --hl-comp-line: #fb923c;
+    --hl-disc: rgb(168 85 247 / 0.3);
+    --hl-disc-line: #c084fc;
+    --chart-self: #c8592e;
+  --chart-other: #8a857a;
+    --chart-line: #f5f3ec;
+    --chart-band: rgb(200 89 46 / 0.22);
+    --chart-grid: rgb(236 230 215 / 0.08);
+    --shadow-pop: 0 18px 44px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 250 240 / 0.05);
+  }
+}
+
+/* Score band colours: the big glass number and its "/100" pick up the same brick/gold/sage the
+   rating word uses. A component sets one of these from the band `bandOf`/`ratingFromRange` return
+   in format.ts (rarely -> low, sometimes -> mid, often/top -> high) on the element that wraps the
+   number. Theme-agnostic: --rate-low/-mid/-high are already tuned per theme above, so one
+   definition reads correctly everywhere, including on the dark band. Glass look preserved: fill is
+   the band colour at partial alpha, edge is the band colour itself. */
+.score-band-low {
+  --score-ink: color-mix(in srgb, var(--rate-low) 82%, transparent);
+  --score-glass-fill: color-mix(in srgb, var(--rate-low) 62%, transparent);
+  --score-glass-edge: var(--rate-low);
+  --score-outof: color-mix(in srgb, var(--rate-low) 70%, var(--muted));
+}
+
+.score-band-mid {
+  --score-ink: color-mix(in srgb, var(--rate-mid) 82%, transparent);
+  --score-glass-fill: color-mix(in srgb, var(--rate-mid) 62%, transparent);
+  --score-glass-edge: var(--rate-mid);
+  --score-outof: color-mix(in srgb, var(--rate-mid) 70%, var(--muted));
+}
+
+.score-band-high {
+  --score-ink: color-mix(in srgb, var(--rate-high) 82%, transparent);
+  --score-glass-fill: color-mix(in srgb, var(--rate-high) 62%, transparent);
+  --score-glass-edge: var(--rate-high);
+  --score-outof: color-mix(in srgb, var(--rate-high) 70%, var(--muted));
+}

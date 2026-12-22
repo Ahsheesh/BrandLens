@@ -1,0 +1,353 @@
+/* Shared brand-module frame (ModuleShell), 3D glass tilt cards and the view-transition choreography
+   for list → hub → module navigation. Module-specific styles live in hub.css, brandinfo.css,
+   analysis.css and board.css — keep shared primitives here so every module looks the same. */
+
+/* ---------- view transitions ---------- */
+
+/* While a navigation morph runs (transition.tsx sets data-vt), don't also play the page rise.
+   Collapse it to zero length rather than `animation: none`: removing `none` when data-vt clears
+   would start a brand-new rise, so the page would blink out and rise again right after its morph.
+   A zero-length run of the same animation is already finished, so nothing replays. */
+:root[data-vt] .page-enter,
+:root[data-vt] .stagger > * {
+  animation-duration: 0s;
+  animation-delay: 0s;
+}
+
+/* Shared elements (brand card ↔ hub centre card, module card ↔ module header) glide into place:
+   quick off the mark, long soft landing. Nothing else in the transition outlasts this 0.32s, so
+   the live page takes over the moment the card lands (the hub's wires start just before). */
+::view-transition-group(*) {
+  animation-duration: var(--dur-slow);
+  animation-timing-function: var(--ease-out);
+}
+
+/* Everything unshared fades out quickly, so the moving card reads as the one thing that stays. */
+:root[data-vt]::view-transition-old(root) {
+  animation: vt-fade-out var(--dur) var(--ease) both;
+}
+
+:root[data-vt]::view-transition-new(root) {
+  animation: vt-fade-in var(--dur-med) var(--ease) 0.06s both;
+}
+
+/* Keep morphing elements' old/new images crisp instead of double-exposed. */
+::view-transition-old(*),
+::view-transition-new(*) {
+  mix-blend-mode: normal;
+  height: 100%;
+  overflow: clip;
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- phones: pages push and pop like an app's ----------
+   transition.tsx sets <html data-vt-dir> for every navigation morph: "forward" (drilling in: the
+   new page slides in from the right over the old one, which drifts left and dims), "back" (the
+   reverse: the page you leave slides out to the right) or "tab" (a quick cross-fade between
+   siblings). The header and the tab bar have their own view-transition-names, so they hold still
+   while the page moves under them. The shared-card morphs are dropped here: a card flying across
+   a sliding page reads as two motions fighting, so on a phone the whole page moves as one. */
+
+@media (max-width: 640px) {
+  :root[data-vt-dir] .sample-card,
+  :root[data-vt-dir] .hub-module,
+  :root[data-vt-dir] .module-head {
+    view-transition-name: none !important;
+  }
+
+  ::view-transition-group(*) {
+    animation-duration: var(--dur-med);
+    animation-timing-function: var(--ease-out);
+  }
+
+  :root[data-vt][data-vt-dir="forward"]::view-transition-old(root) {
+    animation: vt-push-out var(--dur-med) var(--ease-out) both;
+  }
+
+  :root[data-vt][data-vt-dir="forward"]::view-transition-new(root) {
+    animation: vt-push-in var(--dur-med) var(--ease-out) both;
+  }
+
+  /* Back: the page being left is the one on top, sliding away to uncover the one underneath. */
+  :root[data-vt][data-vt-dir="back"]::view-transition-old(root) {
+    z-index: 1;
+    animation: vt-pop-out var(--dur-med) var(--ease-out) both;
+  }
+
+  :root[data-vt][data-vt-dir="back"]::view-transition-new(root) {
+    animation: vt-pop-in var(--dur-med) var(--ease-out) both;
+  }
+
+  :root[data-vt][data-vt-dir="tab"]::view-transition-old(root) {
+    animation: vt-fade-out var(--dur) var(--ease) both;
+  }
+
+  :root[data-vt][data-vt-dir="tab"]::view-transition-new(root) {
+    animation: vt-fade-in var(--dur) var(--ease) both;
+  }
+}
+
+@keyframes vt-push-in {
+  from {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+
+@keyframes vt-push-out {
+  to {
+    opacity: 0.5;
+    transform: translateX(-15%);
+  }
+}
+
+@keyframes vt-pop-in {
+  from {
+    opacity: 0.5;
+    transform: translateX(-15%);
+  }
+}
+
+@keyframes vt-pop-out {
+  to {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+
+/* ---------- module shell ---------- */
+
+.module {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* The calm header: back crumb, eyebrow (brand), title, blurb, then the module tabs on an 80% rule. */
+.module-top {
+  display: block;
+}
+
+.module-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.module-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.module-titles h1 {
+  margin: 2px 0 var(--space-1);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.module-eyebrow {
+  margin: 0;
+}
+
+.module-blurb {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+/* Module tabs: plain text, the active one underlined in the accent (like the landing's brand tabs). */
+.module-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(20px, 3vw, 40px);
+  background: var(--rule) bottom left / var(--rule-w) 1px no-repeat;
+}
+
+.module-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: -1px;
+  min-height: 44px;
+  padding: 0 0 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .module-chip:hover {
+    color: var(--text-h);
+  }
+}
+
+.module-chip.is-active {
+  color: var(--text-h);
+  border-bottom-color: var(--accent);
+}
+
+.module-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  animation: rise var(--dur-slow) var(--ease) backwards;
+}
+
+/* A titled panel inside a module: eyebrow + h2 + optional sub, matching .home-head on the list. */
+.module-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.module-section-head h2 {
+  margin: 2px 0 0;
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: var(--fs-xl);
+}
+
+.module-section-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Phones: one compact row — back button, then brand + title. The bottom tab bar (MobileTabBar)
+   replaces the switcher tabs, and the blurb gives the screen back to the content. */
+@media (max-width: 640px) {
+  .module-top {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .module-top > .crumbs {
+    flex: none;
+    margin: 0;
+  }
+
+  .module-head {
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    margin-bottom: 0;
+  }
+
+  .module-titles h1 {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--fs-xl);
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .module-eyebrow {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .module-blurb,
+  .module-switcher {
+    display: none;
+  }
+
+  .module,
+  .module-body {
+    gap: var(--space-4);
+  }
+}
+
+/* ---------- 3D glass tilt (components/module/tilt.tsx) ---------- */
+
+.tilt {
+  --rx: 0deg;
+  --ry: 0deg;
+  --tx: 0px;
+  --ty: 0px;
+  --mx: 50%;
+  --my: 50%;
+  perspective: 900px;
+}
+
+.tilt-inner {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: translate3d(var(--tx), var(--ty), 0) rotateX(var(--rx)) rotateY(var(--ry));
+  transition:
+    transform var(--dur-slow) var(--ease-spring),
+    box-shadow var(--dur-slow) var(--ease),
+    border-color var(--dur) var(--ease);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--text-h) 7%, transparent), transparent 55%),
+    color-mix(in srgb, var(--surface-solid) 58%, transparent);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 18px 40px -22px rgb(0 0 0 / 0.55);
+  overflow: hidden;
+}
+
+/* While the cursor is on it, follow it quickly (no spring lag), and lift. */
+.tilt[data-tilting] .tilt-inner {
+  transition:
+    transform var(--dur-fast) linear,
+    box-shadow var(--dur-slow) var(--ease),
+    border-color var(--dur) var(--ease);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 28px 60px -24px rgb(0 0 0 / 0.65),
+    0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/* Not a white flare: just a faint accent tint under the cursor, barely there. */
+.tilt-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--mx) var(--my),
+    color-mix(in srgb, var(--accent) 6%, transparent),
+    transparent 60%
+  );
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+.tilt[data-tilting] .tilt-glare {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tilt-inner {
+    transform: none !important;
+  }
+}

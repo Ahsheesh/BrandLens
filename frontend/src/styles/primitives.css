@@ -1,0 +1,357 @@
+/* Shared UI primitives: tone mapping, status pills, field groups, tabs, the stepper and the sticky
+   action bar. Tokens only (dark + light); standard breakpoints only (480 / 640 / 900 / 1100).
+   First used by the Campaign Studio; any module may use them. */
+
+/* ---------- tones: data-tone="ok|warn|err|info|accent|muted" sets --tone ---------- */
+
+[data-tone] {
+  --tone: var(--muted);
+}
+[data-tone="ok"] {
+  --tone: var(--rate-high);
+}
+[data-tone="warn"] {
+  --tone: var(--rate-mid);
+}
+[data-tone="err"] {
+  --tone: var(--rate-low);
+}
+[data-tone="info"] {
+  --tone: var(--info);
+}
+[data-tone="accent"] {
+  --tone: var(--accent-text);
+}
+
+/* ---------- status pill ---------- */
+
+.status-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 50%, transparent);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--tone, var(--muted)) 12%, transparent);
+  color: var(--tone, var(--muted));
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.status-pill::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status-pill:has(.cs-spinner)::before {
+  display: none;
+}
+
+/* ---------- field groups ---------- */
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field-group .field {
+  font-size: var(--fs-sm);
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- tabs (role="tablist" / role="tab") ---------- */
+
+.tabs {
+  position: relative; /* keeps sr-only text in the tabs inside the scroll box */
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover {
+    color: var(--text-h);
+  }
+}
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text-h);
+}
+.tab-mark {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.tab-mark.is-ok {
+  color: var(--rate-high);
+}
+.tab-mark.is-warn {
+  color: var(--rate-low);
+}
+.tab-mark.is-off {
+  color: var(--muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ---------- stepper (aria-current="step") ---------- */
+
+.stepper {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stepper li {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.stepper li:not(:last-child)::after {
+  content: "";
+  flex: 1 1 12px;
+  min-width: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.stepper li.is-done::after {
+  background: var(--accent);
+}
+.stepper-btn {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .stepper-btn:not(:disabled):hover {
+    color: var(--text-h);
+  }
+}
+.stepper-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+.stepper-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.stepper-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stepper-num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.is-done .stepper-num {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.stepper-btn[aria-current="step"] {
+  color: var(--text-h);
+}
+.stepper-btn[aria-current="step"] .stepper-num {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---------- sticky action bar ---------- */
+
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-pop);
+}
+.action-bar-note {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.action-bar-note.is-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+.action-bar-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ---------- primary button states ----------
+   The global hover inverts the accent fill to the page background. On a disabled button (and on a
+   busy one the pointer is still over after the click) that left an almost blank box with faded
+   text, so: disabled reads as a clear dashed "not yet" button, busy keeps the full fill. */
+.btn-primary:disabled {
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+.btn-primary[aria-busy="true"] {
+  background: var(--accent-grad);
+  color: var(--on-accent);
+  transform: none;
+  cursor: progress;
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:disabled:hover {
+    border: 1px dashed var(--border-strong);
+    background: var(--surface-3);
+    color: var(--text);
+    box-shadow: none;
+    transform: none;
+    opacity: 1;
+  }
+  .btn-primary[aria-busy="true"]:hover {
+    background: var(--accent-grad);
+    color: var(--on-accent);
+    transform: none;
+  }
+}
+/* The step's primary action stays filled on hover (the global outline-invert made it look empty
+   right after "Next" put the pointer on it); the focus ring stays visible around the fill. */
+@media (hover: hover) and (pointer: fine) {
+  .action-bar .btn-primary:not(:disabled):hover {
+    background: var(--accent-grad-hover);
+    color: var(--on-accent);
+  }
+}
+.btn-publish {
+  min-width: 13em;
+}
+.btn-publish .cs-spinner {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 640px) {
+  .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Finger-sized targets for the step buttons and tabs. */
+  .stepper-btn,
+  .tab {
+    min-height: 44px;
+  }
+  /* Only the current step keeps its label; the others show their number. */
+  .stepper-btn:not([aria-current="step"]) .stepper-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .stepper li:has([aria-current="step"]) {
+    flex: 3 1 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .action-bar {
+    padding-inline: 12px;
+  }
+  .action-bar-main,
+  .action-bar-main .btn {
+    flex: 1 1 auto;
+  }
+  .action-bar-note {
+    flex-basis: 100%;
+    order: -1;
+    font-size: var(--fs-xs);
+  }
+  /* Back shrinks to its arrow so it shares a row with the primary action (the name stays for AT). */
+  .action-bar-back {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

@@ -1,0 +1,841 @@
+/* Styles for the other pages — owned by agent P.
+   Brands, Add a brand, Questions, AI answers, Connections. Prefix: .pg- */
+
+/* ---------- shared ---------- */
+
+.pg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* Translated labels can be long: let buttons wrap instead of overflowing on phones. */
+.pg-actions .btn,
+.q-actions .btn,
+.try-bottom .btn {
+  white-space: normal;
+  text-align: center;
+}
+
+.pg-tech {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.pg-code-muted {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.pg-lede-2 {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Home: Samples / Your brands / Try your own ---------- */
+
+.home {
+  padding-top: var(--space-3);
+}
+
+.home-section + .home-section {
+  margin-top: 56px;
+}
+
+/* Section head: eyebrow, title, one line of context, then an 80% hairline. */
+.home-head {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  background: var(--rule) bottom left / var(--rule-w) 1px no-repeat;
+}
+
+.home-head .eyebrow {
+  margin-bottom: 0;
+}
+
+.home-title {
+  margin: 6px 0 4px;
+  font-size: var(--fs-xl);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.home-sub {
+  margin: 0;
+  max-width: 62ch;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* Three equal columns across the full content width (the same columns for "Your brands", so one
+   own-brand card sits in the first slot); two on tablets, one on phones. */
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+@media (max-width: 900px) {
+  .sample-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .sample-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tall flat card: name, score ring, rating. Each card spans six rows of the parent grid (subgrid),
+   so the same slot — e.g. the rating — sits at the same height in every card of a row, however
+   many cards there are. */
+.sample-card {
+  position: relative;
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-2);
+  padding: calc(var(--card-pad-y) + 10px) calc(var(--card-pad-x) + 8px);
+  border-radius: var(--radius-lg);
+  /* A touch of glass (about a fifth of the old frosted look): a slightly see-through fill over the
+     dot grid, a soft blur, a faint corner tint and a thin inner highlight on light. */
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(8px) saturate(125%);
+  -webkit-backdrop-filter: blur(8px) saturate(125%);
+  box-shadow: inset 0 1px 0 var(--card-sheen);
+}
+
+.sample-card-slot:empty {
+  display: block;
+  min-height: 0;
+}
+
+.sample-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.sample-card-title {
+  min-width: 0;
+}
+
+.sample-card h3 {
+  font-size: calc(16px * var(--z));
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+
+.sample-card-sub {
+  margin: 3px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.sample-card-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--surface-3);
+  transition:
+    transform var(--dur-med) var(--ease),
+    background var(--dur-med) var(--ease),
+    color var(--dur-med) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* A subtle lift (a.card's is 3px) with the border change from components.css. */
+  a.sample-card:hover {
+    transform: translateY(-2px);
+  }
+
+  .sample-card:hover .sample-card-go {
+    color: var(--on-accent);
+    background: var(--accent);
+    transform: translateX(3px);
+  }
+}
+
+/* Ring sits right under the name and the footer drops to the bottom, so rings line up across cards. */
+.sample-card-ring {
+  display: grid;
+  place-items: center;
+  padding: var(--space-3) 0;
+}
+
+
+/* A user's own brand card: the link itself generates no box (`display: contents`), so its
+   children stay direct grid items of `.sample-card`'s subgrid, exactly as when the card was
+   the link; the delete button is then a normal sibling, not nested inside the anchor. */
+.sample-card-link {
+  display: contents;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* One extra subgrid row versus the plain sample card (7 instead of 6), so the always-visible
+   delete footer still lines up across every card in the "yours" grid. */
+.sample-card-user {
+  grid-row: span 7;
+  grid-template-rows: subgrid;
+}
+
+/* Always-visible footer row, not a hover-reveal corner button — easy to find, including on touch. */
+.sample-card-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding-top: var(--space-2);
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.sample-card-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  transition:
+    color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+
+.sample-card-delete:focus-visible {
+  color: var(--rate-low);
+  background: var(--rate-low-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sample-card-delete:hover:not(:disabled) {
+    color: var(--rate-low);
+    background: var(--rate-low-bg);
+  }
+}
+
+.sample-card-delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.sample-card-user.is-deleting {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.sample-card.is-skeleton {
+  grid-row: auto;
+  display: block;
+  min-height: 300px;
+  background:
+    linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text-h) 7%, transparent) 50%, transparent 70%) 0 0 / 250% 100%,
+    var(--surface);
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 125% 0, 0 0;
+  }
+  to {
+    background-position: -125% 0, 0 0;
+  }
+}
+
+/* Score ring: the fill sweeps in from zero; its colour follows the rating band. */
+.score-ring {
+  position: relative;
+  width: 132px;
+  aspect-ratio: 1;
+  color: var(--muted);
+}
+
+.score-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.score-ring circle {
+  fill: none;
+  stroke-width: 9;
+}
+
+.score-ring-track {
+  stroke: var(--surface-3);
+}
+
+.score-ring-fill {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+.score-ring-rarely {
+  color: var(--rate-low);
+}
+
+.score-ring-sometimes {
+  color: var(--rate-mid);
+}
+
+.score-ring-often,
+.score-ring-top {
+  color: var(--rate-high);
+}
+
+/* Number dead-centre in the circle; "/100" sits small underneath so it never shifts the digits. */
+.score-ring-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-variant-numeric: tabular-nums;
+  font-size: calc(34px * var(--z));
+  font-weight: 600;
+  letter-spacing: -0.07em;
+  line-height: 1;
+  color: var(--text-h);
+}
+
+.score-ring-value small {
+  font-size: calc(11px * var(--z));
+  letter-spacing: 0.04em;
+}
+
+.score-ring.is-empty .score-ring-value {
+  color: var(--muted);
+}
+
+/* Rating as a status label (square + uppercase word), matching .badge. */
+.pg-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-h);
+}
+
+.pg-rating::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: currentColor;
+}
+
+.pg-rating-rarely {
+  color: var(--rate-low);
+}
+
+.pg-rating-sometimes {
+  color: var(--rate-mid);
+}
+
+.pg-rating-often,
+.pg-rating-top {
+  color: var(--rate-high);
+}
+
+.pg-rating-upper {
+  margin: calc(-1 * var(--space-1)) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.pg-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* Press feedback on a user's own brand card (pilot cards are `a.card`, which has its own). */
+.sample-card-user {
+  transition: scale var(--dur-fast) var(--ease);
+}
+
+.sample-card-user:has(.sample-card-link:active) {
+  scale: 0.98;
+}
+
+/* Phones open a brand with a short press instead of the desktop's 3D pick-up (BrandListPage):
+   the card dips, then the page slides to the hub. */
+.sample-card.is-pressed {
+  scale: 0.97;
+  transition: scale var(--dur-fast) var(--ease);
+}
+
+/* Phones: the brand card turns sideways — ring on the left, name, rating and meta beside it — so a
+   brand is a glanceable ~150px row instead of a 330px poster. The same layout on the list and the
+   hub's centre card. No subgrid here: one card per row has nothing to line up with. */
+@media (max-width: 640px) {
+  .home {
+    padding-top: 0;
+  }
+
+  .home-section + .home-section {
+    margin-top: 40px;
+  }
+
+  .home-head {
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+  }
+
+  .sample-grid {
+    gap: var(--card-gap);
+  }
+
+  .sample-card,
+  .sample-card-user {
+    grid-row: auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: start;
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+    padding: var(--card-pad-y) var(--card-pad-x);
+  }
+
+  .sample-card-top,
+  .sample-card-footer,
+  .sample-card-slot:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .sample-card-ring {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    align-self: center;
+    padding: 0;
+  }
+
+  .sample-card-slot {
+    grid-column: 2;
+  }
+
+  .sample-card-slot:empty {
+    display: none;
+  }
+
+  .sample-card .score-ring {
+    width: 84px;
+  }
+
+  .sample-card .score-ring-value {
+    font-size: calc(24px * var(--z));
+  }
+
+  .sample-card .score-ring-value small {
+    font-size: calc(9.5px * var(--z));
+  }
+
+  .sample-card.is-skeleton {
+    min-height: 150px;
+  }
+
+  .pg-card-meta {
+    margin-top: 0;
+  }
+
+  .pg-thin {
+    margin-top: var(--space-2);
+  }
+
+  /* Score rings elsewhere (score hero) step down a size. */
+  .score-ring {
+    width: 112px;
+  }
+}
+
+.pg-thin {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-2);
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+  font-size: var(--fs-sm);
+  color: var(--warn);
+}
+
+.pg-add-section {
+  scroll-margin-top: calc(var(--header-h) + 2px);
+}
+
+/* ---------- Add a brand ("Try your own") ---------- */
+
+.try-card {
+  padding: 26px 28px;
+  border-radius: var(--radius-lg);
+}
+
+.try-card .form-grid {
+  gap: 18px 22px;
+}
+
+.pg-form .field input {
+  width: 100%;
+}
+
+.field-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.field-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Hints stay out of the way until the field is in use. */
+.pg-form .field-hint {
+  max-height: 0;
+  margin-top: -4px; /* cancels the field gap while hidden */
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-height var(--dur-slow) var(--ease),
+    margin-top var(--dur-slow) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.pg-form .field:focus-within .field-hint {
+  max-height: 5em;
+  margin-top: 0;
+  opacity: 1;
+}
+
+/* Bottom row: the last field and the submit button side by side, set apart by a hairline. */
+.try-bottom {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.try-bottom .btn {
+  flex: none;
+  padding-inline: 22px;
+}
+
+@media (max-width: 640px) {
+  .try-card {
+    padding: 20px 18px;
+  }
+
+  .try-bottom .field-row {
+    flex-direction: column;
+  }
+}
+
+.pg-form .field > label {
+  display: block;
+}
+
+.pg-form .field input,
+.q-add input,
+.q-add select {
+  font-weight: 400;
+}
+
+.pg-optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.pg-form input[aria-invalid="true"],
+.q-add input[aria-invalid="true"] {
+  border-color: var(--err);
+}
+
+.pg-form input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px var(--err-bg);
+}
+
+.pg-done {
+  border-color: var(--ok-border);
+}
+
+.pg-done:focus {
+  outline: none;
+}
+
+.pg-done:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pg-done-title {
+  font-size: var(--fs-lg);
+  color: var(--text-h);
+  margin: 0;
+}
+
+/* ---------- Questions ---------- */
+
+/* Add-a-question row: [question text] [question type] [Add], one tidy card. */
+.q-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 15rem) auto;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.q-add .pg-q-field,
+.q-add .pg-q-type {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.q-add input,
+.q-add select {
+  width: 100%;
+}
+
+.q-add input,
+.q-add select,
+.q-add .btn {
+  height: 38px;
+  min-height: 38px;
+}
+
+.pg-field-label {
+  font-size: calc(14px * var(--z));
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.pg-q-error {
+  grid-column: 1 / -1;
+  margin-top: calc(-1 * var(--space-1));
+}
+
+/* ---------- AI answers ---------- */
+
+.pg-filters select {
+  max-width: 100%;
+}
+
+.legend-card .hl {
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Connected AIs ---------- */
+
+.pg-ai-grid {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.pg-ai-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.pg-ai-model {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.pg-ai-help {
+  margin: var(--space-2) 0 0;
+  color: var(--text);
+}
+
+/* Usage and free quota (AC-11): today's requests against the published cap. */
+.pg-usage-section {
+  margin-top: var(--space-6);
+}
+
+.pg-usage h3 {
+  margin: 0;
+}
+
+.pg-usage-today {
+  margin: var(--space-2) 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-usage-meter {
+  height: calc(8px * var(--z));
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+  margin-bottom: var(--space-2);
+}
+
+.pg-usage-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+
+.pg-usage-meter.is-high .pg-usage-fill {
+  background: var(--warn, var(--accent));
+}
+
+.pg-usage p {
+  margin: var(--space-1) 0 0;
+}
+
+.pg-usage-warn {
+  color: var(--warn);
+}
+
+.pg-usage-detail {
+  margin-top: var(--space-2);
+}
+
+.pg-usage-note {
+  margin-top: var(--space-3);
+}
+
+.pg-tech-notes {
+  margin: var(--space-3) 0 0;
+  padding-left: 18px;
+}
+
+.pg-tech-notes li + li {
+  margin-top: var(--space-1);
+}
+
+@media (max-width: 640px) {
+  .q-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .q-add .pg-q-error {
+    margin-top: 0;
+  }
+
+  .filters-count {
+    margin-left: 0;
+  }
+
+  .pg-filters > label:not(.toggle) {
+    flex: 1 1 100%;
+  }
+}
+
+/* "Why are some questions dimmed?": a quiet link that opens the note. */
+.q-why {
+  margin: 0;
+}
+
+.q-why-btn {
+  font-size: var(--fs-sm);
+}
+
+/* The note under it: body-note size, not lede size. */
+.q-named-note {
+  font-size: var(--fs-sm);
+  margin: var(--space-2) 0 0;
+}
+
+/* Questions that name the brand: dimmed with a hollow marker (the header explains once why). */
+.q-row.names-brand .q-text > span:first-child {
+  opacity: 0.55;
+}
+
+.q-row.names-brand .q-text > span:first-child::before,
+.q-named-note::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 1.5px;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+  vertical-align: 1px;
+}
+
+/* Last-analysis hit rate per question: a 3px bar plus "named/asked". */
+.q-hit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.q-hit-bar {
+  width: 56px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.q-hit-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.q-hit-num {
+  min-width: 3.2em;
+  text-align: right;
+}
+
+/* Paused questions: collapsed below the active groups. */
+.q-paused {
+  margin-top: var(--space-6);
+}
+
+.q-paused-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin-bottom: var(--space-3);
+  padding: 0 0 var(--space-2);
+  border: 0;
+  background: var(--rule) bottom left / var(--rule-w) 1px no-repeat;
+  color: var(--text-h);
+  font: inherit;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.q-paused-toggle > span:first-child {
+  flex: 1;
+}

@@ -1,14 +1,14 @@
-# Problem & Scope
+## 1. Problem & Scope
 
-## Problem Statement
+### Problem Statement
 
 Build a system that can measure, understand, and improve how a brand appears across search engines, AI assistants,
 and AI-generated answers.
 
 ### Background
 
-Discovery is shifting from traditional searches or "googling" alone toward AI-assisted discovery, where people increasingly 
-ask questions through search engines, chatbots, and answer engines. This changes how brands are found, described, and compared online.
+Discovery is shifting from traditional searches or "googling" alone towards AI-assisted discovery, where people increasingly 
+ask questions through ai search engines, chatbots, and answer engines. This changes how brands are found, described, and compared online.
 
 ### Problem
 
@@ -19,7 +19,7 @@ gaps in content or positioning, and take action based on those findings.
 ### Why This Problem Exists
 
 Due to the rise of llms and AI based search engines and the answer systems not surfacing information in
-exactly the same way as traditional search engines used to.
+exactly the same way as traditional search engines used to, most brands aren't ai-ready or ai-friendly first.
 
 ### Who Experiences It
 
@@ -32,7 +32,7 @@ represented, and recommended online.
 
 - Measure how a brand appears across multiple AI systems, ingest data and construct the brand's current identity.
 - Compare brand visibility against competitors and score current standings.
-- Identify what users want, product current offerings, and marketing gaps.
+- Identify what users want, product's current offerings, and marketing gaps.
 - Generate prioritized recommendations to reduce those gaps.
 - Track visibility changes over time and measure improvement.
 
@@ -66,7 +66,7 @@ represented, and recommended online.
 
 Small business owner / freelancer / self-employed professional
 
-### Internal Actors:
+### Internal Actors
 - Analysis Engine: collects and processes signals from multiple LLMs and search sources.
 - Recommendation Engine: converts gaps into prioritized actions.
 - Distribution Module: helps in easy publishing of targeted content to supported social channels.
@@ -79,7 +79,7 @@ Small business owner / freelancer / self-employed professional
 - Social platforms: receive distribution content where supported.
 - Web sources: pages, articles, and brand references used for comparison and analysis.
 
-## 7. Constraints
+## 5. Constraints
 
 - The project must be buildable within roughly 3 months.
 - Must be buildable by team of 4 college student, so very limitedly scoped.
@@ -89,7 +89,7 @@ Small business owner / freelancer / self-employed professional
 - LLM responses are probabilistic and may vary across runs.
 - All major architecture choices should remain explainable for interview review.
 
-## 8. Assumptions
+## 6. Assumptions
 
 - Valid brand name with identity that already somewhat exists (not from scratch).
 - Publicly observable web content provides enough information to perform useful brand and competitor analysis.
