@@ -1,30 +1,30 @@
 
 ## Functional Requirements
 
-Data Collection
+#### Data Collection
 - The system shall accept a brand name, identity, or target profile as input.
 - The system shall support queries across multiple AI systems and search sources.
 - The system shall collect source outputs, citations, and relevant metadata.
 - The system shall store raw observations for later inspection.
-Analysis
+#### Analysis
 - The system shall normalize collected data into a consistent internal format.
 - The system shall detect brand mentions, competitor mentions, positioning themes, sentiment, and recurring patterns.
 - The system shall compare the target brand with selected competitors.
 - The system shall identify user-need, product, and marketing gaps.
 - The system shall produce an explainable analysis summary.
-Recommendation
+#### Recommendation
 - The system shall generate prioritized actions based on detected gaps.
 - The system shall support different recommendation types, such as content, messaging, distribution, and visibility actions.
 - The system shall preserve the reasoning behind each recommendation.
-Distribution
+#### Distribution
 - The system shall prepare content for supported social or publishing channels.
 - The system shall require approval before any external publishing action where needed.
 - The system shall log every distribution event.
-Tracking
+#### Tracking
 - The system shall rerun analyses on demand or on a schedule.
 - The system shall compare current results against historical results.
 - The system shall show whether visibility is improving, declining, or stable.
-Administration
+#### Administration
 - The system shall allow configuration of provider keys, schedules, and analysis settings.
 - The system shall support manual reprocessing and retry of failed jobs.
 - The system shall maintain audit logs for key actions. 
@@ -42,39 +42,39 @@ Administration
 
 
 ## User Interaction Flow
-### User Interaction Principles
+#### User Interaction Principles
 - The system shall guide users through analysis, review, recommendation, and distribution in a clear sequence.
 - The system shall keep long-running tasks visible to the user.
 - The system shall allow users to review evidence before accepting recommendations or publishing content.
 
-#### 7.2.1 Brand Setup
+#### Brand Setup
 - User enters brand name or identity.
 - User optionally enters description, audience, product details, and competitors.
 - System validates input and creates a brand record.
 - System confirms setup and offers to begin analysis.
-#### 7.2.2 Analysis Run
+#### Analysis Run
 - User starts a new analysis.
 - System creates an analysis job.
 - System displays progress.
 - System stores results as they arrive.
 - System presents a summary of all analysis steps with evidence and status.
-#### 7.2.3 Competitor Comparison
+#### Competitor Comparison
 - User selects competitors.
 - System compares results across supported sources.
 - System displays relative visibility and standing.
 - User can inspect source-level evidence.
-#### 7.2.4 Recommendation Review
+#### Recommendation Review
 - System generates recommendations.
 - User reviews recommendation list and reasoning.
 - User approves, rejects, or saves recommendations for later.
 - System records the decision.
-#### 7.2.5 Content Distribution
+#### Content Distribution
 - User selects a recommendation or content draft.
 - User chooses a channel.
 - System prepares the content.
 - User approves publishing if required.
 - System publishes or exports the content and records the result.
-#### 7.2.6 Tracking and Monitoring
+#### Tracking and Monitoring
 - User schedules recurring analysis or tracking.
 - System runs jobs on schedule.
 - System stores historical outcomes.
