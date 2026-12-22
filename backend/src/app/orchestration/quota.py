@@ -9,6 +9,7 @@ incomplete to compare with other runs. Retries are not planned for, only counted
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -85,15 +86,21 @@ def over_daily_limit(record: dict[str, Any], brand: BrandConfig) -> str | None:
     return None
 
 
+def sent_today(provider_ids: Iterable[str], now: datetime) -> dict[str, int]:
+    """Requests already sent to each AI today (UTC), whatever they were for. Images have their own quota."""
+    today = now.astimezone(UTC).date().isoformat()
+    sent = dict.fromkeys(provider_ids, 0)
+    for call in trace.load():
+        if call["provider_id"] in sent and call["at"][:10] == today and call["purpose"] != trace.CAMPAIGN_IMAGE:
+            sent[call["provider_id"]] += 1
+    return sent
+
+
 def room_today(brand_key: str, provider_ids: list[str], samples: int, now: datetime) -> bool:
     """Whether every AI has enough of today's (UTC) requests left for a whole run."""
     limits = {pid: limit for pid in provider_ids if (limit := daily_request_limit(pid)) is not None}
     if not limits:
         return True
-    today = now.astimezone(UTC).date().isoformat()
-    sent = dict.fromkeys(limits, 0)
-    for call in trace.load():
-        if call["provider_id"] in sent and call["at"][:10] == today and call["purpose"] != trace.CAMPAIGN_IMAGE:
-            sent[call["provider_id"]] += 1
+    sent = sent_today(limits, now)
     needed = requests_per_provider(get_brand(brand_key), samples)
     return all(sent[pid] + needed <= limit for pid, limit in limits.items())

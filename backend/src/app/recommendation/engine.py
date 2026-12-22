@@ -57,6 +57,7 @@ ACTION_CLASS: dict[str, str] = {
     "pitch_listicle": "distribution",
     "seek_review_coverage": "distribution",
     "community_answer": "distribution",
+    "get_listed_on_page": "distribution",
 }
 ACTION_VOCABULARY: frozenset[str] = frozenset(ACTION_CLASS)
 ACTION_CLASSES: frozenset[str] = frozenset({"content", "messaging", "distribution"})
@@ -75,6 +76,7 @@ ACTION_EFFORT: dict[str, int] = {
     "video": EFFORT_CONTENT,
     "pitch_listicle": EFFORT_CONTENT,
     "seek_review_coverage": EFFORT_CONTENT,
+    "get_listed_on_page": EFFORT_CONTENT,
     "clarify_category_descriptor": EFFORT_POSITIONING,
     "add_attribute_claim": EFFORT_POSITIONING,
     "correct_outdated_description": EFFORT_POSITIONING,
@@ -92,6 +94,7 @@ ACTION_LABEL: dict[str, str] = {
     "pitch_listicle": "Pitch inclusion in 'best of' listicles",
     "seek_review_coverage": "Seek review coverage",
     "community_answer": "Answer community questions",
+    "get_listed_on_page": "Get listed on this page",
 }
 
 # ---------------------------------------------------------------------------
@@ -134,7 +137,7 @@ def actions_for_gap(gap: Gap) -> tuple[str, ...]:
             actions.append("clarify_category_descriptor")
         return tuple(actions)
     if gap.gap_type == "source":
-        return ("pitch_listicle", "seek_review_coverage")
+        return ("get_listed_on_page",)
     return ()
 
 

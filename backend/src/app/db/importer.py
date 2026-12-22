@@ -25,7 +25,7 @@ from app.collection import trace
 from app.db import tables
 from app.interface import job_store
 from app.orchestration import schedules
-from app.tracking import store
+from app.tracking import source_store, store
 from app.tracking.snapshot import legacy_run_id, split_observations
 
 
@@ -53,6 +53,7 @@ def import_files(*, dry_run: bool = False) -> Report:
     steps += [(p.name, lambda c, r, p=p: _impact(c, r, p)) for p in sorted((root / "impact").glob("*.jsonl"))]
     steps += [(p.name, lambda c, r, p=p: _calls(c, r, p)) for p in sorted((root / "calls").glob("*.jsonl"))]
     steps += [(p.name, lambda c, r, p=p: _journal(c, r, p)) for p in sorted((root / "collecting").glob("*/*.jsonl"))]
+    steps += [(p.name, lambda c, r, p=p: _source_check(c, r, p)) for p in source_store.record_files()]
     steps.append(("jobs", _jobs))
     for name, step in steps:
         partial = Report()
@@ -154,6 +155,12 @@ def _journal(conn: Connection, report: Report, path: Path) -> None:
     if _once(conn, report, "unfinished runs", path.stem):
         for entry in _lines(path, report):
             tables.journal_append(path.parent.name, path.stem, entry, conn)
+
+
+def _source_check(conn: Connection, report: Report, path: Path) -> None:
+    record, answers = source_store.read_files(path)
+    if _once(conn, report, "source checks", f"{record['brand_key']}:{record['check_id']}"):
+        tables.insert_source_check(record, answers, conn)
 
 
 def _jobs(conn: Connection, report: Report) -> None:

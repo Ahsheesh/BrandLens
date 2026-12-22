@@ -1,12 +1,12 @@
 import pytest
 
-from app.analysis.gap_detector import detect_gaps
+from app.analysis.gap_detector import detect_gaps, source_gaps
 from app.analysis.types import (
     DetectionConfig,
     EntityMention,
     Observation,
     PromptedObservation,
-    SourceLandscapeEntry,
+    SourcePage,
 )
 
 BRAND = "brand-1"
@@ -171,29 +171,33 @@ def test_competitive_gap_does_not_fire_below_co_occurrence_threshold():
     assert gaps_of_type(gaps, "competitive") == []
 
 
-def test_source_gap_fires_for_dominant_non_mentioning_sources():
-    landscape = [
-        SourceLandscapeEntry(source_id="blog-1", mentions_brand=False),
-        SourceLandscapeEntry(source_id="video-1", mentions_brand=True),
-        SourceLandscapeEntry(source_id="blog-2", mentions_brand=False),
-    ]
-    gaps = detect_gaps(
-        [], BRAND, frozenset({COMP_A}), category_source_landscape=landscape
-    )
-    source_gaps = gaps_of_type(gaps, "source")
-    assert len(source_gaps) == 1
-    assert set(source_gaps[0].evidence_refs) == {"blog-1", "blog-2"}
+def _page(**changes) -> SourcePage:
+    base = {"page_id": "pg-1", "url": "https://guide.example/best", "observation_ids": ("o1", "o2"), "questions_cited": 2,
+            "question_count": 5, "readable": True, "names_brand": False, "competitor_ids": (COMP_A,), "rival_page": False}
+    return SourcePage(**{**base, **changes})
 
 
-def test_source_gap_absent_when_all_dominant_sources_mention_brand():
-    landscape = [SourceLandscapeEntry(source_id="blog-1", mentions_brand=True)]
-    gaps = detect_gaps([], BRAND, frozenset({COMP_A}), category_source_landscape=landscape)
-    assert gaps_of_type(gaps, "source") == []
+def test_each_page_that_names_a_rival_but_not_the_brand_is_its_own_gap():
+    gaps = source_gaps([_page(), _page(page_id="pg-2", url="https://other.example/list")])
+    assert [g.detail["page_id"] for g in gaps] == ["pg-1", "pg-2"]
+    assert gaps[0].evidence_refs == ("o1", "o2")
+    assert len({g.gap_id for g in gaps}) == 2
 
 
-def test_source_gap_skipped_when_landscape_not_provided():
-    gaps = detect_gaps([], BRAND, frozenset({COMP_A}))
-    assert gaps_of_type(gaps, "source") == []
+def test_a_page_keeps_its_gap_id_when_its_numbers_change():
+    before, after = source_gaps([_page(), _page(questions_cited=4, observation_ids=("o9",), competitor_ids=("x", "y"))])
+    assert before.gap_id == after.gap_id
+
+
+@pytest.mark.parametrize("changes", [
+    {"names_brand": True},
+    {"competitor_ids": ()},
+    {"readable": False},
+    {"questions_cited": 1},
+    {"rival_page": True},
+])
+def test_page_that_is_not_a_source_gap(changes):
+    assert source_gaps([_page(**changes)]) == []
 
 
 def test_representation_gap_fires_on_disagreement_with_profile():

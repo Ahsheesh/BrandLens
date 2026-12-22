@@ -154,13 +154,18 @@
   "gap_type": "source",
   "evidence_count": 2,
   "detail": {
-   "dominant_source_count": 9,
-   "non_mentioning_count": 6
+   "page_id": "pg-1",
+   "url": "https://guide.example/best",
+   "competitor_ids": [
+    "comp-a"
+   ],
+   "questions_cited": 3,
+   "question_count": 5
   },
-  "action": "add_attribute_claim",
+  "action": "get_listed_on_page",
   "changed_count": 3,
   "delta": 1.25,
-  "text": "6 of the 9 web/video sources that dominate this category never mention Gajanan Vada Pav. Recommended: claim one distinctive, checkable attribute (price, speed, speciality) for Gajanan Vada Pav consistently. This gap isn't measured by the visibility score (it comes from brand-named questions or the web layer), so no score change is simulated; it is ranked on evidence alone."
+  "text": "AI answers cited guide.example/best for 3 of 5 questions. The page names Ashok Vada Pav but not Gajanan Vada Pav. Recommended: ask the people who run guide.example/best to add Gajanan Vada Pav. This gap isn't measured by the visibility score (it comes from brand-named questions or the web layer), so no score change is simulated; it is ranked on evidence alone."
  },
  {
   "gap_type": "presence",

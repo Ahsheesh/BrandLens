@@ -98,8 +98,10 @@ MATRIX = [
      Gap("representation", ("p1",), {"disagreement_rate": 0.0, "disagree_with_each_other": True}),
      ("clarify_category_descriptor",)),
     ("representation/neither", Gap("representation", ("p1",), {}), ("clarify_category_descriptor",)),
-    ("source", Gap("source", ("src-1", "src-2", "src-3"), {"dominant_source_count": 5, "non_mentioning_count": 3}),
-     ("pitch_listicle", "seek_review_coverage")),
+    ("source", Gap("source", ("src-1", "src-2", "src-3"),
+                   {"page_id": "pg-1", "url": "https://guide.example/best", "competitor_ids": [COMP], "questions_cited": 3,
+                    "question_count": 5}),
+     ("get_listed_on_page",)),
 ]
 SCORED = {"presence", "prominence", "competitive"}
 
@@ -236,7 +238,7 @@ def test_ties_break_on_evidence_then_effort_then_id():
 
 
 def test_zero_delta_recommendations_rank_after_scored_ones_and_by_evidence():
-    strong_source = Gap("source", tuple(f"src-{i}" for i in range(12)), {"dominant_source_count": 12, "non_mentioning_count": 12})
+    strong_source = Gap("source", tuple(f"src-{i}" for i in range(12)), {"page_id": "pg-1", "url": "https://guide.example/best"})
     weak_rep = Gap("representation", ("p1",), {"disagreement_rate": 0.6})
     scored = next(g for n, g, _ in MATRIX if n == "competitive")
     result = recommend_detailed([weak_rep, strong_source, scored], OBS, SELF, COMPS, entity_names=NAMES)
@@ -244,7 +246,7 @@ def test_zero_delta_recommendations_rank_after_scored_ones_and_by_evidence():
     assert kinds[0] == scored.gap_id  # the only scored gap
     zero = result.passed[1:]
     assert all(r.delta_composite == 0 and r.priority == 0 for r in zero)
-    assert [r.gap_id for r in zero] == [strong_source.gap_id] * 2 + [weak_rep.gap_id]
+    assert [r.gap_id for r in zero] == [strong_source.gap_id, weak_rep.gap_id]
     assert zero[0].confidence == 1.0 and zero[-1].confidence == 0.2
 
 

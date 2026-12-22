@@ -67,9 +67,9 @@ TEMPLATES: dict[str, str] = {
         "When asked about {brand} directly, {disagreement_pct}% of answers describe it "
         "inconsistently with its real profile, and the assistants disagree with each other."
     ),
-    "finding.source": (
-        "{non_mentioning_count} of the {dominant_source_count} web/video sources "
-        "that dominate this category never mention {brand}."
+    "finding.source_page": (
+        "AI answers cited {page} for {questions_cited} of {question_count} questions. "
+        "The page names {competitors} but not {brand}."
     ),
     "finding.generic": "A {gap_type} gap was detected for {brand}.",
     # --- action sentences (reasoning_params["action_key"]) ---
@@ -113,6 +113,7 @@ TEMPLATES: dict[str, str] = {
         "in sources {provider} is likely to read."
     ),
     "action.seek_review_coverage": "Recommended: get {brand} reviewed by bloggers, food/local guides or press.",
+    "action.get_listed_on_page": "Recommended: ask the people who run {page} to add {brand}.",
     "action.community_answer": (
         "Recommended: answer real community questions (Reddit, Quora, local forums) where {brand} fits."
     ),
@@ -200,6 +201,12 @@ def _pct(x: float) -> int:
     return int(f"{x * 100:.0f}")
 
 
+def page_name(url: str) -> str:
+    """How a page is written in a sentence: its address without the scheme. The page's own title is
+    not used, because this text also goes into the copywriting prompt and the title is the site's."""
+    return re.sub(r"^https?://", "", url)
+
+
 def _humanize(key: str) -> str:
     return key.replace("_", " ")
 
@@ -242,9 +249,11 @@ def finding(gap: Gap, brand: str, names: dict[str, str], n_evidence: int) -> tup
         conflicting = bool(d.get("disagree_with_each_other"))
         return ("finding.representation_conflicting" if conflicting else "finding.representation"), params
     if gap.gap_type == "source":
-        params["non_mentioning_count"] = d.get("non_mentioning_count", 0)
-        params["dominant_source_count"] = d.get("dominant_source_count", 0)
-        return "finding.source", params
+        params["page"] = page_name(str(d.get("url", "")))
+        params["questions_cited"] = d.get("questions_cited", 0)
+        params["question_count"] = d.get("question_count", 0)
+        params["competitors"] = ", ".join(names.get(c, c) for c in d.get("competitor_ids", []))
+        return "finding.source_page", params
     params["gap_type"] = gap.gap_type
     return "finding.generic", params
 
@@ -267,6 +276,9 @@ def action_sentence(action: str, gap: Gap, brand: str, names: dict[str, str]) ->
             params["intent_label"] = _humanize(intent)
             return "action.use_case_page_intent", params
         return "action.use_case_page", params
+    if action == "get_listed_on_page":
+        params["page"] = page_name(str(d.get("url", "")))
+        return "action.get_listed_on_page", params
     if action == "seek_review_coverage":
         if d.get("provider_id"):
             params["provider"] = d["provider_id"]

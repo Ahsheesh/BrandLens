@@ -212,3 +212,23 @@ def test_url_forms_and_password_safety():
     with pytest.raises(ValueError) as err:
         db.normalize_url("mysql://u:secret@h/d")
     assert "secret" not in str(err.value)
+
+
+def test_source_checks_read_back_the_same_from_files_and_from_the_database(pg):
+    from app.pipeline.source_check import run_source_check
+    from app.tracking import source_store
+    from tests.unit.db.conftest import URL
+
+    db.configure(None)
+    first = run_source_check(BRAND)
+    in_files = source_store.load_all(BRAND), source_store.load_answers(BRAND, first["check_id"])
+    db.configure(URL)
+    assert import_files().copied["source checks"] == 1
+    assert import_files().copied["source checks"] == 0
+    assert (source_store.load_all(BRAND), source_store.load_answers(BRAND, first["check_id"])) == in_files
+
+    second = run_source_check(BRAND)
+    assert [c["check_id"] for c in source_store.load_all(BRAND)] == [first["check_id"], second["check_id"]]
+    assert source_store.load_answers(BRAND, "src-none") is None
+    store.delete_brand_data(BRAND)
+    assert source_store.load_all(BRAND) == []

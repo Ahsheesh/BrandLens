@@ -30,22 +30,22 @@ from app.interface.schemas import (
     BrandSummary,
     CampaignDeleteResponse,
     CampaignOut,
-    CompareResponse,
     ChannelStatusOut,
+    CompareResponse,
     CreateBrandRequest,
     CreateCampaignRequest,
     CreateCampaignResponse,
     DeliverablePatch,
     HealthResponse,
-    ProviderUsageOut,
     ImpactResponse,
     Job,
     ManualAccountRequest,
     OAuthStartRequest,
     OAuthStartResponse,
     ObservationsResponse,
-    ProviderInfoOut,
     PreflightOut,
+    ProviderInfoOut,
+    ProviderUsageOut,
     PublishRequest,
     QuestionSet,
     RegenerateImageRequest,
@@ -57,6 +57,10 @@ from app.interface.schemas import (
     ScheduleRequest,
     SkipRequest,
     Snapshot,
+    SourceAnswerOut,
+    SourceCheckRequest,
+    SourceMapResponse,
+    SourceServiceOut,
     TrendVerdict,
     UpdateBrandRequest,
     VariantPatch,
@@ -69,7 +73,7 @@ from app.interface.snapshots import (
 )
 from app.orchestration import quota, schedules
 from app.orchestration.scheduler import Scheduler
-from app.tracking import rescore, store
+from app.tracking import rescore, source_store, store
 
 DESCRIPTION = """
 Measures how visible a brand is inside AI assistants (Gemini, GPT, Claude, Llama via Groq/OpenRouter,
@@ -106,6 +110,11 @@ TAGS = [
     },
     {"name": "snapshots", "description": "Scored visibility snapshots, one per completed run."},
     {"name": "runs", "description": "Start a tracking run in the background and follow its progress."},
+    {
+        "name": "source map",
+        "description": "Which web pages AI answers cite, and which of them name a competitor but not the brand. Asked "
+        "with web search on, so it is a separate measurement: it never changes the Visibility Index.",
+    },
     {
         "name": "board",
         "description": "The recommendation board (PRD §11.4): which column each suggestion sits in "
@@ -787,6 +796,86 @@ def list_jobs(brand_key: str | None = Query(default=None)) -> list[dict[str, Any
 
 
 # --------------------------------------------------------------------------- recommendation board
+
+
+def _source_check():
+    # Imported lazily for the same reason as the pipeline: tests replace it.
+    from app.pipeline import source_check
+
+    return source_check
+
+
+@app.get("/source-services", tags=["source map"], response_model=list[SourceServiceOut])
+def list_source_services() -> list[dict[str, Any]]:
+    """The services that can answer with web search on (keys are never exposed)."""
+    from app.collection.sources import web_search
+
+    return [
+        {
+            "provider_id": s.provider_id, "label": s.label, "configured": web_search.is_configured(s),
+            "live": s.adapter is not None, "tested": s.adapter is None or s.provider_id in web_search.TESTED,
+        }
+        for s in web_search.SERVICES
+    ]
+
+
+@app.get("/brands/{brand_key}/source-map", tags=["source map"], response_model=SourceMapResponse)
+def get_source_map(brand_key: str, check_id: str | None = Query(default=None)) -> dict[str, Any]:
+    brand = _brand_or_404(brand_key)
+    checks = source_store.load_all(brand_key)[::-1]
+    check = checks[0] if checks else None
+    if check_id is not None:
+        check = next((c for c in checks if c["check_id"] == check_id), None)
+        if check is None:
+            raise HTTPException(status_code=404, detail=f"No source check '{check_id}' for '{brand_key}'")
+    return {"check": check, "checks": checks, "question_count": _source_check().question_count(brand)}
+
+
+@app.get("/brands/{brand_key}/source-map/{check_id}/answers", tags=["source map"], response_model=list[SourceAnswerOut])
+def get_source_answers(brand_key: str, check_id: str) -> list[dict[str, Any]]:
+    """The full answers of one check, with the pages each one cites."""
+    _brand_or_404(brand_key)
+    try:
+        answers = source_store.load_answers(brand_key, check_id)
+    except ValueError:
+        answers = None
+    if answers is None:
+        raise HTTPException(status_code=404, detail=f"No source check '{check_id}' for '{brand_key}'")
+    return answers
+
+
+@app.post(
+    "/brands/{brand_key}/source-map", tags=["source map"], response_model=Job, status_code=status.HTTP_202_ACCEPTED
+)
+def start_source_check(
+    brand_key: str,
+    body: SourceCheckRequest | None = None,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Queue a source check. Poll `GET /jobs/{job_id}`, then read `GET /brands/{brand_key}/source-map`.
+    A live check spends quota or money, so it needs the admin token when one is set; practice data
+    is always open. Asking again while one is waiting or running returns that one."""
+    body = body or SourceCheckRequest()
+    brand = _brand_or_404(brand_key)
+    sources = _source_check()
+    _admin_if(body.provider_id != "demo", x_admin_token)
+    for job in jobs.list(brand_key):
+        if job.get("kind") == "source_check" and job["status"] in ("queued", "running"):
+            return job
+    try:
+        reason = sources.why_not(brand, body.provider_id, body.samples)
+    except ValueError as exc:
+        reason = str(exc)
+    if reason:
+        raise HTTPException(status_code=422, detail=reason)
+
+    def task(on_progress: Any) -> dict[str, Any]:
+        check = sources.run_source_check(
+            brand_key, provider_id=body.provider_id, samples=body.samples, on_progress=on_progress
+        )
+        return {"message": f"Source check done: {len(check['pages'])} pages cited"}
+
+    return jobs.submit_task(brand_key, kind="source_check", fn=task, message="Queued: source check")
 
 
 def _board_store():

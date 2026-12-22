@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-haiku-4-5-20251001"
 
+    # Tavily web search, used by the Source Map with a Groq model. Free: 1,000 searches a month.
+    tavily_api_key: str | None = None
+
     # Ollama (local; no key). Configured only when OLLAMA_BASE_URL is set explicitly.
     ollama_base_url: str | None = None
     ollama_model: str = "llama3.2"

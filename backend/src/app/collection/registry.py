@@ -53,6 +53,7 @@ _LABELS = {
     "custom": "Custom OpenAI-compatible",
     "synthetic": "Synthetic demo data (offline)",
     "replay": "Replay recorded responses",
+    "tavily": "Tavily web search",  # not an AI: appears in the request log only
 }
 
 
@@ -161,7 +162,7 @@ def resolve_provider_ids(spec: str) -> list[str]:
     return ids
 
 
-def build_provider(provider_id: str, *, brand: BrandConfig | Any | None = None, round: int = 1) -> LLMProvider:  # noqa: A002
+def build_provider(provider_id: str, *, brand: BrandConfig | Any | None = None, round: int = 1) -> LLMProvider:
     s = Settings()
     if provider_id == "synthetic":
         return SyntheticProvider(brand, round=round)

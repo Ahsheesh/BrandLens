@@ -33,7 +33,9 @@ from app.db import tables
 
 log = logging.getLogger(__name__)
 
-RUN, CAMPAIGN_COPY, CAMPAIGN_IMAGE = "run", "campaign_copy", "campaign_image"
+RUN, CAMPAIGN_COPY, CAMPAIGN_IMAGE, SOURCE_CHECK = "run", "campaign_copy", "campaign_image", "source_check"
+# Images are priced per image and web searches per search, not per token: no cost is better than a wrong one.
+UNPRICED = frozenset({CAMPAIGN_IMAGE, SOURCE_CHECK})
 OFFLINE = frozenset({"synthetic", "replay", "template"})
 _LOCK = threading.RLock()
 
@@ -94,9 +96,8 @@ def record(
         "completion_tokens": usage.get("completion"),
         "total_tokens": usage.get("total"),
         "truncated": truncated,
-        # Images are priced per image, not per token, so they stay unpriced.
         "cost_usd": cost_usd(provider_id, model, usage, now.date())
-        if error is None and context.purpose != CAMPAIGN_IMAGE else None,
+        if error is None and context.purpose not in UNPRICED else None,
     }
     try:
         _append(call)

@@ -17,7 +17,7 @@ from app.analysis.types import (
     Gap,
     Observation,
     PromptedObservation,
-    SourceLandscapeEntry,
+    SourcePage,
 )
 
 
@@ -146,17 +146,34 @@ def _competitive_gaps(
     return gaps
 
 
-def _source_gap(landscape: list[SourceLandscapeEntry]) -> Gap | None:
-    """SOURCE — dominant category sources that don't mention the brand."""
-    non_mentioning = [entry for entry in landscape if not entry.mentions_brand]
-    if not non_mentioning:
-        return None
+MIN_SOURCE_QUESTIONS = 2
 
-    return Gap(
-        gap_type="source",
-        evidence_refs=tuple(entry.source_id for entry in non_mentioning),
-        detail={"dominant_source_count": len(landscape), "non_mentioning_count": len(non_mentioning)},
-    )
+
+def source_gaps(pages: list[SourcePage], min_questions: int = MIN_SOURCE_QUESTIONS) -> list[Gap]:
+    """SOURCE — one gap per page that AI answers cite for several questions and that names a
+    tracked rival but not the brand. Its evidence is the answers citing the page.
+
+    Called by the Source Map only. `detect_gaps` leaves it out on purpose: answers with web search
+    on are a different measurement and never mix with a tracking run's gaps."""
+    return [
+        Gap(
+            gap_type="source",
+            evidence_refs=page.observation_ids,
+            detail={
+                "page_id": page.page_id,
+                "url": page.url,
+                "competitor_ids": list(page.competitor_ids),
+                "questions_cited": page.questions_cited,
+                "question_count": page.question_count,
+            },
+        )
+        for page in pages
+        if page.readable
+        and not page.names_brand
+        and page.competitor_ids
+        and not page.rival_page
+        and page.questions_cited >= min_questions
+    ]
 
 
 def _representation_gap(
@@ -208,14 +225,12 @@ def detect_gaps(
     *,
     prompted_observations: list[PromptedObservation] | None = None,
     expected_attributes: frozenset[str] = frozenset(),
-    category_source_landscape: list[SourceLandscapeEntry] | None = None,
 ) -> list[Gap]:
-    """Run all five gap-type rules (DESIGN §5.2) and return every gap found.
+    """Run the four rules over a tracking run's answers (DESIGN §5.2) and return every gap found.
 
     `observations` is the same unprompted-subset list passed to Scorer.
-    `prompted_observations` and `category_source_landscape` are optional because
-    the collection/normalization layers producing them don't exist yet — omitting
-    them simply skips REPRESENTATION / SOURCE detection rather than failing.
+    `prompted_observations` is optional: omitting it skips REPRESENTATION detection. The fifth
+    rule, SOURCE, is `source_gaps`.
     """
     config = config or DetectionConfig()
     gaps: list[Gap] = []
@@ -232,10 +247,5 @@ def detect_gaps(
         representation_gap = _representation_gap(prompted_observations, expected_attributes, config)
         if representation_gap is not None:
             gaps.append(representation_gap)
-
-    if category_source_landscape is not None:
-        source_gap = _source_gap(category_source_landscape)
-        if source_gap is not None:
-            gaps.append(source_gap)
 
     return gaps

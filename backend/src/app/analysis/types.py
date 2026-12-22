@@ -105,15 +105,19 @@ class PromptedObservation:
 
 
 @dataclass(frozen=True)
-class SourceLandscapeEntry:
-    """One dominant web/social source for the brand's category (DESIGN §1.8, §5.2 SOURCE gap).
+class SourcePage:
+    """One web page AI answers cited, as the SOURCE rule sees it (docs/METRICS_v2.md §11).
+    Built by `source_map.build_source_map` from a source check, never from a tracking run."""
 
-    Produced by the (not-yet-built) collection/normalization layers from YouTube + web
-    scrape + Google CSE + Brave Search results — GapDetector only consumes the aggregate.
-    """
-
-    source_id: str
-    mentions_brand: bool
+    page_id: str
+    url: str
+    observation_ids: tuple[str, ...]  # the answers that cite it
+    questions_cited: int
+    question_count: int  # questions with at least one answer
+    readable: bool  # we read the whole page, so "not named" means not named
+    names_brand: bool
+    competitor_ids: tuple[str, ...]
+    rival_page: bool  # a page about one rival (its own site or profile): nobody else can be added
 
 
 @dataclass(frozen=True)
@@ -137,7 +141,7 @@ class Gap:
 # Detail keys that identify WHICH gap this is (its scope), as opposed to the measured
 # rates. The gap_id hashes only these, so the same gap keeps the same id across runs
 # even as its coverage/beat-rate numbers move.
-GAP_SCOPE_KEYS: tuple[str, ...] = ("scope", "provider_id", "intent_type", "competitor_id")
+GAP_SCOPE_KEYS: tuple[str, ...] = ("scope", "provider_id", "intent_type", "competitor_id", "page_id")
 
 
 def make_gap_id(gap_type: str, detail: dict) -> str:
