@@ -140,6 +140,46 @@ precision/recall numbers.
 
 ## Results
 
+### AI-labelled check, 2026-12-22 (not a human round)
+
+Labelled by Claude at the project owner's request. **These are not human labels**, there was one labeller, and
+so there is no Cohen's kappa. The human part of AC-12 is still open; a human round can be added below.
+
+- **Answers:** all 788 distinct stored real answers for Gajanan Vada Pav (Gemini and Groq, September–October 2026),
+  times 6 tracked businesses = 4,728 checks. The other pilots have only synthetic data.
+- **Detector:** as of commit `8880e5a`, with the brand's alias table at that commit.
+- **Method:** every word in the answers resembling a tracked name (including misspellings and Devanagari) was
+  searched for. Full names were counted as mentions by rule, and the 193 cases without a full name were judged
+  from their surrounding text. The answers were not each read start to finish, so an unrecognisable spelling could
+  have been missed, which would make true recall slightly lower.
+
+| Scope | N | Correct / false alarm / missed | Precision (95% range) | Recall (95% range) |
+|---|---:|---:|---:|---:|
+| Overall | 4728 | 1015 / 1 / 207 | 1.00 (1.00–1.00) | 0.83 (0.79–0.88) |
+| Scored questions only | 3474 | 774 / 1 / 195 | 1.00 (0.99–1.00) | 0.80 (0.75–0.85) |
+| Self, scored questions | 579 | 34 / 1 / 0 | 0.97 | 1.00 |
+| Aaram Vada Pav, scored | 579 | 70 / 0 / 132 | 1.00 | 0.35 |
+| Ashok Vada Pav, scored | 579 | 243 / 0 / 27 | 1.00 | 0.90 |
+| Graduate Vada Pav, scored | 579 | 133 / 0 / 15 | 1.00 | 0.90 |
+| Jumbo King, scored | 579 | 158 / 0 / 16 | 1.00 | 0.91 |
+| Goli Vada Pav, scored | 579 | 136 / 0 / 5 | 1.00 | 0.96 |
+
+Ranges come from resampling whole questions, because answers to one question are related.
+
+**Why names are missed**
+
+- **Spelling:** answers often write "Aram Vada Pav", which is not an alias of Aaram Vada Pav.
+- **Special spaces:** Groq often puts a narrow no-break space (U+202F) inside names such as "Ashok Vada Pav". The
+  alias match expects an ordinary space.
+- **Short or loose names:** "Goli" alone, and "Jumbo Vada Pav" used for the Jumbo King chain.
+
+**Doubtful cases:** 55 of the 207 misses are judgement calls, such as "Aram Vada Pav" given a location other than
+CST/Fort. Leaving them out, recall is 0.87 overall and 0.85 on scored questions.
+
+The one false alarm is "Shri Gajanan Bhel Puri", a different business.
+
+### Human-labelled round
+
 *(Do not fabricate values here — fill this in only after a real labelling round with
 `scripts/validate_detector.py score`.)*
 
