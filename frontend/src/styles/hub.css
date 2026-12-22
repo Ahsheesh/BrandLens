@@ -1,0 +1,1470 @@
+/* NOTE: the px font sizes in this file are deliberate — the Hub keeps its original look and does
+   not follow the product-wide --z scale (scale.css). */
+
+/* Brand hub (pages/brand/HubPage.tsx): the brand card in the centre, four 3D glass module cards at
+   the corners, joined to it by live wires (components/hub/LiveWires.tsx). Shared primitives (tilt,
+   view-transition timing) live in modules.css; this file only adds the hub's own look. */
+
+/* ---------- entrance choreography ---------- */
+
+/* `.is-vt` is set once at mount when the list was reached through a View Transition (back from a
+   hub): the morph is the entrance, so the cards' staggered rise is skipped for good. */
+.home.is-vt .stagger > * {
+  animation: none;
+}
+
+.hub {
+  /* The live wires, ports and arrows stay vermillion in both themes — independent of the accent. */
+  --wire: #ff6a3d;
+  /* One sequence out of the brand card: each wire grows from the centre card toward its corner,
+     and its module card emerges from behind the centre card and rides out to the wire's end.
+     --hub-delay is when the first wire starts: almost at once on a direct load, or as the picked
+     card lands from the list (the "pick" morph below). From the click: ~0.2s lift, the morph
+     from ~0.3s, wires from ~0.55s, and the last module card settled by ~1s. */
+  --hub-delay: 40ms;
+  --hub-stagger: 30ms;
+  --hub-draw: var(--dur-slow);
+  --hub-emerge: var(--dur-slow);
+  --hub-out: cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The Hub keeps its original glassy, double-framed, crop-marked look. The rest of the app went flat
+   (tokens.css), so the old chrome tokens are restored here, on the Hub's root only. Custom
+   properties resolve where they are declared, so declare the lines first and the shadows after. */
+.hub {
+  --surface: oklch(99% 0.006 90 / 0.72);
+  --glass-highlight: rgb(255 255 255 / 0.85);
+  --border: oklch(22.3% 0.049 274.6 / 0.1);
+  --border-strong: oklch(22.3% 0.049 274.6 / 0.2);
+  --line: oklch(22.3% 0.049 274.6 / 0.46);
+  --line-strong: oklch(22.3% 0.049 274.6 / 0.74);
+  --radius-lg: 4px;
+  --radius: 3px;
+  --radius-sm: 3px;
+  --mark-size: 9px;
+  --shadow-1: 4px 4px 0 -1px var(--bg), 4px 4px 0 0 var(--line);
+  --shadow-2: 6px 6px 0 -1px var(--bg), 6px 6px 0 0 var(--line-strong);
+  --shadow-accent: 4px 4px 0 -1px var(--bg), 4px 4px 0 0 var(--accent);
+  --shadow-accent-hover: 6px 6px 0 -1px var(--bg), 6px 6px 0 0 var(--accent);
+  --frame-ring: 0 0 0 calc(1px + var(--frame-gap)) var(--bg), 0 0 0 calc(2px + var(--frame-gap)) var(--line);
+  --frame-ring-sm: 0 0 0 calc(1px + var(--frame-gap-sm)) var(--bg), 0 0 0 calc(2px + var(--frame-gap-sm)) var(--line);
+  --frame-ring-accent: 0 0 0 calc(1px + var(--frame-gap-sm)) var(--bg), 0 0 0 calc(2px + var(--frame-gap-sm)) var(--accent);
+}
+
+:root[data-theme="dark"] .hub {
+  --surface: rgb(26 26 24 / 0.72);
+  --glass-highlight: rgb(255 250 240 / 0.05);
+  --border: rgb(236 230 215 / 0.1);
+  --border-strong: rgb(236 230 215 / 0.18);
+  --line: rgb(236 230 215 / 0.26);
+  --line-strong: rgb(236 230 215 / 0.48);
+}
+
+/* Cards on the Hub keep the glass (blur + inner highlight) that .card no longer has. :where() keeps
+   this at zero specificity so the Hub's own card rules still win. */
+:where(.hub) .card {
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow:
+    var(--frame-ring),
+    var(--shadow-1),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+/* Reached through the list → hub morph: start as the card touches down (its fast-start easing
+   has it on its spot about halfway through the 0.46s morph; the settle plays under the wires). */
+.hub.is-vt {
+  --hub-delay: 250ms;
+}
+
+/* Back from a module: that module's header shrinks back into its card (the view transition), so
+   the cards and wires are simply there — nothing replays; the current fades back on. */
+.hub.is-back {
+  --hub-delay: 0ms;
+}
+
+.hub.is-back .hub-module-tilt,
+.hub.is-back .hub-pv-chip,
+.hub.is-back .hub-spark-line,
+.hub.is-back .hub-stage::before,
+.hub.is-back .hub-port-body,
+.hub.is-back .hub-wire-sheath,
+.hub.is-back .hub-wire-base,
+.hub.is-back .hub-wire-core {
+  animation: none;
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+}
+
+.hub-crumbs {
+  margin: 0;
+}
+
+/* Unpaired shared elements in a navigation morph (the other brand cards on the list, the module
+   cards when going back to the list) fade out quickly / in a touch later, all inside the morph's
+   0.32s, so the one card that moves is what the eye follows and nothing outlasts it. */
+:root[data-vt]::view-transition-old(*):only-child {
+  animation: vt-fade-out 0.18s var(--ease) both;
+}
+
+:root[data-vt]::view-transition-new(*):only-child {
+  animation: vt-fade-in 0.2s var(--ease) 0.1s both;
+}
+
+/* ---------- list → hub: pick a card from the deck ---------- */
+
+/* Opening a brand (BrandListPage + components/hub/pickCard.ts): the chosen card is picked up in place
+   — it lifts toward the viewer, leans toward the middle of the screen, casts a deeper shadow and
+   lights its rim — while the rest of the deck is set aside: the other cards drop back, shrink and
+   slide away from it, and the section headings and the add-brand area fade. Once the lift has
+   played (200ms) the View Transition starts from exactly this pose and carries the card to the
+   hub's centre (the "pick" timing below). The (0,4,0) selectors outrank modules.css's
+   `:root[data-vt] .stagger > *`, which would otherwise collapse these animations to zero length. */
+.home.is-picking .sample-card.is-picked {
+  z-index: 3;
+  animation: card-pick 0.2s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes card-pick {
+  to {
+    /* translateZ under perspective ≈ 1.07× and the scale the rest: ~1.08× in all. */
+    transform: perspective(1100px) translate3d(0, -8px, 70px) rotateX(var(--pick-rx, 4deg))
+      rotateY(var(--pick-ry, 0deg)) scale(1.012);
+    border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
+    /* Same five layers as .card's rest shadow (so it interpolates), then two more: the offset
+       "print" shadow drops further away, the frame ring turns accent, plus a soft cast shadow and
+       an accent glow. */
+    box-shadow:
+      0 0 0 calc(1px + var(--frame-gap)) var(--bg),
+      0 0 0 calc(2px + var(--frame-gap)) color-mix(in srgb, var(--accent) 85%, transparent),
+      12px 16px 0 -1px var(--bg),
+      12px 16px 0 0 color-mix(in srgb, var(--accent) 30%, var(--line)),
+      inset 0 1px 0 var(--glass-highlight),
+      0 44px 70px -26px rgb(0 0 0 / 0.7),
+      0 0 48px -8px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+}
+
+.home.is-picking .sample-card:not(.is-picked) {
+  pointer-events: none;
+  animation: card-set-aside 0.24s var(--ease) forwards;
+  /* Part of the page snapshot, not morph groups of their own: they fade with the page. */
+  view-transition-name: none !important;
+}
+
+@keyframes card-set-aside {
+  to {
+    opacity: 0.16;
+    transform: translate3d(var(--away-x, 0px), var(--away-y, 8px), 0) scale(0.93);
+  }
+}
+
+.home.is-picking .home-section > :not(.sample-grid),
+.home.is-picking > .alert {
+  opacity: 0.12;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+
+/* The picked card's morph into the hub's centre card: it keeps its quick start, runs a hair past
+   its spot and settles back (a ~2% overshoot), and as it touches down it presses in slightly and
+   springs back to full size — set down on the table. The lift's scale, tilt and height unwind
+   along the way because the morph starts from the lifted pose. Scoped by view-transition-class
+   so the page (root) and header groups don't also dip; where the class isn't supported these
+   rules are simply dropped and the card uses the plain morph timing (modules.css). */
+.sample-card {
+  view-transition-class: brand-card;
+}
+
+:root[data-vt="pick"]::view-transition-group(*.brand-card) {
+  animation-duration: 0.46s;
+  animation-timing-function: cubic-bezier(0.25, 1.25, 0.45, 1);
+}
+
+:root[data-vt="pick"]::view-transition-image-pair(*.brand-card) {
+  animation: vt-set-down 0.46s ease-out both;
+}
+
+/* The brand card's images keep their ink overflow — the lifted card's rim ring, cast shadow and
+   glow, the hub card's halo — instead of modules.css's clip, which would switch them off the
+   instant the morph takes over (and pop the halo back on as it ends). */
+:root[data-vt]::view-transition-old(*.brand-card),
+:root[data-vt]::view-transition-new(*.brand-card) {
+  overflow: visible;
+}
+
+@keyframes vt-set-down {
+  0%,
+  58% {
+    transform: none;
+  }
+
+  78% {
+    transform: scale(0.975);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+/* ---------- stage ---------- */
+
+/* Wider than the reading column (--maxw) so the wires have room to breathe on big screens. */
+.hub-stage {
+  --hub-w: min(1240px, calc(100vw - 2 * var(--gutter)));
+  position: relative;
+  isolation: isolate;
+  width: var(--hub-w);
+  margin-inline: calc((100% - var(--hub-w)) / 2);
+  min-height: clamp(520px, calc(100dvh - var(--header-h) - 200px), 760px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(272px, 24vw, 340px) minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas:
+    "tl centre tr"
+    "bl centre br";
+  column-gap: clamp(64px, 9vw, 136px);
+  row-gap: clamp(20px, 3.5vh, 48px);
+  padding-block: var(--space-2) var(--space-5);
+}
+
+/* Blueprint dot-grid behind the stage, fading out at the edges — the "board" the cards sit on. */
+.hub-stage::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--grid-line-major) 1px, transparent 1.5px) 0 0 / 22px 22px;
+  mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, black 30%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, black 30%, transparent 78%);
+  opacity: 0.9;
+  animation: fade var(--dur-slow) var(--ease) calc(var(--hub-delay) * 0.5) backwards;
+}
+
+.hub-centre {
+  grid-area: centre;
+  align-self: center;
+  position: relative;
+  /* Above the module cards, so they emerge from behind it. */
+  z-index: 2;
+}
+
+/* The same card as on the brand list (BrandCardBody), plus a soft accent halo: it's the source. */
+.hub-centre-card {
+  width: 100%;
+  isolation: isolate;
+  overflow: hidden;
+  /* Same reason as .hub-module-glass: the wires' glow animates under its edges. */
+  background: color-mix(in srgb, var(--surface-solid) 92%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* The Hub keeps the brand card's corner glow (the list's flat card dropped it). */
+.hub-centre-card::before {
+  content: "";
+  position: absolute;
+  inset: auto -30% -45% auto;
+  z-index: -1;
+  width: 80%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow-1), transparent);
+  opacity: 0.55;
+  transition:
+    opacity var(--dur-slow) var(--ease),
+    transform var(--dur-slow) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hub-centre-card:hover::before {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.hub-centre-card:not(.is-skeleton) {
+  box-shadow:
+    var(--frame-ring),
+    var(--shadow-1),
+    inset 0 1px 0 var(--glass-highlight),
+    0 0 60px -18px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.hub-centre-card.is-skeleton {
+  min-height: 340px;
+}
+
+/* The round corner badge becomes a "live" indicator (no arrow: the card isn't a link here). */
+.sample-card-go.is-live {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-3));
+}
+
+.hub-live-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+.hub-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: hub-ping 2.2s var(--ease) infinite;
+}
+
+@keyframes hub-ping {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+
+/* ---------- module cards ---------- */
+
+/* The nav only groups the links for assistive tech; its cards are the stage's grid items. */
+.hub-modules {
+  display: contents;
+}
+
+.hub-module {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 320px;
+  /* Where the card emerges from: the offset to the centre card's middle, measured by HubPage
+     (these fallbacks just nudge it toward the centre until then). */
+  --from-x: 0px;
+  --from-y: 0px;
+}
+
+.hub-module-tl {
+  grid-area: tl;
+  justify-self: end;
+  align-self: start;
+  --from-x: 28px;
+  --from-y: 20px;
+}
+
+.hub-module-tr {
+  grid-area: tr;
+  justify-self: start;
+  align-self: start;
+  --from-x: -28px;
+  --from-y: 20px;
+}
+
+.hub-module-bl {
+  grid-area: bl;
+  justify-self: end;
+  align-self: end;
+  --from-x: 28px;
+  --from-y: -20px;
+}
+
+.hub-module-br {
+  grid-area: br;
+  justify-self: start;
+  align-self: end;
+  --from-x: -28px;
+  --from-y: -20px;
+}
+
+/* Emerges out of the centre card as its wire grows toward it, landing just after the wire does. */
+.hub-module-tilt {
+  height: 100%;
+  animation: hub-emerge var(--hub-emerge) var(--hub-out) backwards;
+  animation-delay: calc(var(--hub-delay) + var(--i, 0) * var(--hub-stagger) + 40ms);
+}
+
+@keyframes hub-emerge {
+  from {
+    opacity: 0;
+    transform: translate(var(--from-x), var(--from-y)) scale(0.3);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.hub-module-glass {
+  /* Glass a touch lighter than the brand card, with the accent registration corner like .card.
+     No backdrop blur here: the live wires and glows animate right behind these cards, so a blur
+     would be recomputed every frame (the hub's main source of jank). Behind them is only the dot
+     grid, so a denser fill reads the same. */
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--text-h) 8%, transparent), transparent 55%),
+    color-mix(in srgb, var(--surface-solid) 84%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.hub-module-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.7;
+  background:
+    linear-gradient(to right, var(--accent) 0 var(--mark-size), transparent 0) top left / var(--mark-size) 2px no-repeat,
+    linear-gradient(to bottom, var(--accent) 0 var(--mark-size), transparent 0) top left / 2px var(--mark-size) no-repeat;
+}
+
+/* A glow blooms from the side the wire plugs into. */
+.hub-module-glass::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 70%;
+  aspect-ratio: 1;
+  z-index: -1;
+  border-radius: 50%;
+  translate: 0 -50%;
+  background: radial-gradient(closest-side, var(--glow-1), transparent);
+  opacity: 0.5;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-slow) var(--ease),
+    scale var(--dur-slow) var(--ease);
+}
+
+.hub-module-tl .hub-module-glass::before,
+.hub-module-bl .hub-module-glass::before {
+  right: -35%;
+}
+
+.hub-module-tr .hub-module-glass::before,
+.hub-module-br .hub-module-glass::before {
+  left: -35%;
+}
+
+.hub-module-glass {
+  isolation: isolate;
+}
+
+.hub-module:focus-within .hub-module-glass::before {
+  opacity: 1;
+  scale: 1.25;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hub-module:hover .hub-module-glass::before {
+    opacity: 1;
+    scale: 1.25;
+  }
+}
+
+/* Keyboard focus: ring the glass itself (the link fills it), and lift it like a hover. */
+.hub-module-link:focus-visible {
+  outline: none;
+}
+
+.hub-module:has(.hub-module-link:focus-visible) .tilt-inner {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.hub-module-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 210px;
+  padding: var(--card-pad-y) var(--card-pad-x) calc(var(--card-pad-y) + 2px);
+  color: inherit;
+  text-decoration: none;
+}
+
+.hub-module-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.hub-module-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: var(--frame-ring-sm);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.hub-module:focus-within .hub-module-icon {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hub-module:hover .hub-module-icon {
+    color: var(--on-accent);
+    background: var(--accent);
+  }
+}
+
+.hub-module-index {
+  flex: 1;
+  min-width: 0;
+}
+
+.hub-module-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--surface-3);
+  transition:
+    transform var(--dur-med) var(--ease),
+    background var(--dur-med) var(--ease),
+    color var(--dur-med) var(--ease);
+}
+
+.hub-module:focus-within .hub-module-go {
+  color: var(--on-accent);
+  background: var(--accent-grad);
+  transform: translateX(3px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hub-module:hover .hub-module-go {
+    color: var(--on-accent);
+    background: var(--accent-grad);
+    transform: translateX(3px);
+  }
+}
+
+/* Only the phone row layout shows it (below). */
+.hub-module-chevron {
+  display: none;
+}
+
+.hub-module-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hub-module-title {
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  color: var(--text-h);
+}
+
+.hub-module-blurb {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.hub-module-preview {
+  display: block;
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--border-strong);
+  min-height: 70px;
+}
+
+/* ---------- live previews ---------- */
+
+.hub-pv-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-4);
+  margin: 0;
+}
+
+.hub-pv-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: 0;
+}
+
+.hub-pv-num {
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  color: var(--text-h);
+}
+
+.hub-pv-unit {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.hub-pv-line {
+  margin: 0 0 6px;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-pv-empty {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.hub-pv-ok {
+  color: var(--rate-high);
+}
+
+.hub-pv-details .hub-pv-line {
+  font-weight: 500;
+  color: var(--text-h);
+}
+
+.hub-pv-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hub-pv-skeleton > span {
+  display: block;
+  height: 14px;
+  border-radius: var(--radius-xs);
+  background:
+    linear-gradient(100deg, transparent 30%, var(--glass-highlight) 50%, transparent 70%) 0 0 / 250% 100%,
+    var(--surface-3);
+  animation: shimmer 1.4s linear infinite;
+}
+
+.hub-pv-skeleton > span:first-child {
+  width: 40%;
+  height: 24px;
+}
+
+.hub-pv-skeleton > span:last-child {
+  width: 75%;
+}
+
+/* Analysis: score in its band colour + sparkline, then the trend word. */
+.hub-pv-analysis-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.hub-pv-score .hub-pv-num {
+  font-size: 34px;
+  color: var(--score-glass-edge);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--score-glass-edge) 35%, transparent);
+}
+
+.hub-pv-score .hub-pv-unit {
+  color: var(--score-outof);
+}
+
+.hub-spark {
+  flex: none;
+  overflow: visible;
+  color: var(--score-glass-edge);
+}
+
+.hub-spark-area {
+  fill: currentColor;
+  opacity: 0.12;
+}
+
+.hub-spark-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  animation: hub-draw var(--dur-slow) var(--ease) calc(var(--hub-delay) + 0.3s) forwards;
+}
+
+.hub-spark-dot {
+  fill: currentColor;
+  filter: drop-shadow(0 0 4px currentColor);
+  animation: hub-pulse 2.2s var(--ease) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes hub-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes hub-pulse {
+  50% {
+    transform: scale(1.5);
+  }
+}
+
+.hub-pv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  white-space: normal;
+  gap: 2px var(--space-3);
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-xs);
+}
+
+.hub-pv-trend {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.hub-pv-trend-up {
+  color: var(--rate-high);
+}
+
+.hub-pv-trend-down {
+  color: var(--rate-low);
+}
+
+/* Gaps: a count and one small status label per gap type (matches .pg-rating's square marker). */
+.hub-pv-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hub-pv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-h);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.hub-pv-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.hub-pv-badge-presence::before {
+  background: var(--rate-low);
+}
+
+.hub-pv-badge-prominence::before {
+  background: var(--rate-mid);
+}
+
+.hub-pv-badge-representation::before {
+  background: var(--detected);
+}
+
+.hub-pv-badge-source::before {
+  background: var(--muted);
+}
+
+.hub-pv-badge b {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Recommendation board: a mini kanban, one column per board state with a chip per card. */
+.hub-pv-kanban {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hub-pv-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hub-pv-col-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 3px;
+  height: 34px;
+  padding: 3px 26px 3px 3px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--line);
+  border-radius: var(--radius-xs);
+  background: linear-gradient(to top, color-mix(in srgb, var(--text-h) 5%, transparent), transparent);
+}
+
+.hub-pv-col-count {
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text-h);
+}
+
+.hub-pv-col.is-empty .hub-pv-col-count {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.hub-pv-chip {
+  flex: none;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: hub-chip var(--dur-slow) var(--ease-spring) backwards;
+  animation-delay: calc(var(--hub-delay) + 0.36s + var(--k, 0) * 40ms);
+}
+
+@keyframes hub-chip {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.hub-pv-col-done .hub-pv-chip {
+  background: var(--rate-high);
+  box-shadow: none;
+}
+
+.hub-pv-col-label {
+  overflow: hidden;
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- live wires ---------- */
+
+.hub-wires {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hub-wire {
+  --wire-delay: calc(var(--hub-delay) + var(--i, 0) * var(--hub-stagger));
+  /* One dash period (70px) per --flow-dur: a steady current (~39px/s). The hovered wire speeds up
+     through its animations' playback rate (LiveWires.tsx), never by changing this duration —
+     that would snap the dashes to a different phase. */
+  --flow-dur: 1.8s;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+.hub-wire path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The cable grows out of the brand card toward its module (all three strands together). */
+.hub-wire-sheath,
+.hub-wire-base,
+.hub-wire-core {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  animation: hub-draw var(--hub-draw) var(--hub-out) var(--wire-delay) forwards;
+}
+
+/* Insulation: a wide, faint body so the cable has some weight. */
+.hub-wire-sheath {
+  stroke: var(--line);
+  stroke-width: 7;
+  opacity: 0.22;
+}
+
+.hub-wire-base {
+  stroke: var(--line);
+  stroke-width: 2.4;
+  opacity: 0.8;
+}
+
+/* The glowing conductor. */
+.hub-wire-core {
+  stroke: var(--wire);
+  stroke-width: 1.3;
+  opacity: 0.7;
+  transition:
+    stroke-width var(--dur-slow) var(--ease),
+    opacity var(--dur-slow) var(--ease);
+}
+
+/* A slow, soft breathing of the glow (no flicker), out of step on each wire. */
+.hub-wire-glow {
+  animation: hub-breathe 6s ease-in-out infinite alternate;
+  animation-delay: calc(var(--wire-delay) + var(--hub-draw) + var(--i, 0) * -1.5s);
+}
+
+@keyframes hub-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.72;
+  }
+}
+
+/* Current: bright dashes flowing out of the brand card, plus a spark every few seconds. */
+.hub-wire-flow {
+  opacity: 0;
+  animation: hub-flow-in var(--dur-slow) var(--ease) calc(var(--wire-delay) + var(--hub-draw)) forwards;
+}
+
+@keyframes hub-flow-in {
+  to {
+    opacity: 1;
+  }
+}
+
+.hub-wire-pulse {
+  stroke: var(--wire);
+  stroke-width: 2;
+  stroke-dasharray: 12 58;
+  animation: hub-flow var(--flow-dur) linear infinite;
+}
+
+.hub-wire-pulse-boost {
+  stroke: color-mix(in srgb, var(--wire) 40%, white);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 66;
+  stroke-dashoffset: -8;
+  animation-name: hub-flow-boost;
+}
+
+@keyframes hub-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -70;
+  }
+}
+
+@keyframes hub-flow-boost {
+  from {
+    stroke-dashoffset: -8;
+  }
+  to {
+    stroke-dashoffset: -78;
+  }
+}
+
+/* The spark: a zero-length round-capped dash (a dot) and a short streak behind it, one per
+   --spark-p px of pattern (LiveWires.tsx sets the dasharray), slid out along the wire at a constant
+   speed. The pattern only repeats past the wire's end, so after the spark leaves at the module's
+   port the wire rests until the next one comes out of the brand card's port — no fades or keyTimes,
+   just one linear loop. The wires take turns, a quarter cycle apart; the first leaves as soon as
+   its wire has drawn. */
+.hub-wire-spark,
+.hub-wire-spark-tail {
+  animation: hub-spark var(--spark-dur) linear infinite backwards;
+  animation-delay: calc(var(--wire-delay) + var(--hub-draw) + 0.1s + var(--i, 0) * var(--spark-dur) / 4);
+}
+
+.hub-wire-spark {
+  stroke: color-mix(in srgb, var(--wire) 30%, white);
+  stroke-width: 4.6;
+}
+
+.hub-wire-spark-tail {
+  stroke: color-mix(in srgb, var(--wire) 55%, white);
+  stroke-width: 2;
+  opacity: 0.6;
+  stroke-dashoffset: var(--spark-tail);
+  animation-name: hub-spark-tail;
+}
+
+@keyframes hub-spark {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: calc(-1 * var(--spark-p));
+  }
+}
+
+@keyframes hub-spark-tail {
+  from {
+    stroke-dashoffset: var(--spark-tail);
+  }
+  to {
+    stroke-dashoffset: calc(var(--spark-tail) - var(--spark-p));
+  }
+}
+
+/* Ports: a socket ring on each card's edge with a lit core; the halo pulses outward. */
+.hub-port-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hub-port-in var(--dur-slow) var(--ease-spring) backwards;
+  animation-delay: var(--wire-delay);
+}
+
+/* The far port lights as the wire reaches it. */
+.hub-port-end .hub-port-body {
+  animation-delay: calc(var(--wire-delay) + var(--hub-draw) - 0.08s);
+}
+
+.hub-port-shared .hub-port-body {
+  animation-delay: var(--hub-delay);
+}
+
+@keyframes hub-port-in {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+.hub-port-ring {
+  fill: var(--surface-solid);
+  stroke: var(--wire);
+  stroke-width: 1.4;
+}
+
+.hub-port-core {
+  fill: var(--wire);
+  filter: drop-shadow(0 0 3px var(--wire));
+}
+
+.hub-port-halo {
+  fill: var(--wire);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hub-halo 4.2s var(--ease) infinite;
+  animation-delay: calc(var(--wire-delay) + 0.6s);
+}
+
+.hub-port-end .hub-port-halo {
+  animation-delay: calc(var(--wire-delay) + 2.4s);
+}
+
+/* A gentle breath outward, then a rest. */
+@keyframes hub-halo {
+  0% {
+    opacity: 0.3;
+    transform: scale(0.9);
+  }
+  55%,
+  100% {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+
+/* Numbered socket on each module card's inner edge, just under where its wire plugs in (ModuleCard).
+   Static — it pops in with the port and then stays, so the card ↔ wire pairing reads with or
+   without motion. Straddles the edge so it fits the narrow phone gutter beside the rail. */
+.hub-module-conn {
+  position: absolute;
+  top: calc(50% + 11px);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid color-mix(in srgb, var(--wire) 65%, var(--line));
+  border-radius: 50%;
+  background: var(--surface-solid);
+  color: var(--wire);
+  font: 600 10px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: hub-port-in var(--dur-slow) var(--ease-spring) backwards;
+  animation-delay: calc(var(--hub-delay) + var(--i, 0) * var(--hub-stagger) + var(--hub-draw));
+}
+
+.hub-module-tl .hub-module-conn,
+.hub-module-bl .hub-module-conn {
+  right: 0;
+  translate: 50% 0;
+}
+
+.hub-module-tr .hub-module-conn,
+.hub-module-br .hub-module-conn {
+  left: 0;
+  translate: -50% 0;
+}
+
+.hub.is-back .hub-module-conn,
+.hub.is-back .hub-rail {
+  animation: none;
+}
+
+/* Stacked layout's rail (LiveWires RailNodes): junction nodes where each row taps off the spine and
+   a chevron node midway along each run, pointing away from the brand card. */
+.hub-rail {
+  animation: hub-rail-in var(--dur-slow) var(--ease) backwards;
+  animation-delay: calc(var(--hub-delay) + var(--hub-draw));
+}
+
+@keyframes hub-rail-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.hub-rail-node circle,
+.hub-rail-arrow circle {
+  fill: var(--surface-solid);
+  stroke: var(--wire);
+  stroke-width: 1.4;
+}
+
+.hub-rail-node .hub-rail-node-core {
+  fill: var(--wire);
+  stroke: none;
+}
+
+.hub-rail-arrow path {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Hover / focus a module: its wire runs hotter (and ~1.4× faster, LiveWires.tsx), the others dim. */
+.hub-wires[data-active] .hub-wire:not(.is-active) {
+  opacity: 0.35;
+}
+
+.hub-wire.is-active .hub-wire-core {
+  stroke-width: 2.4;
+  opacity: 1;
+}
+
+.hub-wire.is-active .hub-wire-base {
+  stroke: color-mix(in srgb, var(--wire) 45%, var(--line));
+}
+
+.hub-wire.is-active .hub-wire-pulse {
+  stroke-width: 2.8;
+}
+
+.hub-wire.is-active .hub-port-ring {
+  fill: var(--wire);
+}
+
+.hub-wire.is-active .hub-port-core {
+  fill: color-mix(in srgb, var(--wire) 30%, white);
+}
+
+/* ---------- light theme: glow reads as ink, so keep it tighter ---------- */
+
+:root[data-theme="light"] .hub-wire-core {
+  opacity: 0.85;
+}
+
+:root[data-theme="light"] .hub-wire-sheath {
+  opacity: 0.14;
+}
+
+/* ---------- stacked layout: centre on top, 2 × 2 modules, a bus wire down the middle ----------
+   Up to the laptop breakpoint: below ~1100px the three-column cable layout squeezes the module
+   cards under ~250px and their previews clip, so the hub stacks there already. */
+
+@media (max-width: 1100px) {
+  .hub-stage {
+    --hub-w: 100%;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "centre centre"
+      "tl tr"
+      "bl br";
+    column-gap: 36px;
+    row-gap: 22px;
+    padding-top: 0;
+  }
+
+  .hub-centre {
+    justify-self: center;
+    width: min(360px, 100%);
+    margin-bottom: 26px;
+  }
+
+  .hub-module {
+    max-width: none;
+    justify-self: stretch;
+    align-self: stretch;
+  }
+
+  .hub-module-tl,
+  .hub-module-tr {
+    --from-x: 0px;
+    --from-y: -24px;
+  }
+
+  .hub-module-bl,
+  .hub-module-br {
+    --from-x: 0px;
+    --from-y: -36px;
+  }
+}
+
+/* ---------- phones: a compact brand card over a list of module rows ----------
+   No wires (HubPage doesn't mount LiveWires here), no dot-grid board, no looping glow: the four
+   modules are plain list rows — icon, title, a one-line glance at the preview, chevron — that fade
+   up into place instead of flying out of the centre card. */
+
+@media (max-width: 640px) {
+  .hub-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "centre"
+      "tl"
+      "tr"
+      "bl"
+      "br";
+    row-gap: var(--card-gap);
+    padding-bottom: 0;
+  }
+
+  .hub-stage::before,
+  .hub-module-conn {
+    display: none;
+  }
+
+  .hub-centre {
+    width: 100%;
+    margin-bottom: var(--space-2);
+  }
+
+  .hub-centre-card.is-skeleton {
+    min-height: 150px;
+  }
+
+  /* Still "live", just without the endless ping. */
+  .hub-live-dot::after,
+  .hub-spark-dot {
+    animation: none;
+  }
+
+  .hub-live-dot::after {
+    display: none;
+  }
+
+  .hub-module-tilt {
+    animation: rise 0.2s var(--ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * 40ms);
+    transition: scale var(--dur-fast) var(--ease);
+  }
+
+  .hub-module-tilt:active {
+    scale: 0.98;
+  }
+
+  .hub-module-link {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon title chev"
+      "icon preview chev";
+    align-items: center;
+    gap: 2px var(--space-3);
+    min-height: 76px;
+    padding: var(--card-pad-y) var(--card-pad-x);
+  }
+
+  /* Flatten the desktop wrappers so their children are the row's grid items. */
+  .hub-module-top,
+  .hub-module-titles {
+    display: contents;
+  }
+
+  .hub-module-icon {
+    grid-area: icon;
+    width: 40px;
+    height: 40px;
+  }
+
+  .hub-module-index,
+  .hub-module-go,
+  .hub-module-blurb {
+    display: none;
+  }
+
+  .hub-module-title {
+    grid-area: title;
+    align-self: end;
+    overflow: hidden;
+    font-size: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hub-module-chevron {
+    grid-area: chev;
+    display: block;
+    color: var(--muted);
+  }
+
+  /* The preview, cut to one line: its headline number and the words beside it. */
+  .hub-module-preview {
+    grid-area: preview;
+    align-self: start;
+    min-height: 0;
+    max-height: 1.6em;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+  }
+
+  .hub-module-preview > * {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .hub-module-preview .hub-pv-num,
+  .hub-pv-score .hub-pv-num {
+    font-size: 15px;
+    letter-spacing: -0.03em;
+    text-shadow: none;
+  }
+
+  .hub-module-preview .hub-pv-line,
+  .hub-module-preview .hub-pv-stats,
+  .hub-module-preview .hub-pv-meta,
+  .hub-module-preview .hub-pv-analysis-top {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--fs-xs);
+  }
+
+  .hub-module-preview .hub-spark,
+  .hub-module-preview .hub-pv-details > .hub-pv-line:not(.hub-pv-stats),
+  .hub-module-preview .hub-pv-kanban,
+  .hub-module-preview .hub-pv-meta .muted {
+    display: none;
+  }
+
+  .hub-module-preview .hub-pv-badges {
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+
+  .hub-pv-badge {
+    letter-spacing: 0.04em;
+  }
+
+  .hub-module-preview .hub-pv-skeleton {
+    flex-direction: row;
+  }
+
+  .hub-module-preview .hub-pv-skeleton > span {
+    height: 12px;
+  }
+}
+
+/* ---------- reduced motion: everything in place, wires lit but still ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-module-conn,
+  .hub-rail,
+  .hub-module-tilt,
+  .hub-stage::before,
+  .hub-port-body,
+  .hub-pv-chip,
+  .hub-live-dot::after,
+  .hub-spark-dot,
+  .hub-wire-glow {
+    animation: none;
+  }
+
+  .hub-spark-line,
+  .hub-wire-sheath,
+  .hub-wire-base,
+  .hub-wire-core {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+
+  .hub-port-halo {
+    animation: none;
+    opacity: 0.22;
+    transform: scale(1.7);
+  }
+
+  /* No current to show where a wire ends, so make the sockets themselves unmissable. */
+  .hub-port-ring {
+    stroke-width: 1.9;
+  }
+
+  .hub-port-core {
+    r: 2.4;
+  }
+}

@@ -1,0 +1,584 @@
+/* Reset, typography, page layout, focus rings, motion, reduced motion. */
+
+/* The sticky app header's height (components.css `.app-header`): --header-bar is its row (20px
+   padding + 38px buttons on desktop; 10px + 40px on phones, set below), --header-h adds the notch
+   inset above it. Anything that sticks under the header uses `top: var(--header-h)`. */
+:root {
+  --header-bar: 78px;
+  --header-h: calc(var(--header-bar) + env(safe-area-inset-top));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font: 400 var(--fs-md) / 1.6 var(--sans);
+  font-feature-settings: "ss01", "zero"; /* Geist Mono: rounder a/g, slashed zero */
+  letter-spacing: -0.01em;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overscroll-behavior-y: contain;
+  /* Transparent so the glow below shows; <html> paints --bg. */
+  background: transparent;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-wrap: break-word;
+}
+
+/* Devanagari has no monospace cut, so Hindi/Marathi text falls back to Noto Sans:
+   - nudge the size up (it reads small next to mono);
+   - pull word gaps in (spaces still come from the mono font, a full character wide);
+   - never letter-space it — tracking breaks the headline bar (शिरोरेखा) and conjuncts. */
+html:lang(hi),
+html:lang(mr) {
+  font-size: 15px;
+  word-spacing: -0.3em;
+}
+
+html:lang(hi) *,
+html:lang(mr) * {
+  letter-spacing: 0 !important;
+}
+
+/* Form controls don't inherit word-spacing (the browser resets it to normal), so their Devanagari
+   labels kept full mono-width gaps ("कॉपी  करने  के  लिए"). Low specificity: the display-font
+   rules that set word-spacing: normal still win. */
+html:lang(hi) :where(button, input, select, textarea),
+html:lang(mr) :where(button, input, select, textarea) {
+  word-spacing: inherit;
+}
+
+/* Page backdrop: a faint dot grid, fixed and static (no scroll cost), fading toward the edges. The
+   grid pitch scales with --z (scale.css). `html` paints --bg; these sit above it, behind content. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text-h) 17.8%, transparent) 1px, transparent 1.4px);
+  background-size: calc(30px * var(--z)) calc(30px * var(--z));
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 25%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 25%, transparent 100%);
+}
+
+/* Near a real mouse cursor the same dots (same grid, drawn again on top) brighten and grow, fading
+   out with distance. useDotSpotlight (settings/) only sets --spot-x/--spot-y and toggles
+   `html.is-pointing`. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text-h) 49.5%, transparent) 1.3px, transparent 1.9px);
+  background-size: calc(30px * var(--z)) calc(30px * var(--z));
+  -webkit-mask-image: radial-gradient(circle calc(190px * var(--z)) at var(--spot-x, 50%) var(--spot-y, 50%), #000, transparent);
+  mask-image: radial-gradient(circle calc(190px * var(--z)) at var(--spot-x, 50%) var(--spot-y, 50%), #000, transparent);
+}
+
+:root.is-pointing body::after {
+  opacity: 1;
+}
+
+@media print {
+  body::before,
+  body::after {
+    display: none;
+  }
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Touch: no grey flash on tap, and no double-tap-zoom delay on anything you can press. */
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text-h);
+}
+
+/* ---------- typography ---------- */
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--text-h);
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin: 4px 0 8px;
+}
+
+h2 {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  margin: var(--space-6) 0 var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+h3 {
+  font-size: calc(15px * var(--z));
+  font-weight: 600;
+  margin: 0;
+}
+
+h4 {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  margin: 0;
+}
+
+p {
+  margin: 0 0 var(--space-3);
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+a {
+  color: var(--accent-text);
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  transition: color var(--dur);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    color: var(--accent-hover);
+  }
+}
+
+strong,
+b {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--mono);
+  font-size: 0.86em;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+kbd {
+  display: inline-block;
+  font-size: calc(11px * var(--z));
+  line-height: 1.4;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: var(--space-5) 0;
+}
+
+/* Measured values: mono + tabular figures */
+.num,
+.mono,
+.metric-value,
+.kv-value,
+.trend-value,
+.job-count,
+.count,
+.gap-id,
+.score {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono,
+.metric-value,
+.kv-value,
+.gap-id,
+.score {
+  font-family: var(--mono);
+}
+
+/* Small uppercase label above a heading or value ("SAMPLES", "EFFORT"). */
+.eyebrow {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* A score out of 100 as glass: a see-through accent fill, a crisp lighter edge and a soft glow;
+   "/100" a light accent tint. Set in the display face. */
+.score-num {
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  color: var(--score-glass-fill);
+  -webkit-text-stroke: 1px var(--score-glass-edge);
+  text-shadow:
+    0 1px 0 rgb(255 255 255 / 0.28),
+    0 0 18px color-mix(in srgb, var(--score-glass-edge) 22%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-of {
+  color: var(--score-outof);
+  font-weight: 500;
+}
+
+/* ---------- forms (base) ---------- */
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select,
+textarea {
+  font-size: calc(13.5px * var(--z));
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--field-bg);
+  color: var(--text-h);
+  min-width: 0;
+  transition:
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+
+select {
+  max-width: 100%;
+}
+
+textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  input:hover,
+  select:hover,
+  textarea:hover {
+    border-color: color-mix(in srgb, var(--muted) 60%, transparent);
+  }
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  background: var(--surface-solid);
+  border-color: var(--focus);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------- focus ---------- */
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---------- page layout ---------- */
+
+.skip-link {
+  position: absolute;
+  left: var(--space-3);
+  top: -60px;
+  z-index: 100;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--text-h);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: var(--space-2);
+  color: var(--bg);
+}
+
+.app {
+  width: 100%;
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: var(--space-5) var(--gutter) 64px;
+  flex: 1;
+}
+
+/* Hidden info tips keep their box (opacity 0) and may sit past the right edge on a phone; clip
+   that instead of letting the page pan sideways. `clip` (unlike hidden) is no scroll container. */
+.app {
+  overflow-x: clip;
+}
+
+.app:focus {
+  outline: none;
+}
+
+/* RouteFocus moves focus to the new page's heading (tabindex -1) after a navigation: a programmatic
+   landing spot for screen readers and the next Tab, not a control — so no ring around the title. */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.app-footer {
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+  padding: var(--space-4) var(--gutter);
+  /* Clear of the home indicator on notched phones (viewport-fit=cover). */
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+
+section > .card,
+section > .gap-list,
+section > .rec-list,
+section > .metric-cards {
+  margin-top: var(--space-3);
+}
+
+/* utilities */
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: var(--fs-sm);
+}
+
+.visually-hidden,
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.spacer {
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --header-bar: 60px;
+    --gutter: 16px;
+    --fs-xl: 18px;
+    --fs-2xl: 24px;
+    --fs-hero: 52px;
+    --card-pad-y: 12px;
+    --card-pad-x: 14px;
+    --card-gap: 10px;
+  }
+
+  /* 16px or more, or iOS Safari zooms the page in when a field takes focus. */
+  input,
+  select,
+  textarea {
+    font-size: calc(16px * var(--z));
+  }
+
+  .app {
+    padding-top: var(--space-4);
+  }
+}
+
+@media (max-width: 480px) {
+  :root {
+    --card-pad-y: 10px;
+    --card-pad-x: 12px;
+  }
+}
+
+/* ---------- motion ---------- */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+}
+
+/* Each route fades up as it opens (App.tsx keys this wrapper on the path). */
+.page-enter {
+  animation: rise var(--dur-med) var(--ease-out) backwards;
+}
+
+/* Children arrive one after another. */
+.stagger > * {
+  animation: rise var(--dur-med) var(--ease-out) backwards;
+}
+
+.stagger > :nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.stagger > :nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.stagger > :nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.stagger > :nth-child(n + 5) {
+  animation-delay: 160ms;
+}
+
+/* Theme switch: a quick cross-fade (theme.tsx uses the View Transitions API where available). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-slow);
+  animation-timing-function: var(--ease);
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

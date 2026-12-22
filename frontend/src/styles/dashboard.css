@@ -1,0 +1,1041 @@
+/* Dashboard styles: the Analysis page's score hero, run line, competitor bars, sample answer and the
+   Analytical view's diagnostics. Builds on tokens.css + components.css; tokens only. */
+
+/* =========================================================
+   Page frame
+   ========================================================= */
+
+.dash-section {
+  margin-top: var(--space-6);
+}
+
+.dash-banners:empty {
+  display: none;
+}
+
+.dash-banners .alert {
+  margin: 0 0 var(--space-2);
+}
+
+.alert-body {
+  display: block;
+  margin-top: 2px;
+}
+
+.dash-empty h2 {
+  margin: 0 0 var(--space-2);
+}
+
+.dash-empty p {
+  max-width: 64ch;
+}
+
+/* =========================================================
+   Score hero
+   ========================================================= */
+
+/* The lead cards (score, run line, trend) pad a little more than a plain card; both follow the
+   card-pad tokens down on phones. */
+.score-hero {
+  margin-top: var(--space-4);
+  padding: calc(var(--card-pad-y) + 4px) calc(var(--card-pad-x) + 2px);
+}
+
+/* Only the card's own title: the metric strip's labels are .eyebrow too and keep their 3px gap. */
+.score-hero > .eyebrow {
+  margin: 0 0 var(--space-4);
+}
+
+.score-hero-grid {
+  display: grid;
+  /* A bounded score column: an `auto` one grew to fit any long line under the number and
+     squeezed the text column to a word per line. */
+  grid-template-columns: minmax(calc(180px * var(--z)), calc(260px * var(--z))) minmax(0, 1fr);
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
+}
+
+.score-hero-value {
+  margin: 0;
+  line-height: 1;
+  color: var(--text-h);
+}
+
+.score-big {
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: var(--fs-hero);
+  font-weight: 600;
+  letter-spacing: -0.06em;
+}
+
+/* Plain ink in the rating colour (the band class on the wrapper sets --score-glass-edge), not the
+   glass number the hub cards use. */
+.score-hero .score-num {
+  color: var(--score-glass-edge);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
+.score-outof {
+  font-family: var(--mono);
+  font-size: var(--fs-lg);
+  margin-left: 6px;
+}
+
+/* Rating as a status label: coloured square + uppercase word, no pill. */
+.score-rating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: var(--space-4) 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.score-rating::before {
+  content: "";
+  width: calc(8px * var(--z));
+  height: calc(8px * var(--z));
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.score-rating-rarely {
+  color: var(--rate-low);
+}
+
+.score-rating-sometimes {
+  color: var(--rate-mid);
+}
+
+.score-rating-often,
+.score-rating-top {
+  color: var(--rate-high);
+}
+
+.score-rating-upper {
+  margin: var(--space-2) 0 0;
+  max-width: 15rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.score-change {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.score-change.is-up {
+  color: var(--ok);
+}
+
+.score-change.is-down {
+  color: var(--err);
+}
+
+/* Metrics v2: the change is a verdict (rose / leaning / no clear change), coloured by tone. */
+.score-change.is-ok {
+  color: var(--ok);
+}
+
+.score-change.is-err {
+  color: var(--err);
+}
+
+.score-change.is-warn {
+  color: var(--text);
+}
+
+.score-peers + .score-peers {
+  margin-top: var(--space-1);
+}
+
+/* Analytical view: how the Visibility Index breaks down. */
+.score-v2-facts {
+  margin: var(--space-3) 0 0;
+  padding-left: 1.1em;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.score-sentence {
+  font-size: var(--fs-lg);
+  line-height: 1.45;
+  color: var(--text-h);
+  margin: 0 0 var(--space-3);
+}
+
+/* "3 of 4 competitors are mentioned more often than you." */
+.score-peers {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+
+/* Analytical view: the likely range, its bar and the mention-rate strip. */
+.score-range {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.score-range-text {
+  margin: 0 0 var(--space-2);
+  font-size: calc(14.5px * var(--z));
+}
+
+.score-range-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.score-hero-metrics {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.peer-names {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+.peer-names li {
+  overflow-wrap: anywhere;
+}
+
+/* Mention rate vs competitors: faint ticks for competitors, an accent bar for you. */
+.peer-strip {
+  margin-top: var(--space-4);
+}
+
+.peer-strip .eyebrow {
+  margin-bottom: 8px;
+}
+
+.peer-axis {
+  position: relative;
+  max-width: calc(520px * var(--z));
+  height: calc(16px * var(--z));
+}
+
+.peer-track {
+  position: absolute;
+  inset: calc(7px * var(--z)) 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--surface-3);
+}
+
+.peer-tick {
+  position: absolute;
+  top: calc(2px * var(--z));
+  width: 2px;
+  height: calc(12px * var(--z));
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--chart-other);
+  opacity: 0.8;
+}
+
+.peer-you {
+  top: 0;
+  width: 4px;
+  height: calc(16px * var(--z));
+  margin-left: -2px;
+  background: var(--accent);
+  opacity: 1;
+}
+
+.peer-legend {
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* simple range bar: track, likely band, best-guess tick, with 0 and 100 under the ends */
+.range-bar {
+  position: relative;
+  height: calc(40px * var(--z));
+  max-width: calc(520px * var(--z));
+}
+
+.range-bar-track {
+  position: absolute;
+  inset: calc(8px * var(--z)) 0 auto;
+  height: calc(10px * var(--z));
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.range-bar-band {
+  position: absolute;
+  top: calc(8px * var(--z));
+  height: calc(10px * var(--z));
+  border-radius: 2px;
+  background: var(--chart-band);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.range-bar-point {
+  position: absolute;
+  top: calc(4px * var(--z));
+  width: 4px;
+  height: calc(18px * var(--z));
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.range-bar-min,
+.range-bar-max {
+  position: absolute;
+  top: calc(23px * var(--z));
+  font-family: var(--mono);
+  font-size: calc(11px * var(--z));
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.range-bar-min {
+  left: 0;
+}
+
+.range-bar-max {
+  right: 0;
+}
+
+@media (max-width: 640px) {
+  .score-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .score-big {
+    font-size: calc(54px * var(--z));
+  }
+
+  .score-sentence {
+    font-size: calc(16.5px * var(--z));
+  }
+}
+
+/* =========================================================
+   Who AI recommends instead
+   ========================================================= */
+
+.who-lead {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-lg);
+  color: var(--text-h);
+}
+
+.who-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.who-row-top {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: 6px;
+}
+
+.who-name {
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+
+.who-row.is-self .who-name {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.who-count {
+  flex: none;
+  text-align: right;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.who-track {
+  height: calc(10px * var(--z));
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.who-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--chart-other);
+}
+
+.who-row.is-self .who-fill {
+  background: var(--chart-self);
+}
+
+.who-first {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* =========================================================
+   A real answer
+   ========================================================= */
+
+.answer-card {
+  margin: 0;
+}
+
+/* Source strip on top: which AI said it (and, in the Analytical view, the model). */
+.answer-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
+  padding-bottom: var(--space-3);
+  background: var(--rule) bottom center / var(--rule-w) 1px no-repeat;
+}
+
+.answer-model,
+.answer-run {
+  font-size: var(--fs-xs);
+  background: none;
+  padding: 0;
+  color: var(--muted);
+}
+
+.sample-label {
+  margin: 0 0 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sample-question {
+  margin: 0 0 var(--space-4);
+  padding: 2px 0 2px var(--space-3);
+  border-left: 3px solid var(--border-strong);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.sample-answer {
+  padding: var(--space-3) 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: calc(15px * var(--z));
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answer-card .sample-answer {
+  border-left: 2px solid var(--accent);
+}
+
+.sample-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.sample-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+/* =========================================================
+   Over time (TrendChart additions)
+   ========================================================= */
+
+.trend-single {
+  margin: 0;
+}
+
+.trend-one .trend-svg {
+  display: block;
+  max-width: calc(420px * var(--z));
+}
+
+.trend-svg:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.trend-break-dot {
+  fill: var(--warn);
+  stroke: var(--surface-solid);
+  stroke-width: 2;
+}
+
+.trend-tooltip-row {
+  margin: var(--space-2) 0 0;
+}
+
+/* =========================================================
+   Run line (RunPanel): "Run a new analysis · takes about 3 minutes" + a button; the choices wait
+   behind Options
+   ========================================================= */
+
+.dash-run {
+  padding: var(--card-pad-y) calc(var(--card-pad-x) + 2px);
+  scroll-margin-top: calc(var(--header-h) + var(--space-3));
+}
+
+.run-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+
+.run-line-text {
+  min-width: 0;
+}
+
+.run-title {
+  margin: 0;
+}
+
+.run-time {
+  margin: 2px 0 0;
+  font-size: var(--fs-sm);
+}
+
+.run-line-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.link-quiet.run-options-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* The choices: AI sources · thoroughness · questions. */
+.run-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 0.6fr);
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.run-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 400;
+}
+
+.run-field .eyebrow {
+  margin: 0;
+}
+
+.run-field select {
+  width: 100%;
+  font-weight: 400;
+}
+
+.run-models {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.run-qcount {
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  color: var(--text-h);
+  line-height: 1.1;
+}
+
+.run-edit {
+  align-self: flex-start;
+}
+
+.run-field .segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+.run-field .segmented button {
+  padding: 6px 8px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Three columns only fit once the depth buttons have room for "Standard" / "Thorough". */
+@media (max-width: 900px) {
+  .run-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .run-field .segmented button,
+  .link-quiet.run-options-toggle {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Long names keep their line; the count moves under them instead of splitting the name. */
+  .who-row-top {
+    flex-wrap: wrap;
+    gap: 2px var(--space-3);
+  }
+
+  .who-count {
+    flex: 1 1 auto;
+  }
+}
+
+/* Analytical view: questions × samples × AIs = API calls. */
+.run-math {
+  margin: var(--space-4) 0 var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.run-math b {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.run-math i {
+  font-style: normal;
+  color: var(--muted);
+  padding: 0 2px;
+}
+
+.run-math-total {
+  color: var(--accent-text) !important;
+}
+
+.run-note {
+  margin: var(--space-3) 0 0;
+}
+
+.run-tech {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.run-live-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.run-live-count {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.run-ais {
+  list-style: none;
+  margin: var(--space-4) 0 var(--space-3);
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.run-ai {
+  padding: 10px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.run-ai-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: 6px;
+}
+
+.run-ai-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+
+.run-ai-count {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.run-ai-state {
+  margin: 6px 0 0;
+  font-size: calc(14px * var(--z));
+}
+
+.run-ai-state.state-waiting {
+  color: var(--warn);
+}
+
+.run-ai-state.state-done {
+  color: var(--ok);
+}
+
+.run-ai-state.state-skipped {
+  color: var(--muted);
+}
+
+.run-ai-skipped .progress-bar {
+  background: var(--muted);
+}
+
+.run-live > .run-actions {
+  margin-top: var(--space-3);
+}
+
+.run-confirm {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--err-border);
+  border-radius: var(--radius);
+  background: var(--err-bg);
+}
+
+.run-confirm p {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.run-result {
+  margin: var(--space-4) 0 0;
+}
+
+@media (max-width: 640px) {
+  .run-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .run-line-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* =========================================================
+   Deeper numbers (Analytical view)
+   ========================================================= */
+
+.dash-sub {
+  margin: var(--space-5) 0 var(--space-2);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.dash-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(140px * var(--z)), 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-3) 0 0;
+}
+
+.dash-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dash-facts code {
+  font-size: calc(12px * var(--z));
+}
+
+.metric-outof {
+  font-size: 0.4em;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.provider-id {
+  display: table;
+  margin-top: 2px;
+  font-size: calc(11px * var(--z));
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.table th[scope="row"] {
+  background: none;
+  color: var(--text-h);
+  font-size: calc(14.5px * var(--z));
+}
+
+/* Per-AI table on phones: each row becomes a small block (AI name + coverage %, the bar across the
+   full width, then the two counts with their labels) instead of a table that scrolls sideways. The
+   header row stays in the DOM for screen readers. */
+@media (max-width: 640px) {
+  .provider-table,
+  .provider-table tbody {
+    display: block;
+  }
+
+  .provider-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .provider-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name pct"
+      "bar bar"
+      "answers mentions";
+    align-items: center;
+    gap: 6px var(--space-3);
+    padding: var(--card-pad-y) var(--card-pad-x);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .provider-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .provider-table th,
+  .provider-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .provider-table .pt-name {
+    grid-area: name;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .provider-table .provider-id {
+    white-space: normal;
+  }
+
+  .provider-table .pt-coverage,
+  .provider-table .bar-cell {
+    display: contents;
+  }
+
+  .provider-table .bar-track {
+    grid-area: bar;
+    width: 100%;
+    max-width: none;
+  }
+
+  .provider-table .bar-cell > .num {
+    grid-area: pct;
+    font-family: var(--mono);
+    font-size: calc(13.5px * var(--z));
+    color: var(--text-h);
+  }
+
+  .provider-table td.pt-count {
+    grid-area: answers;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .provider-table td.pt-count:last-child {
+    grid-area: mentions;
+    text-align: right;
+  }
+
+  .provider-table .pt-count::before {
+    content: attr(data-label) " ";
+    font-family: var(--sans);
+  }
+}
+
+/* =========================================================
+   Collapsible sections: the whole header row is the toggle, a plus that becomes a minus marks it
+   ========================================================= */
+
+.collapsible-title {
+  margin: 0;
+  display: block;
+}
+
+.collapsible-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+  padding: 0 0 var(--space-3);
+  border: 0;
+  background: var(--rule) bottom center / var(--rule-w) 1px no-repeat;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.collapsible-name {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--text-h);
+}
+
+.collapsible-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collapsible-head .disclosure-mark {
+  margin-left: auto;
+}
+
+.collapsible-body {
+  padding-top: var(--space-4);
+}
+
+.collapsible-body > .section-note {
+  margin-bottom: var(--space-5);
+}
+
+.collapsible-body > .card + .card {
+  margin-top: var(--space-3);
+}
+
+/* "Did it work?" — the impact ledger (metrics v2). */
+.impact-card {
+  margin-top: var(--space-4);
+}
+
+.impact-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.impact-row {
+  padding-top: var(--space-3);
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.impact-row:first-child {
+  padding-top: 0;
+  background: none;
+}
+
+.impact-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.impact-action {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.impact-row p {
+  margin: var(--space-1) 0 0;
+}
+
+.impact-checks {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.1em;
+}
+
+/* Analytical view: per-AI and head-to-head tables for the Visibility Index. */
+.v2-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.v2-table th,
+.v2-table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.v2-table td.num,
+.v2-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

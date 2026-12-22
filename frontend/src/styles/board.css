@@ -1,0 +1,901 @@
+/* Recommendation list: pages/brand/BoardModule.tsx + components/board/*.
+   Tokens only. Each status sets --tone (the card's status dot). Flat cards, text-chip filters with
+   an accent underline. Only colour / opacity fades, which the global reduced-motion rule covers;
+   the small press-scale on tappable chips is skipped under reduced motion. On phones (≤640) the
+   filters become swipeable lanes (RecLanes.tsx) and the status select a "Move to…" sheet — see the
+   end of this file. */
+
+.board-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.board-section > .read-more-btn {
+  align-self: flex-start;
+}
+
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-4);
+}
+
+.board-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.board-head .board-run {
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* "Not saved" notice when the saved board couldn't be loaded: quiet, not an alert. */
+.board-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.board-notice-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: var(--warn);
+}
+
+.board-notice .link-quiet {
+  font-size: var(--fs-sm);
+}
+
+/* ---------- filter bar: plain text, the active one underlined in the accent ---------- */
+
+.rec-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px clamp(18px, 2.4vw, 32px);
+  background: var(--rule) bottom left / var(--rule-w) 1px no-repeat;
+}
+
+.rec-filter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rec-filter:hover {
+    color: var(--text-h);
+  }
+}
+
+.rec-filter.is-active {
+  border-bottom-color: var(--accent);
+  color: var(--text-h);
+}
+
+.rec-filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rec-filter-count {
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.rec-filter-empty {
+  margin: 0;
+  padding: var(--space-4) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.rec-filter-empty .link-quiet {
+  font-size: var(--fs-sm);
+}
+
+/* ---------- the grid: cards side by side, highest priority first ---------- */
+
+.rec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(calc(320px * var(--z)), 100%), 1fr));
+  gap: var(--card-gap);
+  align-items: stretch; /* every card in a row is as tall as the tallest */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+
+/* ---------- cards: the flat .card, denser ---------- */
+
+.rec-card {
+  --tone: var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--card-pad-y) var(--card-pad-x);
+  transition:
+    border-color var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rec-card:hover {
+    border-color: var(--line-strong);
+  }
+}
+
+.rec-card[data-status="saved"],
+.rec-move-row[data-status="saved"] {
+  --tone: var(--line-strong);
+}
+
+.rec-card[data-status="in_progress"],
+.rec-move-row[data-status="in_progress"] {
+  --tone: var(--rate-mid);
+}
+
+.rec-card[data-status="done"],
+.rec-move-row[data-status="done"] {
+  --tone: var(--rate-high);
+}
+
+.rec-card[data-status="rejected"],
+.rec-move-row[data-status="rejected"] {
+  --tone: var(--muted);
+}
+
+/* Decided cards step back (desaturated, flat); hovering or focusing one brings it forward again.
+   Opacity stays high enough that their small muted text still meets 4.5:1. */
+.rec-card[data-status="done"],
+.rec-card[data-status="rejected"] {
+  opacity: 0.86;
+  filter: saturate(0.35);
+}
+
+.rec-card[data-status="rejected"] .rec-card-title {
+  color: var(--muted);
+}
+
+/* Resolved in the latest run: faded. */
+.rec-card.is-resolved {
+  opacity: 0.8;
+  filter: saturate(0.35);
+}
+
+.rec-card:is([data-status="done"], [data-status="rejected"], .is-resolved):is(:hover, :focus-within) {
+  opacity: 1;
+  filter: none;
+}
+
+.rec-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rec-card .rec-what {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.rec-card-title {
+  margin: -4px 0 0;
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: calc(15.5px * var(--z));
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text-h);
+  text-wrap: pretty;
+  /* Same size for every card: long titles end in an ellipsis (the full text is in the title attr). */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* No hover on touch screens to reveal the full title, so show all of it. */
+@media (max-width: 640px) {
+  .rec-card-title {
+    display: block;
+    -webkit-line-clamp: unset;
+    line-clamp: none;
+  }
+}
+
+.rec-card-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* Plain facts: Why · What it could change, then one quiet line: Effort · Seen in n answers. */
+.rec-facts {
+  display: grid;
+  align-content: start;
+  flex: 1; /* soaks up spare height so the buttons below line up across cards */
+  gap: 10px;
+  margin: 0;
+  padding-top: 10px;
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.rec-fact {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.rec-fact dt {
+  margin: 0;
+}
+
+.rec-fact dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-h);
+}
+
+.rec-fact dd.rec-why-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.rec-fact dd.rec-gain {
+  display: block;
+}
+
+.rec-gain.is-points,
+.rec-gain.is-small {
+  font-weight: 600;
+  color: var(--rate-high);
+}
+
+.rec-gain:is(.is-flat, .is-notScored) {
+  color: var(--muted);
+}
+
+.rec-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-4);
+  margin: 0;
+}
+
+.rec-meta dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+/* Tooltips anchor to their row (or the cap line), not the tiny marker, so they stay inside the
+   card and never overflow a phone screen. */
+.rec-fact,
+.board-cap {
+  position: relative;
+}
+
+.rec-fact .info-tip,
+.board-cap .info-tip {
+  position: static;
+}
+
+.rec-fact .info-tip-text,
+.board-cap .info-tip-text {
+  left: 0;
+  width: auto;
+  max-width: min(320px, 100%);
+  /* Left-anchored instead of centred; InfoTip's own `translate` does the rise and edge clamping. */
+  transform: none;
+}
+
+/* Analytical view: how many responses back it, ten ticks (10+ = full confidence). */
+.evidence-meter {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.evidence-meter i {
+  width: 3px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--surface-3);
+}
+
+.evidence-meter i.is-on {
+  background: var(--text-h);
+}
+
+.rec-evidence-count {
+  white-space: nowrap;
+}
+
+/* Three-step bar: how much work a suggestion takes. */
+.effort-meter {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.effort-meter i {
+  width: 5px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--surface-3);
+}
+
+.effort-meter i:nth-child(1),
+.effort-2 i:nth-child(2),
+.effort-3 i:nth-child(-n + 3) {
+  background: var(--text-h);
+}
+
+.rec-evidence {
+  color: var(--text-h);
+  font-size: var(--fs-xs);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+  transition: border-color var(--dur) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rec-evidence:hover {
+    border-bottom-color: var(--accent);
+  }
+}
+
+/* The one next step: full width, the card's clear call to action. */
+.rec-next {
+  width: 100%;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+/* Steps (and, in the Analytical view, the full reasoning), folded away. */
+.rec-more {
+  padding-top: 8px;
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.link-quiet.rec-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 3px;
+  font-size: var(--fs-sm);
+}
+
+.rec-more-body {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.rec-more-body p {
+  margin: 0 0 8px;
+}
+
+.rec-more-body .rec-more-label {
+  margin: 12px 0 4px;
+}
+
+.rec-more-body .rec-more-label:first-child {
+  margin-top: 0;
+}
+
+.rec-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding-left: 1.3em;
+}
+
+.rec-steps li::marker {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.rec-more-body .rec-drafted {
+  margin: 8px 0 0;
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+
+/* Technical details: Analytical view only. */
+.rec-tech {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+}
+
+.rec-tech > .eyebrow {
+  margin: 0;
+}
+
+.rec-tech-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rec-trace {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rec-trace:hover {
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+}
+
+.rec-tech-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.rec-tech-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+
+.rec-tech-list dt {
+  color: var(--muted);
+}
+
+.rec-tech-list dd {
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+
+.rec-tech-list code {
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+}
+
+/* Status: a compact chip — the tone dot over a borderless native select. */
+.rec-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.rec-status {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  /* Shrink with a narrow card instead of pushing past its edge (long status labels, hi/mr). */
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rec-status select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.rec-status-dot {
+  position: absolute;
+  left: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+  pointer-events: none;
+}
+
+.rec-status select {
+  max-width: 100%;
+  height: 28px;
+  padding: 2px 26px 2px 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--text-h);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rec-status select:hover {
+    border-color: var(--line-strong);
+  }
+}
+
+.link-quiet.rec-remove {
+  font-size: var(--fs-xs);
+}
+
+/* ---------- empty board ---------- */
+
+.board-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.board-empty-state h2 {
+  margin: 0;
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: var(--fs-xl);
+}
+
+.board-empty-state p {
+  max-width: 60ch;
+  margin: 0 0 var(--space-2);
+}
+
+/* ---------- module frame: "How this works", the cap line, failure and loading states ---------- */
+
+.board-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.rec-how.is-open {
+  padding-bottom: var(--space-3);
+  background: var(--rule) bottom center / var(--rule-w) 1px no-repeat;
+}
+
+.rec-how-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rec-how .rec-how-title {
+  margin: 0;
+}
+
+.link-quiet.rec-how-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 2px;
+  font-size: var(--fs-sm);
+}
+
+.rec-how-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 12px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-how-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rec-how-num {
+  flex: none;
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: var(--fs-lg);
+  line-height: 1.2;
+  color: var(--accent-text);
+}
+
+.rec-how-step {
+  margin: 2px 0 2px;
+  font-family: var(--display);
+  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-h);
+}
+
+.rec-how-body {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .rec-how-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+.board-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.board-failed {
+  border-color: var(--warn-border);
+}
+
+.board-failed-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-failed-detail {
+  margin: 0;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.rec-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--card-gap);
+}
+
+.rec-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 250px;
+  padding: var(--card-pad-y) var(--card-pad-x);
+}
+
+.rec-skeleton-card > span {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-xs);
+  background:
+    linear-gradient(100deg, transparent 30%, var(--surface-2) 50%, transparent 70%) 0 0 / 250% 100%,
+    var(--surface-3);
+  animation: shimmer 1.4s linear infinite;
+}
+
+.rec-skeleton-card > span:nth-child(1) {
+  width: 30%;
+}
+
+.rec-skeleton-card > span:nth-child(2) {
+  width: 85%;
+  height: 20px;
+}
+
+.rec-skeleton-card > span:nth-child(3),
+.rec-skeleton-card > span:nth-child(4) {
+  width: 95%;
+}
+
+.rec-skeleton-card > span:nth-child(5) {
+  width: 100%;
+  height: 36px;
+  margin-top: auto;
+  border-radius: var(--radius-sm);
+}
+
+
+/* Press feedback on the tappable chips (no scale under reduced motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .rec-filter:active,
+  .rec-move:active {
+    transform: scale(0.96);
+  }
+}
+
+/* ---------- phones: swipeable status lanes (RecLanes.tsx) and the "Move to…" sheet ---------- */
+
+@media (max-width: 640px) {
+  .rec-card {
+    gap: 8px;
+  }
+
+  .rec-card-title {
+    font-size: var(--fs-md);
+  }
+
+  /* The filters as a sticky tab strip under the app header (--header-h, base.css), scrolling
+     sideways when they don't fit. */
+  .rec-tabs {
+    position: sticky;
+    top: var(--header-h);
+    z-index: 15;
+    flex-wrap: nowrap;
+    gap: 4px 22px;
+    padding: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    background:
+      var(--rule) bottom center / var(--rule-w) 1px no-repeat,
+      color-mix(in srgb, var(--bg) 86%, transparent);
+    backdrop-filter: var(--blur);
+    -webkit-backdrop-filter: var(--blur);
+  }
+
+  .rec-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rec-filter {
+    flex: none;
+    align-items: center;
+    min-height: 44px;
+    padding: 0;
+    white-space: nowrap;
+  }
+
+  /* One full-width lane per filter, side by side; RecLanes sets the height to the lane on screen
+     so a short lane doesn't leave the page scrolling into blank space. No inner vertical scroll. */
+  .rec-lanes {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-4);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .rec-lanes::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rec-lane {
+    flex: 0 0 100%;
+    min-width: 0;
+    /* a little room so the scroller doesn't clip the cards' edges and focus rings */
+    padding: 2px 2px 8px;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  /* The status chip that opens the "Move to…" sheet (replaces the 28px select). */
+  .rec-move {
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 12px 0 24px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-h);
+    font: inherit;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      border-color var(--dur-fast) var(--ease),
+      transform var(--dur-fast) var(--ease);
+  }
+
+  .rec-move:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .rec-move-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rec-move-caret {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    opacity: 0.7;
+  }
+
+  .rec-card-top {
+    min-width: 0;
+  }
+}
+
+/* The "Move to…" sheet (a <dialog> in the top layer, so these work outside the media query too). */
+.rec-move-for {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.rec-move-row {
+  --tone: var(--accent);
+}
+
+.rec-move-row[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.rec-move-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tone);
+}

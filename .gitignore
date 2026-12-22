@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[oc]
+*.egg-info/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Tracking-loop snapshots (backend/scripts/run_tracking_loop.py) — real collected data,
+# not source; not meant to be committed.
+backend/data/
+
+# OS
+.DS_Store
+
+.env.local
+.idea
+# Claude Code agent worktrees
+.claude/worktrees/

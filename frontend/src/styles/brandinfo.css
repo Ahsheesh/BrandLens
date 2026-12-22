@@ -1,0 +1,788 @@
+/* Details module: connected accounts, profile card (view + edit), coverage matrix and the
+   questions section frame; plus the hub's Details preview line and onboarding checklist. The questions editor's own rows/lists/badges reuse the existing q- and pg- prefixed
+   classes in pages.css and components.css unchanged — nothing here duplicates those. */
+
+/* Deep links (#accounts, #profile, #coverage, #questions — the old /questions route lands on
+   #questions): leave room for the sticky header. The heading takes focus on arrival; a
+   script-moved focus ring is only drawn for keyboard users. */
+.bi-anchor {
+  scroll-margin-top: calc(var(--header-h) + 14px);
+}
+
+/* Headings only take focus from script (arrival on a deep link, after a dialog closes) so screen
+   readers start there; they aren't controls, so no ring. */
+.bi-anchor h2[tabindex="-1"]:focus,
+.acc-card-name:focus {
+  outline: none;
+}
+
+/* ---------- profile: read view ---------- */
+
+.bi-profile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.bi-pilot-badge {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Identity / Competition / Customers, each a labelled group separated by an 80% hairline. */
+.bi-profile .bi-section + .bi-section {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.bi-section-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bi-fact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-4) var(--space-5);
+  margin: 0;
+}
+
+.bi-fact dt {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bi-fact dd {
+  margin: var(--space-1) 0 0;
+  color: var(--text-h);
+}
+
+.bi-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bi-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  color: var(--text-h);
+}
+
+/* Long-form fields (customer needs, target audience): full-width, one item per line — pills don't
+   fit whole sentences. A small tabular-numeral marker plus a hairline divider between rows. */
+.bi-longlist-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.bi-longlist-label {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.bi-longlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bi-longlist-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  line-height: 1.6;
+  color: var(--text-h);
+}
+
+.bi-longlist-item + .bi-longlist-item {
+  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
+}
+
+.bi-longlist-marker {
+  flex: 0 0 auto;
+  min-width: 1.5em;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.bi-longlist-text {
+  flex: 1 1 auto;
+}
+
+/* ---------- profile: edit form ---------- */
+
+.bi-edit-form .form-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.bi-edit-form .alert {
+  margin-top: var(--space-3);
+}
+
+/* ---------- coverage matrix ---------- */
+
+/* The frame holds the right-edge fade (the grid itself scrolls, so the fade can't live on it). */
+.bi-coverage-frame {
+  position: relative;
+}
+
+.bi-coverage-frame::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 28px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: linear-gradient(to right, transparent, var(--surface-solid));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.bi-coverage-frame.has-more::after {
+  opacity: 1;
+}
+
+/* Sideways scroll on narrow screens: the intent column stays pinned (scroll-padding keeps snapped
+   city columns clear of it; 9rem is its minimum width, which it has whenever the grid scrolls). */
+.bi-coverage-grid {
+  display: grid;
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 9rem;
+}
+
+.bi-coverage-grid:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.bi-coverage-row {
+  display: contents;
+}
+
+.bi-coverage-cell {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-solid);
+  font-size: var(--fs-sm);
+}
+
+.bi-coverage-corner {
+  background: var(--surface-2);
+}
+
+.bi-coverage-colhead,
+.bi-coverage-rowhead {
+  background: var(--surface-2);
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+/* Pinned first column; a 1px shadow stands in for the grid gap the scrolled cells pass under. */
+.bi-coverage-corner,
+.bi-coverage-rowhead {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: 1px 0 0 var(--border);
+}
+
+.bi-coverage-colhead {
+  justify-content: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  scroll-snap-align: start;
+}
+
+.bi-coverage-count {
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* Blind spot: a zero cell, highlighted with the app's warning tone (not an alarm — for most
+   intents a zero city cell is normal; see coverageMatrix.ts). */
+.bi-coverage-count.is-blind {
+  background: color-mix(in srgb, var(--warn) 10%, var(--surface-solid));
+  color: var(--muted);
+}
+
+.bi-coverage-note {
+  margin: var(--space-2) 0 0;
+}
+
+@media (max-width: 640px) {
+  .bi-coverage-cell {
+    padding: var(--space-1) var(--space-2);
+  }
+}
+
+/* =========================================================
+   Connected accounts
+   ========================================================= */
+
+.acc-count {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.acc-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--ok-border);
+  border-radius: var(--radius-sm);
+  background: var(--ok-bg);
+}
+
+.acc-offer p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-h);
+}
+
+.acc-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.acc-offer-actions .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+.acc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(300px * var(--z))), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acc-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--card-pad-y) var(--card-pad-x);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+}
+
+/* Icon | name | status. A long status ("Waiting for approval") wraps the name, never drops
+   below it on its own line. */
+.acc-card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.acc-card-head .acc-pill {
+  justify-self: end;
+  text-align: end;
+}
+
+.acc-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-h);
+}
+
+.acc-card-name {
+  margin: 0;
+  font-family: var(--display);
+  word-spacing: normal;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.acc-pill {
+  margin-left: auto;
+}
+
+.acc-card-line {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.acc-card-sub {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.acc-card-sub.is-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.acc-card-sub a {
+  color: var(--accent-text);
+  font-family: var(--mono);
+}
+
+.acc-tech strong {
+  font-weight: 600;
+}
+
+.acc-tech p {
+  margin: var(--space-1) 0 0;
+}
+
+.acc-busy {
+  color: var(--text);
+}
+
+.acc-note {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.acc-note-ok {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.acc-note-err {
+  border-color: var(--err-border);
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.acc-note-close {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: inherit;
+}
+
+.acc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.acc-disconnect {
+  margin-left: auto;
+}
+
+/* ---------- dialogs (manual entry, picker, disconnect, admin token) ---------- */
+
+.acc-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.acc-form p {
+  margin: 0;
+}
+
+.acc-form .field input {
+  font-family: var(--mono);
+}
+
+.acc-howto {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.acc-howto-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-h);
+  text-align: left;
+  cursor: pointer;
+}
+
+.acc-howto ol {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--space-3));
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.acc-howto li + li {
+  margin-top: var(--space-1);
+}
+
+.acc-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.acc-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .acc-choice:hover {
+    background: var(--surface-2);
+  }
+}
+
+.acc-choice.is-picked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.acc-choice input {
+  accent-color: var(--accent);
+}
+
+.acc-choice-name {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.acc-choice-kind {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .bi-anchor .module-section-head {
+    flex-wrap: wrap;
+  }
+}
+
+/* Phones: finger-sized picker rows, and a little press feedback on them. */
+@media (max-width: 640px) {
+  .acc-choice {
+    min-height: 48px;
+  }
+}
+
+.acc-choice:active {
+  background: var(--surface-2);
+}
+
+/* =========================================================
+   Hub: Details preview line + onboarding checklist
+   ========================================================= */
+
+.hub-pv-accounts {
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
+.hub-pv-accounts::before {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: var(--border-strong);
+}
+
+.hub-pv-accounts.is-on::before {
+  background: var(--ok-dot);
+}
+
+/* Same width as the hub stage below it (hub.css .hub-stage), so the edges line up. */
+.ob {
+  --ob-w: min(1240px, calc(100vw - 2 * var(--gutter)));
+  display: flex;
+  flex-direction: column;
+  width: var(--ob-w);
+  margin-inline: calc((100% - var(--ob-w)) / 2);
+  /* Never roomier than the card-pad tokens (which shrink on phones). */
+  padding: min(var(--space-3), var(--card-pad-y)) min(var(--space-4), var(--card-pad-x));
+}
+
+.ob-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ob-title {
+  margin: 0;
+  font-family: var(--display);
+  word-spacing: normal;
+  font-size: var(--fs-md);
+  color: var(--text-h);
+}
+
+.ob-progress {
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.ob-meter {
+  flex: 0 1 140px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+
+/* Filled by scaleX (set inline from the done count), so the fill animates on the compositor. */
+.ob-meter span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ok-dot);
+  transform-origin: left;
+  transition: transform var(--dur-slow) var(--ease);
+}
+
+.ob-next {
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.ob-all-done {
+  color: var(--ok);
+}
+
+.ob-toggle,
+.ob-hide {
+  font-size: var(--fs-sm);
+}
+
+/* .ob prefix: ui.css (later) gives .link-quiet display: inline. */
+.ob .ob-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.ob-steps {
+  display: grid;
+  margin-top: var(--space-2);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.ob-link:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ob-link:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+  }
+}
+
+.ob-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.ob-step.is-done .ob-link {
+  color: var(--muted);
+}
+
+.ob-step.is-done .ob-mark {
+  border-color: var(--ok);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.ob-step.is-current .ob-link {
+  border-color: var(--accent);
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.ob-step.is-current .ob-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ob-hint {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.ob.is-complete .ob-hint {
+  color: var(--ok);
+}
+
+@media (max-width: 1100px) {
+  .ob-link {
+    font-size: var(--fs-xs);
+  }
+}
+
+@media (max-width: 900px) {
+  .ob {
+    --ob-w: 100%;
+  }
+}
+
+/* Phones: numbered dots in a row; only the next step keeps its label (every step keeps its full
+   name for screen readers). */
+@media (max-width: 640px) {
+  .ob-meter {
+    display: none;
+  }
+
+  /* Row 1: title, progress, Hide. Row 2: the next step, the steps toggle. */
+  .ob .ob-hide {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .ob-next {
+    order: 2;
+  }
+
+  .ob .ob-toggle {
+    order: 3;
+  }
+
+  .ob-steps {
+    display: flex;
+  }
+
+  .ob-step:not(.is-current) .ob-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ob-step.is-current {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .ob-step:not(.is-current) .ob-link {
+    padding: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-meter span,
+  .ob-link {
+    transition: none;
+  }
+}
