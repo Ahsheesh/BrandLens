@@ -9,6 +9,7 @@ from app.analysis.validation import (
     consensus_labels,
     kappa_band,
     precision_recall_f1,
+    wilson_interval,
 )
 
 # ---------------------------------------------------------------------------
@@ -218,3 +219,26 @@ def test_kappa_matches_math_isnan_never_for_normal_cases():
     labels_a, labels_b = _expand(both_yes=10, a_yes_b_no=2, a_no_b_yes=3, both_no=5)
     result = cohens_kappa(labels_a, labels_b)
     assert not math.isnan(result.kappa)
+
+
+# ---------------------------------------------------------------------------
+# wilson_interval
+# ---------------------------------------------------------------------------
+
+
+def test_wilson_interval_matches_published_values():
+    # Newcombe (1998), Table I, Wilson score method without continuity correction.
+    assert wilson_interval(81, 263) == pytest.approx((0.2553, 0.3662), abs=1e-4)
+    assert wilson_interval(15, 148) == pytest.approx((0.0624, 0.1605), abs=1e-4)
+    assert wilson_interval(0, 20) == pytest.approx((0.0, 0.1611), abs=1e-4)
+
+
+def test_wilson_interval_is_not_a_point_at_100_percent():
+    low, high = wilson_interval(20, 20)
+    assert high == 1.0 and 0.83 < low < 0.85
+
+
+@pytest.mark.parametrize(("hits", "total"), [(0, 0), (3, 2), (-1, 5)])
+def test_wilson_interval_rejects_impossible_counts(hits, total):
+    with pytest.raises(ValueError):
+        wilson_interval(hits, total)

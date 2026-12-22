@@ -73,6 +73,21 @@ def precision_recall_f1(predicted: Sequence[bool], gold: Sequence[bool]) -> Prec
     )
 
 
+_Z_95 = 1.959963984540054
+
+
+def wilson_interval(hits: int, total: int) -> tuple[float, float]:
+    """95% Wilson score interval for a proportion. Unlike the plain normal interval it stays
+    honest at 0% and 100% (20 out of 20 gives 0.84-1.00, not 1.00-1.00). It treats rows as
+    independent; rows from one answer are mildly related, so read it as slightly too narrow."""
+    if total <= 0 or not 0 <= hits <= total:
+        raise ValueError(f"need 0 <= hits <= total and total > 0 (got {hits}/{total})")
+    p, z2 = hits / total, _Z_95**2
+    centre = (p + z2 / (2 * total)) / (1 + z2 / total)
+    half = _Z_95 * math.sqrt(p * (1 - p) / total + z2 / (4 * total * total)) / (1 + z2 / total)
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
 # ---------------------------------------------------------------------------
 # Cohen's kappa
 # ---------------------------------------------------------------------------
