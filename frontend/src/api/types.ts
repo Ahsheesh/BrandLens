@@ -47,6 +47,11 @@ export interface ProviderUsage {
   tokens_known_runs: number;
   calls_today: number;
   tokens_today: number;
+  /** Campaign image requests; not part of `calls`. */
+  image_calls: number;
+  /** List-price cost of `priced_answers` answers, not a bill; null when no price is known. */
+  cost_usd: number | null;
+  priced_answers: number;
   avg_latency_ms: number | null;
   last_used_at: string | null;
   free_tier: { requests_per_day: number | null; tokens_per_day: number | null; note: string } | null;
@@ -95,6 +100,50 @@ export interface Job {
   kind?: "analysis" | "campaign";
   /** The campaign being drafted when kind === "campaign". */
   campaign_id?: string | null;
+}
+
+export type Cadence = "daily" | "weekly";
+
+export interface ScheduleRequest {
+  cadence: Cadence;
+  /** 0 = Monday to 6 = Sunday; ignored when daily. */
+  weekday: number;
+  /** 0 to 23 in `timezone`. */
+  hour: number;
+  timezone: string;
+  providers: string;
+  samples: number;
+  enabled: boolean;
+}
+
+/** A brand's recurring run (AC-8). */
+export interface Schedule extends ScheduleRequest {
+  brand_key: string;
+  /** The AIs `providers` means right now; empty when unavailable. */
+  resolved_providers: string[];
+  live: boolean;
+  requests_per_run: number;
+  next_run_at: string | null;
+  last_due_at: string | null;
+  last_outcome: "started" | "skipped_busy" | "skipped_providers" | "skipped_quota" | null;
+  last_job_id: string | null;
+  last_status: JobStatus | null;
+}
+
+/** One AI's requests in a run, from the request log. */
+export interface CallSummary {
+  provider_id: string;
+  label: string;
+  models: string[];
+  requests: number;
+  answered: number;
+  retries: number;
+  errors: Record<string, number>;
+  total_tokens: number;
+  cost_usd: number | null;
+  unpriced: number;
+  median_latency_ms: number | null;
+  max_latency_ms: number | null;
 }
 
 export interface StartRunRequest {

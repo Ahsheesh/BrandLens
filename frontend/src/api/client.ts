@@ -1,4 +1,7 @@
 import type {
+  CallSummary,
+  Schedule,
+  ScheduleRequest,
   ProviderUsage,
   AccountStatus,
   BoardState,
@@ -240,6 +243,21 @@ export function cancelJob(jobId: string): Promise<Job> {
 /** Skip one provider's remaining calls, or (null) every remaining call and score what was collected. */
 export function skipJob(jobId: string, providerId: string | null): Promise<Job> {
   return lockable("POST", `/jobs/${b(jobId)}/skip`, { provider_id: providerId });
+}
+
+/** The brand's recurring run, or null when it has none. */
+export function getSchedule(brandKey: string): Promise<Schedule | null> {
+  return getJson(`/brands/${b(brandKey)}/schedule`);
+}
+
+export function saveSchedule(brandKey: string, body: ScheduleRequest): Promise<Schedule> {
+  return lockable("PUT", `/brands/${b(brandKey)}/schedule`, body);
+}
+
+/** Per AI: requests, retries, errors, latency and list-price cost of one run. */
+export async function getRunCalls(brandKey: string, runId: string): Promise<CallSummary[]> {
+  const res = await getJson<{ summary: CallSummary[] }>(`/brands/${b(brandKey)}/snapshots/${b(runId)}/calls`);
+  return res.summary;
 }
 
 export function getQuestions(brandKey: string): Promise<QuestionSet> {

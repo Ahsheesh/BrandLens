@@ -5,6 +5,8 @@ import { MetricCards } from "../../components/MetricCards";
 import { ModuleShell } from "../../components/module/ModuleShell";
 import { ProviderTable } from "../../components/ProviderTable";
 import { RunPanel } from "../../components/RunPanel";
+import { RunRequests } from "../../components/RunRequests";
+import { SchedulePanel } from "../../components/SchedulePanel";
 import { TrendChart } from "../../components/TrendChart";
 import { usePublishMarkers } from "../../components/campaign/usePublishMarkers";
 import { HonestyBanners } from "../../components/dashboard/Banners";
@@ -76,6 +78,7 @@ export function AnalysisModule() {
           </div>
         )}
         <RunPanel brandKey={brandKey} providers={providers} questions={questions} hasData={!!snapshot} onComplete={reload} />
+        <SchedulePanel brandKey={brandKey} providers={providers} questions={questions} />
       </div>
 
       {snapshot && <ImpactCard brandKey={brandKey} version={snapshot.run_id} entities={snapshot.entities} />}
@@ -150,6 +153,8 @@ export function AnalysisModule() {
               <div className="card card-flush">
                 <ProviderTable providers={snapshot.analysis_result.per_provider_coverage ?? []} labelOf={labelOf} />
               </div>
+
+              <RunRequests key={snapshot.run_id} brandKey={brandKey} runId={snapshot.run_id} />
             </CollapsibleSection>
           </Details>
         </>

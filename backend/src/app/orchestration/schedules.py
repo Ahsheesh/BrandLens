@@ -85,6 +85,12 @@ def build_schedule(
         raise ValueError(f"Unknown time zone {timezone!r}") from exc
     due = next_run(cadence, hour=hour, weekday=weekday, timezone=timezone, after=now)
     previous = previous or {}
+    try:
+        live = is_live(scheduled_provider_ids(providers))
+    except ValueError:
+        if enabled:
+            raise
+        live = previous.get("live", False)  # turning a schedule off must work when its AIs are gone
     return {
         "brand_key": brand_key,
         "enabled": enabled,
@@ -94,7 +100,7 @@ def build_schedule(
         "timezone": timezone,
         "providers": (providers or "auto").strip().lower(),
         "samples": samples,
-        "live": is_live(scheduled_provider_ids(providers)),
+        "live": live,
         "next_run_at": due.isoformat() if enabled else None,
         "last_due_at": previous.get("last_due_at"),
         "last_job_id": previous.get("last_job_id"),
