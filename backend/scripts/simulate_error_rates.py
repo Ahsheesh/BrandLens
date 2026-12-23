@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from app.analysis.matching import match
-from app.analysis.stats import MDE_FACTOR, paired_summary
+from app.analysis.stats import mde, paired_summary
 from app.analysis.visibility import MetricConfig, visibility_metrics
 
 QUESTIONS = 17  # what a pilot brand has
@@ -65,30 +65,30 @@ def false_alarms(brand: str, trials: int) -> str:
     return f"false alarms, {brand} brand: rose/fell {firm / trials:.1%}, leaning {leaning / trials:.1%}"
 
 
-def power_on_runs(multiple: float, trials: int) -> str:
-    """A real rise of `multiple` x the MDE implied by the simulated brand's true answer noise."""
-    rng = random.Random(int(multiple * 100))
+def power_on_runs(questions: int, trials: int) -> str:
+    """A real rise of exactly the MDE implied by the simulated brand's true answer noise."""
+    rng = random.Random(questions)
     detected = 0
     answers = len(PROVIDERS) * SAMPLES
     for t in range(trials):
-        rates = [rng.uniform(0.0, 0.4) for _ in range(QUESTIONS)]
+        rates = [rng.uniform(0.0, 0.4) for _ in range(questions)]
         variance = statistics.fmean(2 * (100 * WEIGHT) ** 2 * p * (1 - p) / answers for p in rates)
-        rise = multiple * MDE_FACTOR * math.sqrt(variance / QUESTIONS)
+        rise = mde(math.sqrt(variance), questions) or 0.0
         before, after = simulate_run(rates, rng), simulate_run(rates, rng, rise / (100 * WEIGHT))
         result = match(before, after, "self", seed_basis=str(t), n_bootstrap=N_BOOTSTRAP)
         detected += result["verdict"] == "rose_after"
-    return f"power, simulated runs, rise of {multiple:g} x MDE: {detected / trials:.1%}"
+    return f"power, simulated runs, {questions} questions, rise of 1 x MDE: {detected / trials:.1%}"
 
 
-def power_ideal(questions: int, multiple: float, trials: int) -> str:
+def power_ideal(questions: int, trials: int) -> str:
     """The same test on normal differences whose spread is known exactly: the formula's best case."""
     rng = random.Random(questions)
-    rise = multiple * MDE_FACTOR / math.sqrt(questions)
+    rise = mde(1.0, questions) or 0.0
     detected = 0
     for _ in range(trials):
         diffs = [rng.gauss(rise, 1.0) for _ in range(questions)]
         detected += paired_summary(diffs, rng, N_BOOTSTRAP)["ci95"][0] > 0
-    return f"power, ideal differences, {questions} questions, rise of {multiple:g} x MDE: {detected / trials:.1%}"
+    return f"power, ideal differences, {questions} questions, rise of 1 x MDE: {detected / trials:.1%}"
 
 
 def interval_coverage(brand: str, trials: int) -> str:
@@ -121,8 +121,8 @@ def main() -> int:
     with ProcessPoolExecutor() as pool:
         jobs = [
             *(pool.submit(false_alarms, brand, trials) for brand in BRANDS),
-            *(pool.submit(power_on_runs, multiple, trials) for multiple in (1, 1.25, 1.5)),
-            *(pool.submit(power_ideal, n, 1, trials) for n in (4, 8, 17)),
+            *(pool.submit(power_on_runs, n, trials) for n in (4, 6, 8, 17, 33)),
+            *(pool.submit(power_ideal, n, trials) for n in (4, 8, 17)),
             *(pool.submit(interval_coverage, brand, trials) for brand in BRANDS),
         ]
         for job in jobs:
