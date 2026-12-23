@@ -29,6 +29,7 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -147,17 +148,20 @@ def _brand(brand_key: str) -> Any:
 
 def suggestion_key(action: str, gap: dict[str, Any]) -> str:
     """The board's stable card key, `action|competitor_id` (competitor empty when none) — the
-    same rule as the frontend's `suggestionKey` (components/dashboard/helpers.ts)."""
-    comp = (gap.get("detail") or {}).get("competitor_id")
+    same rule as the frontend's `suggestionKey` (components/dashboard/helpers.ts). A Source Map suggestion has its page in
+    that place; it is not on the board (see `_set_board_column`)."""
+    detail = gap.get("detail") or {}
+    comp = detail.get("competitor_id") or detail.get("page_id")
     return f"{action}|{comp if isinstance(comp, str) else ''}"
 
 
 def find_recommendation(brand_key: str, recommendation_id: str) -> tuple[dict, dict, dict]:
-    """(recommendation, gap, entities) from the newest snapshot that contains the recommendation.
-    RecommendationNotFound if no stored snapshot has it."""
+    """(recommendation, gap, entities) from the newest run, or else the newest source check, that
+    contains the recommendation. RecommendationNotFound if none has it."""
+    from app.tracking import source_store
     from app.tracking import store as tracking_store
 
-    for snap in reversed(tracking_store.load_snapshots(brand_key)):
+    for snap in chain(reversed(tracking_store.load_snapshots(brand_key)), reversed(source_store.load_all(brand_key))):
         for rec in snap.get("recommendations") or []:
             if rec.get("recommendation_id") != recommendation_id:
                 continue
@@ -182,6 +186,8 @@ def _set_board_column(
     """Move the recommendation's board card (forwards only: callers pass `keep_if` for the columns
     it must never leave). The load-modify-save runs under the board's lock, so it can't drop a
     concurrent move. Never breaks the campaign flow on a board error."""
+    if key.startswith("get_listed_on_page|"):  # Source Map suggestions live on the map, not the board
+        return
     from app.tracking import board
 
     def move(cards: dict) -> dict | None:

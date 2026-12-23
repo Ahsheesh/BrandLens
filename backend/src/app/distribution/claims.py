@@ -112,6 +112,9 @@ _SUPERLATIVE_RE = re.compile(
 )
 _NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")  # lowest priority: whatever digits nothing else claimed
 
+# A web address is not a claim: a request to be added to example.in/best-10-cafes has to quote it.
+ADDRESS_RE = re.compile(r"https?://[^\s<>()\[\]]+", re.IGNORECASE)
+
 # Priority order: more specific numeric categories first, so e.g. "50%" is one "percentage" token,
 # not a "percentage" plus a leftover "number". Superlatives run alongside (disjoint alphabet mostly);
 # the bare number catch-all runs last and only picks up digits nothing else consumed.
@@ -130,10 +133,10 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 def extract_tokens(text: str) -> list[ClaimToken]:
     """Every numeric / temporal / superlative token in `text`, left to right, each character used
-    by at most one token (a higher-priority category wins the overlap)."""
+    by at most one token (a higher-priority category wins the overlap). Web addresses are skipped."""
     if not text:
         return []
-    consumed: list[tuple[int, int]] = []
+    consumed: list[tuple[int, int]] = [m.span() for m in ADDRESS_RE.finditer(text)]
 
     def overlaps(s: int, e: int) -> bool:
         return any(s < ce and e > cs for cs, ce in consumed)

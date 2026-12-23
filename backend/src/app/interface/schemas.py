@@ -345,8 +345,10 @@ class Job(BaseModel):
     run_id: str | None = None
     error: str | None = None
     providers: list[ProviderProgress] = Field(default_factory=list)
-    kind: Literal["analysis", "campaign"] = Field(
-        default="analysis", description='"analysis" = a tracking run; "campaign" = Campaign Studio drafting (copy + images)'
+    kind: Literal["analysis", "campaign", "source_check"] = Field(
+        default="analysis",
+        description='"analysis" = a tracking run; "campaign" = Campaign Studio drafting (copy + images); '
+        '"source_check" = a Source Map check (questions asked with web search on)',
     )
     campaign_id: str | None = Field(default=None, description='For kind "campaign": the campaign being drafted')
     trigger: Literal["manual", "schedule"] = Field(default="manual", description="What started a tracking run")
@@ -954,6 +956,96 @@ class CampaignOut(BaseModel):
     drafted_by: str = Field(default="", examples=["template", "gemini:gemini-3.1-flash-lite"])
     approved_at: str | None = None
     job_id: str | None = None
+
+
+# --------------------------------------------------------------------------- Source Map
+
+
+class SourceServiceOut(BaseModel):
+    provider_id: str
+    label: str
+    configured: bool = Field(description="Every key it needs is set")
+    live: bool = Field(description="False for the made-up practice data")
+    tested: bool = Field(description="False: we have not yet compared a real answer from it with how the app reads it")
+
+
+class SourceCheckRequest(BaseModel):
+    provider_id: str = Field(default="demo", description="A service id from `GET /source-services`")
+    samples: int = Field(default=1, ge=1, le=3, description="Times each question is asked")
+
+
+class SourcePageOut(_OpenModel):
+    page_id: str
+    url: str
+    title: str
+    influence: float = Field(description="0–1: share of a question's answers that cite the page, averaged over questions")
+    ci95: list[float] = Field(description="95% range of `influence` (Wilson, n = questions)")
+    questions_cited: int
+    question_count: int
+    observation_ids: list[str] = Field(description="The answers that cite it")
+    best_place: int = Field(description="Best place in the ranking its range allows; `worst_place` is the other end")
+    worst_place: int
+    status: Literal["names_you", "gap", "seen_once", "rival_page", "names_nobody", "partly_read", "unread"]
+    names_brand: bool
+    competitor_ids: list[str]
+    read_status: Literal["ok", "robots", "blocked", "unsupported", "failed", "not_read"]
+    http_status: int | None = None
+    excerpt: str = ""
+    gap_id: str | None = Field(description="Set exactly when `status` is \"gap\"")
+    recommendation_id: str | None = Field(description="Pass to `POST /brands/{brand_key}/campaigns` to start fixing it")
+
+
+class SourceCheckOut(_OpenModel):
+    check_id: str
+    brand_key: str
+    created_at: str
+    completed_at: str
+    status: Literal["completed", "partial"]
+    stopped_early: str | None
+    data_origin: Literal["live", "synthetic"]
+    provider_id: str
+    provider_label: str
+    provider_tested: bool
+    model_versions: list[str]
+    samples: int
+    counts: dict[str, int]
+    entities: dict[str, str]
+    pages: list[SourcePageOut]
+
+
+class SourceCheckSummary(BaseModel):
+    check_id: str
+    created_at: str
+    data_origin: Literal["live", "synthetic"]
+    provider_label: str
+
+
+class SourceMapResponse(BaseModel):
+    check: SourceCheckOut | None = Field(description="The check asked for, else the newest; null before the first one")
+    checks: list[SourceCheckSummary] = Field(description="Every stored check, newest first")
+    question_count: int = Field(description="Questions the next check would ask")
+
+
+class CitationOut(BaseModel):
+    page_id: str
+    url: str
+    title: str
+    start: int | None = Field(description="Where in `response_text` the page is cited; null when the service gave no position")
+    end: int | None
+
+
+class WrongFactOut(BaseModel):
+    fact: str = Field(description="Same keys as `FactCheck.fact`")
+    said: str = Field(description="The statement that conflicts with what the owner confirmed")
+    start: int = Field(description="The sentence or list item it comes from, as a span of `response_text`")
+    end: int
+
+
+class SourceAnswerOut(Observation):
+    citations: list[CitationOut]
+    wrong_facts: list[WrongFactOut] = Field(description="Checked against today's confirmed facts; empty when none are confirmed")
+    searches: int
+    unmapped_markers: int = Field(description="Citation marks that lead to no page address")
 
 
 class CreateCampaignRequest(BaseModel):

@@ -49,6 +49,8 @@ UPTAKE_PRIOR: dict[str, float] = {
     "add_attribute_claim": 0.15,
     "clarify_category_descriptor": 0.0,
     "correct_outdated_description": 0.0,
+    # Comes from the Source Map, which is measured outside the Visibility Index: no gain is claimed.
+    "get_listed_on_page": 0.0,
 }
 
 SCORED_GAP_TYPES = frozenset({"presence", "prominence", "competitive"})

@@ -99,11 +99,9 @@ export function gapNumbers(gap: Gap): [string, string][] {
   if (beat !== undefined) out.push(["Out-ranks brand", pct(beat)]);
   const dis = num(d, "disagreement_rate");
   if (dis !== undefined) out.push(["Disagreement", pct(dis)]);
-  const nonMentioning = num(d, "non_mentioning_count");
-  const dominant = num(d, "dominant_source_count");
-  if (nonMentioning !== undefined && dominant !== undefined) {
-    out.push(["Sources missing brand", `${nonMentioning}/${dominant}`]);
-  }
+  const cited = num(d, "questions_cited");
+  const asked = num(d, "question_count");
+  if (cited !== undefined && asked !== undefined) out.push(["Questions citing the page", `${cited}/${asked}`]);
   return out;
 }
 

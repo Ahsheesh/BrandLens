@@ -285,6 +285,8 @@ The frontend's Run panel re-attaches to a brand's active job via `GET /jobs?bran
 
 `GET /brands/{key}/runs` is a hidden alias of `/brands/{key}/snapshots` that the frontend client still uses.
 
+A `Job` has a `kind`: `analysis`, `campaign` or `source_check`.
+
 Metrics v2 routes: `GET /brands/{key}/compare?from=&to=` (matched comparison of two runs), `GET /brands/{key}/impact`
 (impact ledger with evaluations and calibrated
 priors; one verdict per entry from the first comparable run, `latest_reading` for newer ones, and status
@@ -307,6 +309,28 @@ change neither the content hash, the `comparability_key` nor any score. The snap
 against as `confirmed_facts` (absent on older runs), and the bundle verifier recomputes the comparison from them.
 A `representation` gap's `detail` carries `fact` (`location`, `hours`, `closed_days`, `price:<item>`, `service:<name>`),
 `wrong_count` and `stated_count`. `detect_gaps` takes the comparison as `fact_checks=`.
+
+Source Map (METRICS_v2 §12; separate from runs):
+
+| method | path | result |
+|--------|------|--------|
+| GET | `/source-services` | `[{provider_id, label, configured, live, tested}]`: `groq-search`, `tavily-groq`, `claude-search`, `openai-search` and the offline `demo`. Never keys |
+| POST | `/brands/{key}/source-map` | body `{provider_id: "demo", samples: 1 to 3}` → 202 `Job` with `kind: "source_check"`. Returns the brand's running one if there is one. Admin token for a live service when one is set; 422 with the reason (missing key, daily limit, no scorable question) |
+| GET | `/brands/{key}/source-map?check_id=` | `{check or null, checks[] newest first, question_count}`. Default: the newest check |
+| GET | `/brands/{key}/source-map/{check_id}/answers` | the answers, as raw observations plus `citations[{page_id, url, title, start, end}]`, `wrong_facts[{fact, said, start, end}]`, `searches`, `unmapped_markers` |
+
+A check: `{check_id, status: "completed" or "partial", data_origin, provider_id, provider_label, provider_tested,
+model_versions, samples, counts, entities, pages[]}`. A page: `{page_id, url, title, influence, ci95, questions_cited,
+question_count, observation_ids, best_place, worst_place, status, names_brand, competitor_ids, read_status, http_status,
+excerpt, gap_id, recommendation_id}`. `gap_id` and `recommendation_id` are set exactly when `status` is `gap`; the
+recommendation goes to `POST /brands/{key}/campaigns` like any other. Page text is not stored, only a 160-character excerpt.
+
+Stored in the `source_checks` table, or `DATA_DIR/source_checks/<brand_key>/<check_id>.json` with the answers in
+`<check_id>.answers.json`; deleting a brand removes them. A cancelled check saves nothing.
+
+Cited pages are untrusted addresses. `collection/sources/page_reader.py` is the only code that opens them: it obeys
+robots.txt, refuses private and reserved network addresses (checked again on every redirect), connects to the exact address
+it checked, and limits time and size. Use it for any other page the app has to read.
 
 CORS is open to `http://localhost:5173` and `http://localhost:8080`. The frontend reads its API base from `VITE_API_BASE`
 (default `/api`); nginx or the Vite proxy forward `/api/*` to the backend with the `/api` prefix stripped.

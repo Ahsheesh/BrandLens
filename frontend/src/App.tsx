@@ -19,6 +19,7 @@ import { BrandLayout, LegacyEvidenceRedirect, LegacyQuestionsRedirect } from "./
 import { DetailsModule } from "./pages/brand/DetailsModule";
 import { GapsModule } from "./pages/brand/GapsModule";
 import { HubPage } from "./pages/brand/HubPage";
+import { SourcesPage } from "./pages/brand/SourcesPage";
 
 // The landing and providers pages load on demand. The brand list, hub and modules are eager on
 // purpose: they navigate inside View Transitions (flushSync), and a lazy route would suspend
@@ -95,6 +96,7 @@ export default function App() {
                   <Route path="details" element={<DetailsModule />} />
                   <Route path="analysis" element={<AnalysisModule />} />
                   <Route path="gaps" element={<GapsModule />} />
+                  <Route path="sources" element={<SourcesPage />} />
                   <Route path="recommendations" element={<BoardModule />} />
                   <Route path="recommendations/:campaignId" element={<CampaignStudio />} />
                   <Route path="questions" element={<LegacyQuestionsRedirect />} />

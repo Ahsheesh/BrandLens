@@ -18,6 +18,7 @@ const ACTIONS = [
   "submit_to_directory",
   "seek_review_coverage",
   "pitch_listicle",
+  "get_listed_on_page",
   "faq_page",
   "community_answer",
   "comparison_page",

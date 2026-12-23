@@ -103,7 +103,7 @@ export function RunPanel({
     let cancelled = false;
     listJobs(brandKey)
       .then((jobs) => {
-        const active = jobs.filter((j) => !TERMINAL.has(j.status)).pop();
+        const active = jobs.filter((j) => (j.kind ?? "analysis") === "analysis" && !TERMINAL.has(j.status)).pop();
         if (!cancelled && active) setJob((current) => current ?? active);
       })
       .catch(() => {});

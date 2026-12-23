@@ -37,6 +37,11 @@ export function gapsHref(brandKey: string, opts: { runId?: string; refs?: string
   return brandHref(brandKey, "gaps") + (qs ? `?${qs}` : "");
 }
 
+/** The Source Map: a page of the Gaps module, optionally on one check. */
+export function sourcesHref(brandKey: string): string {
+  return `${brandHref(brandKey)}/sources`;
+}
+
 const cssIdent = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, "_");
 
 /** Shared view-transition-name: the brand list card, the hub's centre card (and back). */

@@ -221,7 +221,7 @@ export function gapFinding(
     case "source":
       return {
         key: "dashboard.why.source",
-        vars: { k: num(d, "non_mentioning_count") ?? 0, n: num(d, "dominant_source_count") ?? 0 },
+        vars: { k: num(d, "questions_cited") ?? 0, n: num(d, "question_count") ?? 0 },
       };
     default:
       return { key: "dashboard.why.unknown" };
@@ -268,10 +268,10 @@ export function gapNumberPairs(gap: Gap, t: TFunction, fmt: Formatter): [string,
   if (beat !== undefined) out.push([t("dashboard.gaps.num.beat"), pct(beat)]);
   const dis = num(d, "disagreement_rate");
   if (dis !== undefined) out.push([t("dashboard.gaps.num.disagree"), pct(dis)]);
-  const missing = num(d, "non_mentioning_count");
-  const dominant = num(d, "dominant_source_count");
-  if (missing !== undefined && dominant !== undefined) {
-    out.push([t("dashboard.gaps.num.sources"), `${fmt.number(missing)}/${fmt.number(dominant)}`]);
+  const cited = num(d, "questions_cited");
+  const asked = num(d, "question_count");
+  if (cited !== undefined && asked !== undefined) {
+    out.push([t("dashboard.gaps.num.sources"), `${fmt.number(cited)}/${fmt.number(asked)}`]);
   }
   return out;
 }

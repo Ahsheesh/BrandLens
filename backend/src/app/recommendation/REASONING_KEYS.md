@@ -46,8 +46,10 @@ English `reasoning` string.
 | `fact` | str | English name of that fact, e.g. `opening hours`, `price for vada pav` |
 | `wrong_count` | int | Brand-named answers that contradict the confirmed fact |
 | `stated_count` | int | Brand-named answers that state the fact at all |
-| `non_mentioning_count` | int | Dominant web/video sources that never mention the brand |
-| `dominant_source_count` | int | Dominant web/video sources for the category |
+| `page` | str | A web page's address without `https://` (Source Map gaps) |
+| `questions_cited` | int | Questions whose AI answers cited that page |
+| `question_count` | int | Questions that got an answer in that source check |
+| `competitors` | str | Names of the tracked competitors on that page, comma-separated |
 | `gap_type` | str | Raw gap type (only for `finding.generic`) |
 | `changed_count` | int | Answers changed in the simulation |
 | `closure_rank` | int | Rank the simulation assumes (3 for presence, 2 for prominence) |
@@ -95,7 +97,7 @@ uses the `_generic` finding keys.
 | `finding.representation` | `When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile.` | brand, disagreement_pct |
 | `finding.representation_conflicting` | `When asked about {brand} directly, {disagreement_pct}% of answers describe it inconsistently with its real profile, and the assistants disagree with each other.` | brand, disagreement_pct |
 | `finding.representation_fact` | `When asked about {brand} by name, {wrong_count} of the {stated_count} AI answers that state its {fact} get it wrong, compared with what you confirmed.` | brand, wrong_count, stated_count, fact |
-| `finding.source` | `{non_mentioning_count} of the {dominant_source_count} web/video sources that dominate this category never mention {brand}.` | non_mentioning_count, dominant_source_count, brand |
+| `finding.source_page` | `AI answers cited {page} for {questions_cited} of {question_count} questions. The page names {competitors} but not {brand}.` | page, questions_cited, question_count, competitors, brand |
 | `finding.generic` | `A {gap_type} gap was detected for {brand}.` | gap_type, brand |
 
 ## Action sentences (`reasoning_params.action_key`)
@@ -115,6 +117,7 @@ uses the `_generic` finding keys.
 | `action.pitch_listicle` | `Recommended: pitch {brand} for inclusion in 'best of' roundups and listicles for the category.` | brand |
 | `action.seek_review_coverage_provider` | `Recommended: get {brand} reviewed by bloggers, food/local guides or press in sources {provider} is likely to read.` | brand, provider |
 | `action.seek_review_coverage` | `Recommended: get {brand} reviewed by bloggers, food/local guides or press.` | brand |
+| `action.get_listed_on_page` | `Recommended: ask the people who run {page} to add {brand}.` | page, brand |
 | `action.community_answer` | `Recommended: answer real community questions (Reddit, Quora, local forums) where {brand} fits.` | brand |
 
 ## Impact sentences (`reasoning_params.assumption_key`)

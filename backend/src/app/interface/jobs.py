@@ -22,9 +22,11 @@ Job kinds: "analysis" (a tracking run, the default — everything above) and "ca
 (Campaign Studio generation: copy + images, `submit_task`). Each kind has its own FIFO queue
 and worker thread, so drafting a campaign never waits behind a multi-minute tracking run, while
 runs of the same kind still execute one at a time. A task reports simple progress stages through
-`on_progress(message, done, total)`; once started it always runs to completion (a late cancel is
-ignored, like the end of an analysis run), because a half-generated campaign is worse than a
-finished one the user can delete.
+`on_progress(message, done, total)`; once started a campaign always runs to completion (a late
+cancel is ignored, like the end of an analysis run), because a half-generated campaign is worse
+than a finished one the user can delete. "source_check" (the Source Map: questions asked with web
+search on, `submit_task` too) can take half an hour on a free plan, so it can be cancelled: it
+stops at the next progress report and saves nothing.
 
 Single-worker only: the queue and job list above live in this process's memory (the saved
 records are a restart-safety net, not a way to share state between workers), so
@@ -49,7 +51,8 @@ RunFn = Callable[..., dict]
 ProgressFn = Callable[[str, int, int], None]
 TaskFn = Callable[[ProgressFn], dict]
 
-JOB_KINDS = ("analysis", "campaign")
+JOB_KINDS = ("analysis", "campaign", "source_check")
+CANCELLABLE_KINDS = frozenset({"analysis", "source_check"})
 
 TERMINAL_STATUSES = frozenset({"completed", "partial", "failed", "cancelled", "interrupted"})
 MAX_FINISHED_JOBS = 100
@@ -233,7 +236,7 @@ class JobManager:
                 snapshot = self._copy(job)
                 self._prune_locked()
                 return snapshot
-            if job["status"] == "running" and job.get("kind", "analysis") == "analysis":
+            if job["status"] == "running" and job.get("kind", "analysis") in CANCELLABLE_KINDS:
                 self._cancel_requested.add(job_id)
                 job["message"] = "Cancelling after the current call…"
                 self._persist_locked(job_id, force=True)
@@ -378,11 +381,19 @@ class JobManager:
 
         def on_progress(message: str, done: int, total: int) -> None:
             with self._lock:
-                self._jobs[job_id].update(message=message, done=done, total=total)
+                if job_id in self._cancel_requested:  # only ever set for CANCELLABLE_KINDS
+                    raise JobCancelled
+                job = self._jobs[job_id]
+                if (job["message"], job["done"], job["total"]) == (message, done, total):
+                    return  # a source check reports twice a second while it waits; don't rewrite the record
+                job.update(message=message, done=done, total=total)
                 self._persist_locked(job_id, force=True)
 
         try:
             result = fn(on_progress) or {}
+        except JobCancelled:
+            self._finish(job_id, status="cancelled", message="Cancelled, nothing was saved")
+            return
         except Exception as exc:  # noqa: BLE001 - surface any failure on the job, never crash the worker
             self._finish(job_id, status="failed", message="Failed", error=f"{type(exc).__name__}: {exc}")
             return

@@ -190,7 +190,9 @@ def compose(variant: Variant) -> str:
 
 
 def _old_claim_matches(text: str) -> list[tuple[str, str]]:
-    """(label, matched substring) for every _CLAIM_PATTERNS hit — claims no profile can ever back."""
+    """(label, matched substring) for every _CLAIM_PATTERNS hit — claims no profile can ever back.
+    Web addresses are skipped: quoting a page's address claims nothing."""
+    text = claimcheck.ADDRESS_RE.sub(" ", text)
     found: list[tuple[str, str]] = []
     for pattern, label in _CLAIMS:
         m = pattern.search(text)
@@ -579,6 +581,23 @@ def _listing(facts: BrandFacts) -> Deliverable:
     return Deliverable(kind="listing", title=f"Listing: {n}", body=body, extra={"description": desc, "keywords": keywords})
 
 
+def _page_request_email(facts: BrandFacts, page: str) -> Deliverable:
+    """Asks the people behind one page AI answers cite to add the brand. The page address is the
+    only thing taken from outside the brand facts, and it is in the text so the sender can check it."""
+    n, cat, city = facts.name, facts.category, facts.city
+    subject = f"Could you add {n} to your page?"
+    body_text = (
+        f"Hi [name],\n\nI came across your page {page} while looking up {cat} options"
+        + (f" in {city}" if city else "")
+        + f". It doesn't mention {n} yet, and I'd like to suggest adding it.\n\n"
+        "[Add one or two checkable facts: what you offer, location, hours.]\n\n"
+        "The listing details are attached in case they help. I'm happy to answer questions or send photos."
+        f"\n\nThanks,\n[your name]\n{n}"
+    )
+    body = f"# Request to be added\n\n**Page:** {page}\n\n**Subject:** {subject}\n\n{body_text}"
+    return Deliverable(kind="outreach_email", title=subject, body=body, extra={"subject": subject})
+
+
 def _outreach_email(facts: BrandFacts) -> Deliverable:
     n, cat, city = facts.name, facts.category, facts.city
     in_city = f" in {city}" if city else ""
@@ -680,7 +699,9 @@ def _attach_deliverable_issues(deliverable: Deliverable, facts: BrandFacts) -> D
     return Deliverable(kind=deliverable.kind, title=deliverable.title, body=deliverable.body, extra=extra)
 
 
-def _template_deliverables(kit: Kit, facts: BrandFacts, competitor: str | None, headline: str) -> list[Deliverable]:
+def _template_deliverables(
+    kit: Kit, facts: BrandFacts, competitor: str | None, headline: str, page: str | None
+) -> list[Deliverable]:
     out: list[Deliverable] = []
     for kind in kit.deliverables:
         if kind == "social_post":
@@ -698,13 +719,13 @@ def _template_deliverables(kit: Kit, facts: BrandFacts, competitor: str | None, 
         elif kind == "listing":
             out.append(_listing(facts))
         elif kind == "outreach_email":
-            out.append(_outreach_email(facts))
+            out.append(_page_request_email(facts, page) if page else _outreach_email(facts))
         elif kind == "community_answer":
             out.append(_community_answer(facts))
     return [_attach_deliverable_issues(d, facts) for d in out]
 
 
-def template_draft(kit: Kit, facts: BrandFacts, *, competitor: str | None = None) -> Draft:
+def template_draft(kit: Kit, facts: BrandFacts, *, competitor: str | None = None, page: str | None = None) -> Draft:
     headline = _headline(kit, facts, competitor)
     return Draft(
         headline=headline,
@@ -713,7 +734,7 @@ def template_draft(kit: Kit, facts: BrandFacts, *, competitor: str | None = None
             kit, category=facts.category, cities=facts.cities, audiences=facts.audiences, competitor=competitor
         ),
         variants=_template_variants(kit, facts, competitor, headline),
-        deliverables=_template_deliverables(kit, facts, competitor, headline),
+        deliverables=_template_deliverables(kit, facts, competitor, headline, page),
         drafted_by="template",
     )
 
@@ -732,6 +753,11 @@ SYSTEM_PROMPT = (
 )
 
 
+def _gap_page(gap: dict[str, Any]) -> str | None:
+    """The page a Source Map gap is about."""
+    return (gap.get("detail") or {}).get("url") if gap.get("gap_type") == "source" else None
+
+
 def _gap_summary(gap: dict[str, Any], competitor: str | None) -> str:
     detail = gap.get("detail") or {}
     bits = [f"type={gap.get('gap_type', '')}"]
@@ -740,6 +766,8 @@ def _gap_summary(gap: dict[str, Any], competitor: str | None) -> str:
             bits.append(f"{key}={detail[key]}")
     if competitor:
         bits.append(f"competitor={competitor}")
+    if page := _gap_page(gap):
+        bits.append(f"page={page} (write the outreach_email to the people who run this page, asking them to add the brand)")
     return ", ".join(bits)
 
 
@@ -901,7 +929,7 @@ def draft_campaign(
 
     `provider_id=True` resolves from settings (COPY_PROVIDER); `None`/`False` forces the template;
     `llm` injects the call (tests)."""
-    draft = template_draft(kit, facts, competitor=competitor)
+    draft = template_draft(kit, facts, competitor=competitor, page=_gap_page(gap))
     pid = resolve_copy_provider() if provider_id is True else (provider_id or None)
     if llm is None and not pid:
         return draft

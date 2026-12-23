@@ -46,8 +46,20 @@ export function BackLink({
  *
  * The header carries `view-transition-name: module-<id>`, matching the hub's module card, so
  * opening a module grows the card into this header.
+ *
+ * `sub` makes it a page inside the module (the Source Map in Gaps): its own title, back to the module.
  */
-export function ModuleShell({ id, actions, children }: { id: ModuleId; actions?: ReactNode; children: ReactNode }) {
+export function ModuleShell({
+  id,
+  sub,
+  actions,
+  children,
+}: {
+  id: ModuleId;
+  sub?: { title: string; blurb: string };
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   const t = useT();
   const { brandKey, brandName, status, error } = useBrandData();
   const def = moduleDef(id);
@@ -55,12 +67,12 @@ export function ModuleShell({ id, actions, children }: { id: ModuleId; actions?:
   return (
     <div className="module" data-module={id}>
       <header className="module-top">
-        <BackLink to={brandHref(brandKey)} label={t("hub.back.hub")} iconOnly />
+        <BackLink to={brandHref(brandKey, sub && id)} label={sub ? t(def.titleKey) : t("hub.back.hub")} iconOnly />
         <div className="page-head module-head" style={{ viewTransitionName: moduleVtName(id) }}>
           <div className="module-titles">
             <p className="eyebrow module-eyebrow">{brandName}</p>
-            <h1>{t(def.titleKey)}</h1>
-            <p className="module-blurb">{t(def.blurbKey)}</p>
+            <h1>{sub?.title ?? t(def.titleKey)}</h1>
+            <p className="module-blurb">{sub?.blurb ?? t(def.blurbKey)}</p>
           </div>
           {actions && <div className="page-head-actions">{actions}</div>}
         </div>
@@ -71,7 +83,7 @@ export function ModuleShell({ id, actions, children }: { id: ModuleId; actions?:
               to={brandHref(brandKey, m.id)}
               direction="tab"
               className={`module-chip${m.id === id ? " is-active" : ""}`}
-              aria-current={m.id === id ? "page" : undefined}
+              aria-current={m.id === id ? (sub ? "true" : "page") : undefined}
             >
               <ModuleIcon id={m.id} size={15} />
               <span>{t(m.titleKey)}</span>

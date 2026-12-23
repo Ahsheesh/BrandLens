@@ -17,6 +17,7 @@ export function tabForPath(pathname: string): TabId | null {
   if (!m) return null;
   const rest = (m[1] ?? "").split("/").filter(Boolean);
   if (rest.length === 0) return "hub";
+  if (rest.length === 1 && rest[0] === "sources") return "gaps"; // the Source Map, opened from Gaps
   if (rest.length === 1 && MODULE_IDS.includes(rest[0])) return rest[0] as ModuleId;
   return null;
 }

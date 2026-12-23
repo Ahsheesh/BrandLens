@@ -25,7 +25,7 @@ Open a brand and you land on its **hub**, four modules deep:
 |--------|---------|
 | **Details** | Who is this brand — name, category, city, competitors, the questions it's tracked on — and its connected social accounts (Facebook Page, Instagram, X, LinkedIn, Google Business). |
 | **Analysis** | *How visible am I?* Composite score (0–100) with a confidence interval, Coverage / Prominence / Share of Voice, per-provider breakdown, and a live evidence view — one real AI answer with brand and competitor names highlighted. |
-| **Gaps & evidence** | *Why?* Every detected gap, each linked back to the raw answers that prove it. Three types fire today — presence, prominence and competitive. Source and representation detection is implemented and tested but needs the web/social collection layer, which isn't built (see *Known limitations*). |
+| **Gaps & evidence** | *Why?* Every detected gap, each linked back to the raw answers that prove it. Runs find presence, prominence and competitive gaps, and wrong facts once the owner has confirmed theirs. The **Source Map** inside it asks with web search on and lists the cited pages that name rivals but not you. |
 | **Recommendation engine (board)** | *What should I do?* A kanban of prioritised suggestions, each traceable to a `gap_id` — drag a card to track it, or turn it into a campaign. |
 
 From a recommendation, **Campaign Studio** drafts channel-specific copy and a generated image, you review and
@@ -76,8 +76,8 @@ Other things worth knowing:
 ```
 backend/src/app/
   querysets/        query templates, draft generation, freezing
-  collection/       LLM provider adapters (providers/) + retry/backoff; sources/ is an empty stub (no web/social
-                     collection yet — see Known limitations)
+  collection/       LLM provider adapters (providers/) + retry/backoff; sources/ asks with web search on and reads
+                     the cited pages (Source Map)
   analysis/         mention detector, scorer (pure function, no I/O — DESIGN §1.6/§4), gap detector (deterministic)
   recommendation/   engine (counterfactual priority + validation gate) + an optional LLM drafter for prose only
                      (gap detection stays deterministic — DESIGN §5.1)
@@ -209,11 +209,11 @@ Read against [PRD_v3.md §16](PRD_v3.md#16-acceptance-criteria).
 | AC | Requirement | Status |
 |----|-------------|--------|
 | AC-1 | Brand analysis input | **Met** — validated create/update, clear errors on invalid/empty input. |
-| AC-2 | Multi-source data collection | **Partial** — every LLM provider stores its response with provider, model, timestamp and query context; `collection/sources/` (web/social) is an empty stub, not implemented. |
+| AC-2 | Multi-source data collection | **Partial** — every LLM provider stores its response with provider, model, timestamp and query context; source checks also store the web pages AI answers cite. Video and social sources are not collected. |
 | AC-3 | Sampled collection | **Met** — Coverage etc. computed as a rate over the unprompted subset only; the prompted subset (brand-naming questions) is stored and shown as evidence but never scored. |
 | AC-4 | Raw observation storage | **Met** — observations are stored per run, separate from the derived snapshot, and retrievable via `GET /brands/{key}/snapshots/{run_id}/observations`. |
 | AC-5 | Visibility scoring | **Met** — composite per §10.6, pure function, CI and component breakdown always returned, traceable to mention-level evidence. |
-| AC-6 | Gap identification | **Met for the types that can fire** — deterministic detector, all five types implemented and tested, each with supporting evidence. Presence, prominence and competitive run in production; source and representation depend on the unbuilt web/social layer (AC-2). |
+| AC-6 | Gap identification | **Met for the types that can fire** — deterministic detector, all five types implemented and tested, each with supporting evidence. Runs find presence, prominence, competitive and (once the owner confirms facts) representation gaps; source gaps come from the Source Map, whose live services have not been checked against real answers yet. |
 | AC-7 | Recommendation reasoning | **Met** — every recommendation carries a non-null `gap_id`; the validation gate rejects an unknown action, a class mismatch or a missing `gap_id`; priority is the gap's measured opportunity × an assumed per-action uptake × the probability the gap is real ÷ effort (metrics v2, [docs/METRICS_v2.md](docs/METRICS_v2.md)); the v1 simulated delta is kept as a legacy field. |
 | AC-8 | Visibility tracking | **Met** — runs on demand (UI/API/CLI) or on a daily or weekly schedule per brand, with a matched-comparison / per-question slope trend verdict on the Visibility Index, and an impact ledger that checks each completed action against the runs after it. A schedule is refused if it would exceed an AI's daily request limit, and never uses Anthropic (PRD §8). |
 | AC-9 | Failure handling | **Met** — retry with backoff honouring `Retry-After`, per-provider skip after repeated failures or a stalled rate limit, run saved `partial`, failures visible in job status and logs. |
@@ -231,7 +231,7 @@ Read against [PRD_v3.md §16](PRD_v3.md#16-acceptance-criteria).
 - **No authentication** beyond `ADMIN_TOKEN` gating Campaign Studio's write actions. Anyone who can reach the API
   can create brands, start runs and edit questions — fine on localhost or a trusted network, not for a public
   deployment without adding auth in front of it.
-- **No web/social source collection and no remaining-credit tracking** — see the AC table above.
+- **No video or social source collection and no remaining-credit tracking** — see the AC table above.
 - **AC-12 needs a real labelling round** before its precision/recall/kappa numbers mean anything.
 - Instagram publishing needs `PUBLIC_BASE_URL` to be reachable *from Meta's servers*, not just from your machine —
   see the note in `docker-compose.yml` and [docs/CHANNEL_SETUP.md](docs/CHANNEL_SETUP.md).

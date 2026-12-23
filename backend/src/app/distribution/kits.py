@@ -91,6 +91,7 @@ _KIT_SPECS: dict[str, tuple[tuple[DeliverableKind, ...], bool, str, str, tuple[I
     "seek_review_coverage": (("review_request", "social_post"), True, "asking for reviews", _SCENE_COMMUNITY, ()),
     "submit_to_directory": (("listing",), False, "a directory listing", _SCENE_STOREFRONT, ("square",)),
     "pitch_listicle": (("outreach_email",), False, "a roundup pitch", _SCENE_PRODUCT, ("landscape",)),
+    "get_listed_on_page": (("outreach_email", "listing"), False, "a request to be added to one page", _SCENE_STOREFRONT, ("landscape",)),
     "community_answer": (("community_answer",), False, "a community answer", _SCENE_COMMUNITY, ()),
 }
 

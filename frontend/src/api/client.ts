@@ -32,6 +32,9 @@ import type {
   TrendVerdict,
   TruthCheck,
   UpdateBrandRequest,
+  SourceAnswer,
+  SourceMapResponse,
+  SourceService,
 } from "./types";
 
 import { toast } from "../components/Toaster";
@@ -353,6 +356,25 @@ const campaignPath = (brandKey: string, campaignId: string) => `/brands/${b(bran
 /** Every channel adapter: connected / export only / disabled, with detail and quota. */
 export function listChannels(): Promise<ChannelStatus[]> {
   return getJson("/channels");
+}
+
+/** The services that can answer with web search on, practice data included. */
+export function listSourceServices(): Promise<SourceService[]> {
+  return getJson("/source-services");
+}
+
+/** The Source Map: one source check (default: the newest) and the list of all of them. */
+export function getSourceMap(brandKey: string, checkId?: string | null): Promise<SourceMapResponse> {
+  return getJson(`/brands/${b(brandKey)}/source-map${checkId ? `?check_id=${b(checkId)}` : ""}`);
+}
+
+export function getSourceAnswers(brandKey: string, checkId: string): Promise<SourceAnswer[]> {
+  return getJson(`/brands/${b(brandKey)}/source-map/${b(checkId)}/answers`);
+}
+
+/** Asks the brand's questions with web search on (202): poll getJob, then getSourceMap. */
+export function startSourceCheck(brandKey: string, body: { provider_id: string; samples: number }): Promise<Job> {
+  return lockable("POST", `/brands/${b(brandKey)}/source-map`, body);
 }
 
 export function listCampaigns(brandKey: string): Promise<Campaign[]> {

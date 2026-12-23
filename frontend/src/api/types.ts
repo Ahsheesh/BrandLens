@@ -96,8 +96,8 @@ export interface Job {
   run_id: string | null;
   error: string | null;
   providers?: ProviderProgress[];
-  /** "analysis" (a run) or "campaign" (Campaign Studio drafting); absent from older servers. */
-  kind?: "analysis" | "campaign";
+  /** "analysis" (a run), "campaign" (Campaign Studio drafting) or "source_check" (Source Map); absent from older servers. */
+  kind?: "analysis" | "campaign" | "source_check";
   /** The campaign being drafted when kind === "campaign". */
   campaign_id?: string | null;
 }
@@ -865,4 +865,106 @@ export interface AccountStatus {
   /** Field names the manual-entry form needs (e.g. ["page_id", "page_token"]). */
   manual_fields: string[];
   detail: string;
+}
+
+// ---------------------------------------------------------------------------
+// Source Map: questions asked with web search on. Never part of the Visibility Index.
+// ---------------------------------------------------------------------------
+
+/** A service that can answer with web search on. */
+export interface SourceService {
+  provider_id: string;
+  label: string;
+  configured: boolean;
+  /** false = made-up practice pages; no AI is asked. */
+  live: boolean;
+  /** false = its real answers have not been compared with how the app reads them yet. */
+  tested: boolean;
+}
+
+/** "gap" = names a tracked rival but not the brand, and is cited for at least 2 questions. */
+export type SourcePageStatus = "names_you" | "gap" | "seen_once" | "rival_page" | "names_nobody" | "partly_read" | "unread";
+export type SourceReadStatus = "ok" | "robots" | "blocked" | "unsupported" | "failed" | "not_read";
+
+export interface SourcePage {
+  page_id: string;
+  url: string;
+  title: string;
+  /** 0–1: share of a question's answers that cite the page, averaged over questions. */
+  influence: number;
+  ci95: [number, number];
+  questions_cited: number;
+  question_count: number;
+  observation_ids: string[];
+  /** The places in the ranking its range allows (1 = top). */
+  best_place: number;
+  worst_place: number;
+  status: SourcePageStatus;
+  names_brand: boolean;
+  competitor_ids: string[];
+  read_status: SourceReadStatus;
+  http_status?: number | null;
+  /** The words around the first rival named on the page. */
+  excerpt?: string;
+  gap_id: string | null;
+  recommendation_id: string | null;
+}
+
+export interface SourceCheck {
+  check_id: string;
+  brand_key: string;
+  created_at: string;
+  completed_at: string;
+  status: "completed" | "partial";
+  stopped_early: string | null;
+  data_origin: "live" | "synthetic";
+  provider_id: string;
+  provider_label: string;
+  provider_tested: boolean;
+  model_versions: string[];
+  samples: number;
+  counts: {
+    questions_asked: number;
+    questions_answered: number;
+    answers: number;
+    failed: number;
+    answers_that_searched: number;
+    answers_with_pages: number;
+    answers_with_unmapped_marks: number;
+  };
+  entities: Record<string, string>;
+  /** Most influential first. */
+  pages: SourcePage[];
+}
+
+export interface SourceMapResponse {
+  /** null before the first check. */
+  check: SourceCheck | null;
+  /** Newest first. */
+  checks: Pick<SourceCheck, "check_id" | "created_at" | "data_origin" | "provider_label">[];
+  question_count: number;
+}
+
+export interface Citation {
+  page_id: string;
+  url: string;
+  title: string;
+  /** Where in `response_text`; null when the service gave no position. */
+  start: number | null;
+  end: number | null;
+}
+
+/** A statement that conflicts with a fact the owner confirmed (Truth Check). */
+export interface WrongFact {
+  fact: string;
+  said: string;
+  start: number;
+  end: number;
+}
+
+export interface SourceAnswer extends Observation {
+  citations: Citation[];
+  wrong_facts: WrongFact[];
+  searches: number;
+  unmapped_markers: number;
 }

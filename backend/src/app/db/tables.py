@@ -130,7 +130,7 @@ def delete_brand_rows(brand_key: str) -> None:
     """Everything stored for a brand except its setup. The request log keeps its counts (they are
     the server's quota use, not the brand's data) but no longer names the brand."""
     with db.begin() as c:
-        for table in ("runs", "run_metrics", "journal", "schedules", "impact_events", "brand_documents"):
+        for table in ("runs", "run_metrics", "journal", "schedules", "impact_events", "brand_documents", "source_checks"):
             c.execute(text(f"DELETE FROM {table} WHERE brand_key = :b"), {"b": brand_key})  # noqa: S608 - fixed names
         c.execute(text("UPDATE llm_calls SET brand_key = NULL WHERE brand_key = :b"), {"b": brand_key})
 
@@ -323,6 +323,38 @@ def impact_events(brand_key: str) -> list[dict]:
         return [json.loads(r[0]) for r in rows]
 
 
+# --- source checks (Source Map)
+
+
+def insert_source_check(record: dict, answers: list[dict], conn: Connection | None = None) -> None:
+    if conn is None:
+        with db.begin() as c:
+            return insert_source_check(record, answers, c)
+    conn.execute(
+        text("INSERT INTO source_checks (brand_key, check_id, created_at, record, answers) "
+             "VALUES (:b, :i, CAST(:at AS timestamptz), CAST(:r AS json), CAST(:a AS json))"),
+        {"b": record["brand_key"], "i": record["check_id"], "at": record["created_at"], "r": _dump(record), "a": _dump(answers)},
+    )
+    return None
+
+
+def source_checks(brand_key: str) -> list[dict]:
+    """Every check's record, oldest first, without the answers."""
+    with db.begin() as c:
+        rows = c.execute(
+            text("SELECT record::text FROM source_checks WHERE brand_key = :b ORDER BY created_at, seq"), {"b": brand_key}
+        )
+        return [json.loads(r[0]) for r in rows]
+
+
+def source_check_answers(brand_key: str, check_id: str) -> list[dict] | None:
+    with db.begin() as c:
+        row = c.execute(
+            text("SELECT answers::text FROM source_checks WHERE brand_key = :b AND check_id = :i"), {"b": brand_key, "i": check_id}
+        ).first()
+        return None if row is None else json.loads(row[0])
+
+
 # --- AI request log
 
 
@@ -334,14 +366,14 @@ def insert_calls(calls: Iterable[dict], conn: Connection | None = None) -> None:
         with db.begin() as c:
             return insert_calls(rows, c)
     values = ", ".join(f"CAST(:{f} AS timestamptz)" if f == "at" else f":{f}" for f in CALL_FIELDS)
-    conn.execute(text(f"INSERT INTO llm_calls ({', '.join(CALL_FIELDS)}) VALUES ({values})"), rows)  # noqa: S608
+    conn.execute(text(f"INSERT INTO llm_calls ({', '.join(CALL_FIELDS)}) VALUES ({values})"), rows)
 
 
 def calls(run_id: str | None = None) -> list[dict]:
     where = "WHERE run_id = :r" if run_id is not None else ""
     with db.begin() as c:
         rows = c.execute(
-            text(f"SELECT {', '.join(CALL_FIELDS)} FROM llm_calls {where} ORDER BY at, seq"),  # noqa: S608
+            text(f"SELECT {', '.join(CALL_FIELDS)} FROM llm_calls {where} ORDER BY at, seq"),
             {"r": run_id} if run_id is not None else {},
         ).mappings()
         return [{**r, "at": r["at"].astimezone(UTC).isoformat()} for r in rows]

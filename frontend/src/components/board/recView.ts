@@ -84,7 +84,7 @@ export function impactOf(
 }
 
 /** Actions whose campaign is copy to paste somewhere else (listings, pitches, forum answers). */
-const EXPORT_ONLY = new Set(["submit_to_directory", "pitch_listicle", "community_answer"]);
+const EXPORT_ONLY = new Set(["submit_to_directory", "pitch_listicle", "get_listed_on_page", "community_answer"]);
 
 export function isExportOnly(action: string): boolean {
   return EXPORT_ONLY.has(action);
@@ -351,11 +351,8 @@ export function plainFinding(
       if (rate > 0 && mixed) return { key: "board.finding.representationBoth" };
       return { key: rate > 0 ? "board.finding.representation" : "board.finding.representationMixed" };
     }
-    case "source": {
-      const k = numberOf(d, "non_mentioning_count") ?? 0;
-      const n = numberOf(d, "dominant_source_count") ?? 0;
-      return { key: n > 0 && k / n < 0.5 ? "board.finding.sourceSome" : "board.finding.sourceMost" };
-    }
+    case "source":
+      return { key: "board.finding.source" };
     default:
       return { key: "board.finding.unknown" };
   }

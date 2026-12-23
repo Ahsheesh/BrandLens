@@ -332,7 +332,7 @@ describe("plainFinding", () => {
     expect(plainFinding(gap("representation", { disagreement_rate: 0.3, disagree_with_each_other: true }), en, ents, labelOf).key).toBe(
       "board.finding.representationBoth",
     );
-    expect(plainFinding(gap("source", { non_mentioning_count: 4, dominant_source_count: 5 }), en, ents, labelOf).key).toBe("board.finding.sourceMost");
+    expect(plainFinding(gap("source", { page_id: "pg-1", questions_cited: 4, question_count: 5 }), en, ents, labelOf).key).toBe("board.finding.source");
     expect(plainFinding(gap("mystery", {}), en, ents, labelOf).key).toBe("board.finding.unknown");
   });
 });
