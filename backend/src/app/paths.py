@@ -20,3 +20,11 @@ from pathlib import Path
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]  # backend/src/app/paths.py -> backend
 DATA_DIR = Path(os.environ.get("DATA_DIR", _BACKEND_DIR / "data"))
+
+
+class DamagedFileError(RuntimeError):
+    """A saved file exists but can't be read, so rewriting it would erase what it holds. The
+    message names the file and is safe to show."""
+
+    def __init__(self, path: Path):
+        super().__init__(f"The saved file {path.name} is damaged. Nothing was changed; repair it or restore a copy first")

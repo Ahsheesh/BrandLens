@@ -1,29 +1,55 @@
 """Brand registry (CONTRACT §2, PRD §13.2 Brand Setup, AC-1).
 
 Pilot brands (PRD §9.2) are defined in code; user-created brands are persisted to
-`DATA_DIR/brands.json`. A `BrandConfig` bundles the template parameters that drive
+the `brands` table (DATABASE_URL set) or `DATA_DIR/brands.json`. A `BrandConfig` bundles the template parameters that drive
 query-set generation with the alias table MentionDetector needs.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import itertools
 import json
 import re
+import threading
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from app import paths
+from app import db, paths
 from app.analysis.types import EntityAlias
+from app.brands import rivals
+from app.db import tables
 from app.querysets.templates import BrandParams
 from app.tracking import store
 
 SELF_ENTITY_ID = "self"
 
 _MAX_NAME_LEN = 80
-_MAX_COMPETITORS = 10
+MAX_COMPETITORS = 10
 _MAX_LIST_ITEM_LEN = 120
+
+
+# AI answers (Groq's above all) often put a no-break space inside a name, "Ashok Vada\u202fPav".
+_SPACES = (" ", "\u00a0", "\u202f")
+_MAX_SPACED_WORDS = 4  # 3 gaps = 27 spellings; longer names get one spelling per kind of space
+
+
+def _space_variants(alias: str) -> tuple[str, ...]:
+    """The alias as written, then the same name with no-break spaces.
+
+    This lives in the alias table rather than in MentionDetector because every run stores the
+    table it was measured with: old runs keep re-checking exactly as recorded, and new ones get
+    a new comparability key."""
+    words = alias.split(" ")
+    gaps = len(words) - 1
+    if len(words) > _MAX_SPACED_WORDS:
+        return tuple(space.join(words) for space in _SPACES)
+    return tuple(
+        words[0] + "".join(space + word for space, word in zip(combo, words[1:], strict=True))
+        for combo in itertools.product(_SPACES, repeat=gaps)
+    )
 
 
 @dataclass(frozen=True)
@@ -39,8 +65,11 @@ class BrandConfig:
         return self.params.brand
 
     def alias_table(self) -> tuple[EntityAlias, ...]:
-        table = [EntityAlias(SELF_ENTITY_ID, "self", self.self_aliases)]
-        table.extend(EntityAlias(cid, "competitor", aliases) for cid, aliases in self.competitors.items())
+        def spelled(aliases: tuple[str, ...]) -> tuple[str, ...]:
+            return tuple(dict.fromkeys(v for alias in aliases for v in _space_variants(alias)))
+
+        table = [EntityAlias(SELF_ENTITY_ID, "self", spelled(self.self_aliases))]
+        table.extend(EntityAlias(cid, "competitor", spelled(aliases)) for cid, aliases in self.competitors.items())
         return tuple(table)
 
     def competitor_ids(self) -> frozenset[str]:
@@ -109,10 +138,10 @@ _PILOTS: tuple[BrandConfig, ...] = (
         ("Gajanan Vada Pav", "Gajanan"),
         _competitor_map(
             ("Ashok Vada Pav", "Kirti College Vada Pav"),
-            ("Aaram Vada Pav", "Aaram"),
+            ("Aaram Vada Pav", "Aaram", "Aram Vada Pav", "Aram"),
             ("Graduate Vada Pav",),
             ("Jumbo King", "Jumboking"),
-            ("Goli Vada Pav",),
+            ("Goli Vada Pav", "Goli"),
         ),
     ),
     _pilot(
@@ -177,20 +206,63 @@ _PILOTS: tuple[BrandConfig, ...] = (
 _PILOTS_BY_KEY: dict[str, BrandConfig] = {b.brand_key: b for b in _PILOTS}
 
 
-# --- user-created brands (DATA_DIR/brands.json) ---------------------------------------
+# --- user-created brands ----------------------------------------------------------------
 
 
 def _brands_path():
     return paths.DATA_DIR / "brands.json"
 
 
+# One read-change-write of brands.json at a time.
+_FILE_LOCK = threading.RLock()
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _FILE_LOCK:
+            return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _specs_for_update() -> list[dict]:
+    """The stored specs, for a caller about to rewrite the file. Unlike `_load_user_specs`, which
+    lets the app keep showing the pilot brands, this refuses to continue on a damaged file."""
+    path = _brands_path()
+    if db.enabled() or not path.exists():
+        return _load_user_specs()
+    return read_brands_file(path)
+
+
+def read_brands_file(path) -> list[dict]:
+    """Every spec in the file; `paths.DamagedFileError` unless all of it is readable."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:  # invalid JSON or invalid UTF-8
+        raise paths.DamagedFileError(path) from exc
+    if not isinstance(data, list) or not all(isinstance(d, dict) and d.get("brand_key") for d in data):
+        raise paths.DamagedFileError(path)
+    return data
+
+
+def _write_specs(specs: list[dict]) -> None:
+    path = _brands_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(specs, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
 def _load_user_specs() -> list[dict]:
+    if db.enabled():
+        return tables.brand_specs()
     path = _brands_path()
     if not path.exists():
         return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return []
     return [d for d in data if isinstance(d, dict) and d.get("brand_key")] if isinstance(data, list) else []
 
@@ -259,7 +331,7 @@ def _validate_spec(spec: Any) -> dict:
     if not brand_key:
         raise ValueError("'name' must contain at least one letter or digit")
 
-    competitors = _clean_list(spec, "competitors", max_items=_MAX_COMPETITORS)
+    competitors = _clean_list(spec, "competitors", max_items=MAX_COMPETITORS)
     if any(c.casefold() == name.casefold() for c in competitors):
         raise ValueError("A brand cannot list itself as a competitor")
     if len({slugify(c) for c in competitors}) != len(competitors) or not all(slugify(c) for c in competitors):
@@ -282,9 +354,20 @@ def _validate_spec(spec: Any) -> dict:
 # --- public API -----------------------------------------------------------------------
 
 
+def _pilot_config(brand: BrandConfig) -> BrandConfig:
+    """A pilot plus the rivals added to it from rival discovery. Its built-in setup is code, so
+    the additions live in `app.brands.rivals`; they go last, which keeps its questions unchanged."""
+    added = [n for n in rivals.load(brand.brand_key)["tracked"] if slugify(n) not in brand.competitors]
+    if not added:
+        return brand
+    competitors = {**brand.competitors, **_competitor_map(*[(n,) for n in added])}
+    params = replace(brand.params, competitors=tuple(aliases[0] for aliases in competitors.values()))
+    return replace(brand, params=params, competitors=competitors)
+
+
 def list_brands() -> list[BrandConfig]:
     """Pilots first, then user-created brands in creation order."""
-    brands = list(_PILOTS)
+    brands = [_pilot_config(b) for b in _PILOTS]
     for spec in _load_user_specs():
         if spec["brand_key"] in _PILOTS_BY_KEY:
             continue
@@ -297,7 +380,7 @@ def list_brands() -> list[BrandConfig]:
 
 def get_brand(brand_key: str) -> BrandConfig:
     if brand_key in _PILOTS_BY_KEY:
-        return _PILOTS_BY_KEY[brand_key]
+        return _pilot_config(_PILOTS_BY_KEY[brand_key])
     for brand in list_brands():
         if brand.brand_key == brand_key:
             return brand
@@ -308,6 +391,7 @@ class PilotBrandDeleteError(ValueError):
     """Raised when the caller tries to delete one of the built-in sample (pilot) brands."""
 
 
+@_locked
 def delete_brand(brand_key: str) -> None:
     """Remove a user-created brand's spec plus its stored runs/snapshots and saved
     question list. Raises `PilotBrandDeleteError` for one of the built-in pilots (they
@@ -315,33 +399,33 @@ def delete_brand(brand_key: str) -> None:
     if brand_key in _PILOTS_BY_KEY:
         raise PilotBrandDeleteError(brand_key)
 
-    specs = _load_user_specs()
+    specs = _specs_for_update()
     remaining = [s for s in specs if s["brand_key"] != brand_key]
     if len(remaining) == len(specs):
         raise KeyError(brand_key)
 
-    path = _brands_path()
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(remaining, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    if db.enabled():
+        tables.delete_brand(brand_key)
+    else:
+        _write_specs(remaining)
     store.delete_brand_data(brand_key)
 
 
+@_locked
 def create_brand(spec: dict) -> BrandConfig:
     """Validate (AC-1), persist to DATA_DIR/brands.json and return the new brand.
     Raises ValueError with a human-readable message on invalid input or a duplicate key."""
     clean = _validate_spec(spec)
     existing = {b.brand_key for b in list_brands()}
+    duplicate = ValueError(f"A brand named {clean['name']!r} already exists (key {clean['brand_key']!r})")
     if clean["brand_key"] in existing:
-        raise ValueError(f"A brand named {clean['name']!r} already exists (key {clean['brand_key']!r})")
+        raise duplicate
 
-    specs = _load_user_specs()
-    specs.append(clean)
-    path = _brands_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(specs, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    if db.enabled():
+        if not tables.insert_brand(clean):
+            raise duplicate
+    else:
+        _write_specs([*_specs_for_update(), clean])
     return _config_from_spec(clean)
 
 
@@ -349,6 +433,7 @@ class PilotBrandUpdateError(ValueError):
     """Raised when the caller tries to edit one of the built-in sample (pilot) brands."""
 
 
+@_locked
 def update_brand(brand_key: str, spec: dict) -> BrandConfig:
     """Edit a user-created brand's setup in place: validated exactly like `create_brand`
     (AC-1), but `brand_key` never changes even when `spec["name"]` does — it stays the
@@ -362,7 +447,7 @@ def update_brand(brand_key: str, spec: dict) -> BrandConfig:
     if brand_key in _PILOTS_BY_KEY:
         raise PilotBrandUpdateError(brand_key)
 
-    specs = _load_user_specs()
+    specs = _specs_for_update()
     existing = next((s for s in specs if s["brand_key"] == brand_key), None)
     if existing is None:
         raise KeyError(brand_key)
@@ -372,10 +457,43 @@ def update_brand(brand_key: str, spec: dict) -> BrandConfig:
     clean["tasks"] = existing.get("tasks", [])
     clean["use_cases"] = existing.get("use_cases", [])
 
-    updated_specs = [clean if s["brand_key"] == brand_key else s for s in specs]
-    path = _brands_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(updated_specs, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    if db.enabled():
+        tables.update_brand(clean)
+    else:
+        _write_specs([clean if s["brand_key"] == brand_key else s for s in specs])
     return _config_from_spec(clean)
+
+
+def _full_spec(brand_key: str) -> dict:
+    return next(s for s in _load_user_specs() if s["brand_key"] == brand_key)
+
+
+def track_rival(brand_key: str, name: str) -> BrandConfig:
+    """Start tracking a discovered rival. A user brand gets it in its own competitor list; a pilot
+    in its rival overlay. ValueError when it is already tracked, invalid, or the list is full."""
+    brand = get_brand(brand_key)
+    name = " ".join(name.split())
+    if not name or not slugify(name) or len(name) > _MAX_NAME_LEN:
+        raise ValueError("That isn't a usable business name")
+    if slugify(name) in brand.competitors or name.casefold() in {a.casefold() for a in brand.self_aliases}:
+        raise ValueError(f"{name} is already tracked")
+    if len(brand.competitors) >= MAX_COMPETITORS:
+        raise ValueError(f"You can track at most {MAX_COMPETITORS} rivals. Remove one first")
+    if brand.is_pilot:
+        rivals.track(brand_key, name)
+    else:
+        spec = _full_spec(brand_key)
+        update_brand(brand_key, {**spec, "competitors": [*spec.get("competitors", []), name]})
+        rivals.reset(brand_key, name)
+    return get_brand(brand_key)
+
+
+def untrack_rival(brand_key: str, name: str) -> BrandConfig:
+    """Undo `track_rival` or a dismissal. Rivals from the brand's original setup stay."""
+    brand = get_brand(brand_key)
+    if not brand.is_pilot and slugify(name) in brand.competitors:
+        spec = _full_spec(brand_key)
+        kept = [c for c in spec.get("competitors", []) if slugify(c) != slugify(name)]
+        update_brand(brand_key, {**spec, "competitors": kept})
+    rivals.reset(brand_key, name)
+    return get_brand(brand_key)

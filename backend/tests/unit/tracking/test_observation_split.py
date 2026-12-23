@@ -152,7 +152,7 @@ def test_migration_round_trip_and_idempotence(data_dir):
     assert after_snaps == before_snaps  # scores, gaps, derived legacy run id: identical
     assert after_obs == before_obs
     assert store.load_observations("demo", originals[0]["run_id"]) == originals[0]["raw_observations"]
-    legacy = after_snaps[1]
+    [legacy] = [s for s in after_snaps if s["admission"]["policy_version"] == "legacy"]
     assert legacy["admission"]["policy_version"] == "legacy" and len(legacy["run_id"]) == 40
 
     text = path.read_text(encoding="utf-8")

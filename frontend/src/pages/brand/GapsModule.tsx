@@ -13,6 +13,7 @@ import { gapKey, parseRefs, sameRefs, scopeObservations } from "../../components
 import { ModuleShell } from "../../components/module/ModuleShell";
 import { brandHref } from "../../components/module/modules";
 import { TransitionLink } from "../../components/module/transition";
+import { TruthCheckCard } from "../../components/truth/TruthCheckCard";
 import { T, useFormat, useT } from "../../i18n";
 import { Details } from "../../settings/details";
 import { scrollBehavior } from "../../settings/motion";
@@ -134,6 +135,15 @@ export function GapsModule() {
     }
   }, [selectedId]);
 
+  // A Truth Check row links to its answers on this same page: bring them into view.
+  const lastRefs = useRef(refsParam);
+  useEffect(() => {
+    if (refsParam && refsParam !== lastRefs.current && !selectedId) {
+      evidenceRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+    }
+    lastRefs.current = refsParam;
+  }, [refsParam, selectedId]);
+
   if (!runId) {
     return (
       <ModuleShell id="gaps">
@@ -169,6 +179,8 @@ export function GapsModule() {
           </button>
         </div>
       )}
+
+      <TruthCheckCard brandKey={brandKey} runId={runId} gaps={gaps} labelOf={labelOf} />
 
       <div className="gaps-layout">
         {/* Left: the gaps. Sticky on wide screens so another gap is one click away while reading evidence. */}

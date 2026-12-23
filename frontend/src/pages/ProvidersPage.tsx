@@ -95,6 +95,10 @@ function UsageCard({ u }: { u: ProviderUsage }) {
               )}
             </p>
           )}
+          {u.cost_usd !== null && (
+            <p>{t("pages.ais.usage.cost", { cost: fmt.usd(u.cost_usd), n: fmt.number(u.priced_answers) })}</p>
+          )}
+          {u.image_calls > 0 && <p>{t("pages.ais.usage.images", { n: fmt.number(u.image_calls) })}</p>}
           {u.avg_latency_ms !== null && (
             <p>{t("pages.ais.usage.latency", { s: fmt.number(u.avg_latency_ms / 1000, 1) })}</p>
           )}
@@ -126,7 +130,7 @@ function UsageSection() {
           ))}
         </ul>
       )}
-      <p className="muted small pg-usage-note">{t("pages.ais.usage.campaignNote")}</p>
+      <p className="muted small pg-usage-note">{t("pages.ais.usage.countNote")}</p>
     </section>
   );
 }

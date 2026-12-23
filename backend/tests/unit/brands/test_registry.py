@@ -1,7 +1,9 @@
 import pytest
 
 from app import paths
+from app.analysis.mention_detector import detect_mentions
 from app.brands import registry
+from app.brands.registry import _space_variants, get_brand
 from app.querysets.generator import generate_draft
 
 
@@ -104,3 +106,49 @@ def test_devanagari_only_names_get_a_stable_ascii_key(tmp_data_dir):
     # Accents fold to their base letters instead of being dropped.
     assert registry.slugify("Café Mocha") == "cafe_mocha"
     assert registry.slugify("Crème Brûlée Co.") == "creme_brulee_co"
+
+
+def test_a_damaged_brands_file_is_never_overwritten(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    spec = {"name": "First Cafe", "category": "cafe", "cities": ["Pune"]}
+    registry.create_brand(spec)
+    path = tmp_path / "brands.json"
+    path.write_text(path.read_text(encoding="utf-8")[:-10], encoding="utf-8")
+    damaged = path.read_bytes()
+    assert all(b.is_pilot for b in registry.list_brands())  # the app still works
+    for change in (
+        lambda: registry.create_brand({**spec, "name": "Second Cafe"}),
+        lambda: registry.update_brand("first_cafe", spec),
+        lambda: registry.delete_brand("first_cafe"),
+    ):
+        with pytest.raises(paths.DamagedFileError):
+            change()
+    assert path.read_bytes() == damaged
+
+
+def test_brands_created_at_the_same_moment_are_all_kept(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    names = [f"Cafe {i}" for i in range(12)]
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(lambda n: registry.create_brand({"name": n, "category": "cafe", "cities": ["Pune"]}), names))
+    assert {b.name for b in registry.list_brands() if not b.is_pilot} == set(names)
+
+
+def _found(brand_key: str, text: str) -> set[str]:
+    return {m.entity_id for m in detect_mentions(text, get_brand(brand_key).alias_table())}
+
+
+@pytest.mark.parametrize("name", ["Ashok Vada\u202fPav", "Ashok\u202fVada\u202fPav", "Ashok\u00a0Vada Pav"])
+def test_names_with_no_break_spaces_are_found(name):
+    assert _found("gajanan_vada_pav", f"Try **{name}** first.") == {"ashok_vada_pav"}
+
+
+def test_common_ai_spellings_of_rivals_are_found():
+    assert _found("gajanan_vada_pav", "Aram Vada Pav (CST), or chains like Goli.") == {"aaram_vada_pav", "goli_vada_pav"}
+
+
+def test_long_names_do_not_explode_the_alias_table():
+    assert len(_space_variants("one two three four five six seven eight")) == 3
+    assert _space_variants("Lenskart") == ("Lenskart",)

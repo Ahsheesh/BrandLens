@@ -11,10 +11,11 @@ from collections.abc import Iterator
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, Response, status
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
+from app import paths
 from app.brands import registry as brands_registry
 from app.collection import registry as provider_registry
 from app.interface.jobs import JobManager, JobNotRunning, UnknownProvider
@@ -25,6 +26,8 @@ from app.interface.schemas import (
     AccountTestResponse,
     BoardState,
     BrandDeleteResponse,
+    BrandFacts,
+    BrandFactsIn,
     BrandProfile,
     BrandSummary,
     CampaignDeleteResponse,
@@ -48,11 +51,18 @@ from app.interface.schemas import (
     PublishRequest,
     QuestionSet,
     RegenerateImageRequest,
+    RivalChoice,
+    RivalsResponse,
+    RunCallsResponse,
     RunRequest,
     SaveQuestionsRequest,
+    ScheduleDeleteResponse,
+    ScheduleOut,
+    ScheduleRequest,
     SkipRequest,
     Snapshot,
     TrendVerdict,
+    TruthCheckResponse,
     UpdateBrandRequest,
     VariantPatch,
 )
@@ -62,6 +72,8 @@ from app.interface.snapshots import (
     with_metrics_v2,
     with_trend_verdict,
 )
+from app.orchestration import quota, schedules
+from app.orchestration.scheduler import Scheduler
 from app.tracking import rescore, store
 
 DESCRIPTION = """
@@ -97,6 +109,8 @@ TAGS = [
         "description": "The questions each AI model is asked for a brand. Customers can review, disable and add "
         "questions; ones that name the brand are asked but not scored.",
     },
+    {"name": "truth", "description": "Truth Check: AI answers compared with facts the owner confirmed."},
+    {"name": "rivals", "description": "Rival discovery: businesses the answers list that the brand doesn't track."},
     {"name": "snapshots", "description": "Scored visibility snapshots, one per completed run."},
     {"name": "runs", "description": "Start a tracking run in the background and follow its progress."},
     {
@@ -120,7 +134,18 @@ TAGS = [
     },
 ]
 
+
+@contextlib.asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Background work starts when the server starts serving, never on import."""
+    jobs.resume_queued()
+    scheduler.start()
+    yield
+    scheduler.stop()
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="AI Visibility & Brand Intelligence API",
     version="0.1.0",
     description=DESCRIPTION,
@@ -161,6 +186,13 @@ def parse_cors_origin_regex(raw: str | None) -> str | None:
     return pattern or None
 
 
+
+@app.exception_handler(paths.DamagedFileError)
+def _damaged_file(_request: Request, exc: RuntimeError) -> JSONResponse:
+    """A saved file is unreadable, so the change was refused instead of overwriting the file."""
+    return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_CORS_ORIGINS + parse_cors_origins(os.environ.get("CORS_ORIGINS")),
@@ -180,7 +212,24 @@ def _run_fn():
 
 
 jobs = JobManager(_run_fn)
-jobs.recover_from_restart()  # mark any job left "queued"/"running" by a previous process as interrupted
+jobs.recover_from_restart()  # reload saved jobs; ones cut off by the restart become "interrupted"
+
+
+def _finish_run(brand_key: str, run_id: str) -> dict | None:
+    from app.pipeline.runner import finish_interrupted_run
+
+    return finish_interrupted_run(brand_key, run_id)
+
+
+def _has_setup(brand_key: str) -> bool:
+    try:
+        brands_registry.get_brand(brand_key)
+    except KeyError:
+        return False
+    return True
+
+
+scheduler = Scheduler(jobs, _finish_run, _has_setup)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -205,7 +254,17 @@ def _normalized_snapshots(brand_key: str) -> list[dict[str, Any]]:
 
 def _served_history(brand_key: str) -> list[dict[str, Any]]:
     """What the snapshot routes return: v1 trend verdict + v2 fields on the newest run."""
-    return with_metrics_v2(with_trend_verdict(_normalized_snapshots(brand_key)))
+    history = with_metrics_v2(with_trend_verdict(_normalized_snapshots(brand_key)))
+    # A rival tracked after a run is in that run's rescored metrics but not in its stored names.
+    try:
+        current = brands_registry.get_brand(brand_key).entity_names()
+    except KeyError:  # only stored snapshots, no setup
+        current = {}
+    for snap in history:
+        for entity_id in (snap.get("metrics_v2") or {}).get("entities") or {}:
+            if entity_id in current:
+                snap["entities"].setdefault(entity_id, current[entity_id])
+    return history
 
 
 def _warn_legacy_snapshot_layout() -> None:
@@ -241,15 +300,22 @@ def health() -> dict[str, Any]:
 
 @app.get("/providers/usage", tags=["providers"], response_model=list[ProviderUsageOut])
 def provider_usage() -> list[dict[str, Any]]:
-    """Calls, failures, tokens and today's use per AI provider over every stored run (AC-11), with
-    each provider's published free-tier cap. Providers expose no live "remaining" balance, so
-    `calls_today` vs the cap is an estimate. Campaign drafting calls are not included."""
+    """Requests, failures, tokens, list-price cost and today's use per AI provider (AC-11), with each
+    provider's published free-tier cap. Counted from the request log, so retries, cancelled runs and
+    campaign drafting are included; runs older than the log count one request per answer. Providers
+    expose no live "remaining" balance, so `calls_today` vs the cap is an estimate, and `cost_usd` is
+    what the tokens cost at list price, not a bill."""
     from datetime import UTC, datetime
 
+    from app.collection import trace
     from app.collection.usage import summarize
+    from app.orchestration.quota import daily_request_limit
 
     snaps = (snap for key in sorted(store.brand_keys_with_data()) for snap in store.load_snapshots(key))
-    rows = summarize(snaps, today=datetime.now(UTC).date())
+    rows = summarize(snaps, today=datetime.now(UTC).date(), calls=trace.load())
+    for pid, row in rows.items():
+        if row["free_tier"]:
+            row["free_tier"]["requests_per_day"] = daily_request_limit(pid)
     return [{**row, "label": provider_registry.provider_label(pid)} for pid, row in sorted(rows.items())]
 
 
@@ -437,6 +503,125 @@ def reset_questions(
     return _question_sets().reset_questions(brand)
 
 
+# --------------------------------------------------------------------------- Truth Check
+
+
+def _facts_out(brand: Any) -> dict[str, Any]:
+    from app.brands import facts
+
+    questions = _question_sets().get_questions(brand)["fact_questions"]
+    return {**facts.load(brand.brand_key), "brand_key": brand.brand_key, "fact_questions": questions}
+
+
+def _run_answers(brand_key: str, run_id: str | None) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """One run's record and its answers: `run_id`, or the latest run. 404 for an unknown run id."""
+    if run_id is None:
+        history = store.load_snapshots(brand_key)
+        if not history:
+            return None, []
+        run_id = normalize_snapshot(history[-1])["run_id"]
+    record = store.get_snapshot(brand_key, run_id, include_raw=True)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"No snapshot '{run_id}' for brand '{brand_key}'")
+    snap = normalize_snapshot(record, include_raw=True)
+    return snap, snap["raw_observations"]
+
+
+@app.get("/brands/{brand_key}/facts", tags=["truth"], response_model=BrandFacts)
+def get_facts(brand_key: str) -> dict[str, Any]:
+    """The facts the owner confirmed. Empty until they save some."""
+    return _facts_out(_brand_or_404(brand_key))
+
+
+@app.put("/brands/{brand_key}/facts", tags=["truth"], response_model=BrandFacts)
+def save_facts(
+    brand_key: str,
+    body: BrandFactsIn,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Replace the confirmed facts. 422 with a plain-English reason if they are invalid. A sample
+    brand is shared by every visitor, so its facts need the admin token when one is set."""
+    from app.brands import facts
+
+    brand = _brand_or_404(brand_key)
+    _admin_if(bool(brand.is_pilot), x_admin_token)
+    try:
+        facts.save(brand_key, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _facts_out(brand)
+
+
+@app.get("/brands/{brand_key}/truth-check", tags=["truth"], response_model=TruthCheckResponse)
+def truth_check(brand_key: str, run: str | None = Query(default=None, description="Run id; default: latest")) -> dict[str, Any]:
+    """What one run's stored answers get wrong about the business, against today's confirmed
+    facts. Reads stored answers only; no AI is called."""
+    from app.analysis.truth_check import check_run
+    from app.brands import facts
+
+    brand = _brand_or_404(brand_key)
+    confirmed = facts.for_check(brand)
+    snap, answers = _run_answers(brand_key, run)
+    return {
+        "brand_key": brand_key,
+        "run_id": snap and snap["run_id"],
+        "checked_at": snap and snap["collection_completed_at"],
+        "data_origin": snap and snap["data_origin"],
+        "confirmed": confirmed is not None,
+        "by_name_answers": sum(1 for o in answers if o["scored"] is False),
+        "facts": check_run(answers, confirmed, brand.alias_table(), brand.params.category) if confirmed else [],
+    }
+
+
+# --------------------------------------------------------------------------- rival discovery
+
+
+@app.get("/brands/{brand_key}/rivals", tags=["rivals"], response_model=RivalsResponse)
+def get_rivals(brand_key: str, run: str | None = Query(default=None, description="Run id; default: latest")) -> dict[str, Any]:
+    """Businesses the run's scored answers list that the brand doesn't track yet: named in at least
+    3 answers, across at least 2 questions. Reads stored answers only; no AI is called."""
+    from app.analysis.rivals import discover_rivals
+    from app.brands import rivals
+
+    brand = _brand_or_404(brand_key)
+    choices = rivals.load(brand_key)
+    snap, answers = _run_answers(brand_key, run)
+    found = discover_rivals(answers, brand.alias_table(), brand.params.category, dismissed=choices["dismissed"])
+    return {
+        **found,
+        "brand_key": brand_key,
+        "run_id": snap and snap["run_id"],
+        "added": choices["tracked"],
+        "dismissed": choices["dismissed"],
+        "can_track": len(brand.competitors) < brands_registry.MAX_COMPETITORS,
+    }
+
+
+@app.post("/brands/{brand_key}/rivals", tags=["rivals"], response_model=RivalsResponse)
+def choose_rival(
+    brand_key: str,
+    body: RivalChoice,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Track a suggested rival, dismiss it, or undo either. Tracking changes the competitor list, so
+    past runs are rescored with it and the next run starts a new v1 baseline, like any edit of the
+    list. Needs the admin token for a sample brand when one is set."""
+    from app.brands import rivals
+
+    brand = _brand_or_404(brand_key)
+    _admin_if(bool(brand.is_pilot), x_admin_token)
+    try:
+        if body.choice == "track":
+            brands_registry.track_rival(brand_key, body.name)
+        elif body.choice == "dismiss":
+            rivals.dismiss(brand_key, body.name)
+        else:
+            brands_registry.untrack_rival(brand_key, body.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return get_rivals(brand_key, run=None)
+
+
 # --------------------------------------------------------------------------- snapshots
 
 
@@ -529,6 +714,20 @@ def snapshot_bundle(brand_key: str, run_id: str) -> Response:
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+@app.get("/brands/{brand_key}/snapshots/{run_id}/calls", tags=["snapshots"], response_model=RunCallsResponse)
+def snapshot_calls(brand_key: str, run_id: str) -> dict[str, Any]:
+    """Every request this run sent to a real AI, retries included: model version, latency, tokens,
+    list-price cost and a short error code, with a summary per provider. Empty for practice runs
+    (they send nothing) and for runs older than the request log."""
+    from app.collection import trace
+
+    if store.get_snapshot(brand_key, run_id, include_raw=False) is None:
+        raise HTTPException(status_code=404, detail=f"No snapshot '{run_id}' for brand '{brand_key}'")
+    calls = trace.load(run_id)
+    summary = [{**row, "label": provider_registry.provider_label(row["provider_id"])} for row in trace.summarize_run(calls)]
+    return {"brand_key": brand_key, "run_id": run_id, "summary": summary, "calls": calls}
+
+
 @app.get("/brands/{brand_key}/compare", tags=["snapshots"], response_model=CompareResponse)
 def compare_runs(
     brand_key: str,
@@ -614,6 +813,62 @@ def start_run(
     return jobs.submit(brand_key, providers=body.providers, samples=body.samples, round=body.round, live=live)
 
 
+def _schedule_out(record: dict[str, Any], brand: Any) -> dict[str, Any]:
+    try:
+        providers = schedules.scheduled_provider_ids(record["providers"])
+    except ValueError:
+        providers = []
+    job = jobs.get(record["last_job_id"]) if record["last_job_id"] else None
+    return {
+        **record,
+        "resolved_providers": providers,
+        "requests_per_run": quota.requests_per_provider(brand, record["samples"]) * len(providers),
+        "last_status": job["status"] if job else None,
+    }
+
+
+@app.get("/brands/{brand_key}/schedule", tags=["runs"], response_model=ScheduleOut | None)
+def get_schedule(brand_key: str) -> dict[str, Any] | None:
+    """The brand's recurring run, or null when it has none."""
+    brand = _brand_or_404(brand_key)
+    record = schedules.get_schedule(brand_key)
+    return None if record is None else _schedule_out(record, brand)
+
+
+@app.put("/brands/{brand_key}/schedule", tags=["runs"], response_model=ScheduleOut)
+def save_schedule(
+    brand_key: str,
+    body: ScheduleRequest,
+    x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC),
+) -> dict[str, Any]:
+    """Create or replace the brand's recurring run (AC-8): daily or weekly at an hour in a time zone.
+    It needs the admin token when one is set, even for practice data, because it keeps running after
+    the visitor leaves. Anthropic is never scheduled (PRD §8). 422 with a reason if it is invalid; 409 if
+    all schedules together would ask an AI more questions in a day than it allows."""
+    brand = _brand_or_404(brand_key)
+    _require_admin(x_admin_token)
+    try:
+        record = schedules.build_schedule(brand_key, **body.model_dump(), previous=schedules.get_schedule(brand_key))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    over = quota.over_daily_limit(record, brand)
+    if over:
+        raise HTTPException(status_code=409, detail=over)
+    schedules.save_schedule(record)
+    return _schedule_out(record, brand)
+
+
+@app.delete("/brands/{brand_key}/schedule", tags=["runs"], response_model=ScheduleDeleteResponse)
+def delete_schedule(
+    brand_key: str, x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC)
+) -> dict[str, Any]:
+    """Stop the brand's recurring run. A run it already started carries on. Needs the admin token
+    when one is set."""
+    _brand_or_404(brand_key)
+    _require_admin(x_admin_token)
+    return {"brand_key": brand_key, "deleted": schedules.delete_schedule(brand_key)}
+
+
 @app.get("/jobs/{job_id}", tags=["runs"], response_model=Job)
 def get_job(job_id: str) -> dict[str, Any]:
     job = jobs.get(job_id)
@@ -663,7 +918,7 @@ def skip_job(
 
 @app.get("/jobs", tags=["runs"], response_model=list[Job])
 def list_jobs(brand_key: str | None = Query(default=None)) -> list[dict[str, Any]]:
-    """Jobs submitted since the server started (in-memory), optionally filtered by brand."""
+    """Recent jobs, oldest first, including ones from before the last restart; optionally one brand's."""
     return jobs.list(brand_key)
 
 

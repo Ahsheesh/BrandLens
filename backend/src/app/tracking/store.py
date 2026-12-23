@@ -1,7 +1,9 @@
-"""File-backed snapshot store (CONTRACT §3) — an MVP stand-in for the PostgreSQL
-Snapshot tables (DESIGN §2: `TrackingSnapshot` vs `RawObservation`).
+"""Snapshot store (CONTRACT §3): every run's record and its raw AI answers.
 
-Layout under `DATA_DIR/tracking/`:
+With DATABASE_URL set, runs live in PostgreSQL (`runs` and `observations`, see app.db). Without
+it they are files; the functions below behave the same either way.
+
+File layout under `DATA_DIR/tracking/`:
 
     <brand_key>.jsonl                         one light snapshot record per line, append-only
                                               (metadata, scores, gaps, recommendations,
@@ -22,14 +24,17 @@ store elsewhere with `monkeypatch.setattr(paths, "DATA_DIR", tmp_path)`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import shutil
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
-from app import paths
+from app import db, paths
+from app.db import tables
 from app.tracking.snapshot import OBSERVATIONS_SUFFIX, legacy_run_id, split_observations
 
 log = logging.getLogger(__name__)
@@ -63,10 +68,32 @@ def observations_path(brand_key: str, run_id: str) -> Path:
     return observations_dir(brand_key) / f"{_safe_name(run_id, 'run_id')}{OBSERVATIONS_SUFFIX}"
 
 
-def metrics_cache_path(brand_key: str, run_id: str) -> Path:
-    """DATA_DIR/metrics/<brand_key>/<run_id>.json — derived metrics_v2 for runs rescored from
-    their stored answers (app.tracking.rescore). Safe to delete: it is rebuilt on read."""
-    return paths.DATA_DIR / "metrics" / _safe_name(brand_key, "brand_key") / f"{_safe_name(run_id, 'run_id')}.json"
+def metrics_cache_path(brand_key: str, run_id: str, config_hash: str, alias_signature: str) -> Path:
+    """DATA_DIR/metrics/<brand_key>/<run_id>.<config>-<aliases>.json — metrics recomputed from a
+    run's stored answers (app.tracking.rescore). Safe to delete: it is rebuilt on read."""
+    name = f"{_safe_name(run_id, 'run_id')}.{config_hash[:12]}-{alias_signature[:12]}.json"
+    return paths.DATA_DIR / "metrics" / _safe_name(brand_key, "brand_key") / name
+
+
+def load_metrics(brand_key: str, run_id: str, config_hash: str, alias_signature: str) -> dict | None:
+    """A run's metrics as recomputed under this metric config and competitor list, if saved. The
+    metrics the run was stored with are in its record, which rescoring never changes."""
+    if db.enabled():
+        return tables.load_metrics(brand_key, run_id, config_hash, alias_signature)
+    try:
+        return json.loads(metrics_cache_path(brand_key, run_id, config_hash, alias_signature).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def save_metrics(brand_key: str, run_id: str, metrics: dict) -> None:
+    """Keep recomputed metrics beside those of other versions (keyed by the metrics' own
+    `metric_config_hash` and `alias_signature`)."""
+    if db.enabled():
+        tables.save_metrics(brand_key, run_id, metrics)
+        return
+    path = metrics_cache_path(brand_key, run_id, metrics["metric_config_hash"], metrics["alias_signature"])
+    write_atomic(path, json.dumps(metrics, ensure_ascii=False, sort_keys=True))
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -84,13 +111,44 @@ def dump_observations(raw_observations: list[dict]) -> str:
     return "".join(json.dumps(o, ensure_ascii=False) + "\n" for o in raw_observations)
 
 
+def location(brand_key: str) -> str:
+    """Where this brand's runs are stored, for people (CLI output)."""
+    return "PostgreSQL" if db.enabled() else str(snapshot_path(brand_key))
+
+
+def history_fingerprint(brand_key: str) -> str:
+    """Changes whenever any stored snapshot record of the brand does."""
+    if db.enabled():
+        data = "\n".join(json.dumps(r, sort_keys=True) for r in tables.runs(brand_key)).encode("utf-8")
+    else:
+        path = _path_for(brand_key)
+        data = path.read_bytes() if path.exists() else b""
+    return hashlib.sha256(data).hexdigest()[:16] if data else "-"
+
+
+def recorded_at(record: dict) -> datetime | None:
+    """When the run was collected (UTC-aware); None for a record without a usable time."""
+    raw = record.get("collection_completed_at") or record.get("collected_at") or record.get("collection_started_at")
+    try:
+        at = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
 def append_snapshot(record: dict) -> None:
-    """Store one run: its observations file first (atomically), then the light snapshot
-    line. A crash in between leaves an orphan observations file, never a snapshot line
-    pointing at missing answers. `record` is not modified."""
+    """Store one run with its answers. `record` is not modified.
+
+    PostgreSQL: one transaction. Files: the observations file first (atomically), then the light
+    snapshot line, so a crash in between leaves an orphan observations file, never a snapshot
+    line pointing at missing answers."""
     brand_key = record["brand_key"]
     path = _path_for(brand_key)
     light, raw = split_observations(record)
+    if db.enabled():
+        run_id = light.get("run_id") or legacy_run_id(record)
+        tables.insert_run(light, raw or [], run_id=run_id, sort_at=recorded_at(light) or datetime.now(UTC))
+        return
     if raw is not None:
         obs_path = observations_path(brand_key, light["run_id"])
         write_atomic(obs_path, dump_observations(raw))
@@ -118,7 +176,11 @@ def _iter_records(brand_key: str) -> Iterator[dict]:
                 yield record
 
 
-def _read_observations_file(brand_key: str, light: dict) -> list[dict]:
+def has_observations_file(brand_key: str, light: dict) -> bool:
+    return (observations_dir(brand_key) / str(light.get("observations_file"))).exists()
+
+
+def read_observations_file(brand_key: str, light: dict) -> list[dict]:
     name = light.get("observations_file") or f"{light.get('run_id')}{OBSERVATIONS_SUFFIX}"
     try:
         path = observations_dir(brand_key) / _safe_name(str(name), "observations_file")
@@ -144,7 +206,7 @@ def _read_observations_file(brand_key: str, light: dict) -> list[dict]:
 
 
 def _with_raw(brand_key: str, light: dict, raw: list[dict] | None) -> dict:
-    light["raw_observations"] = raw if raw is not None else _read_observations_file(brand_key, light)
+    light["raw_observations"] = raw if raw is not None else read_observations_file(brand_key, light)
     return light
 
 
@@ -153,16 +215,32 @@ def load_snapshots(brand_key: str, *, include_raw: bool = False) -> list[dict]:
     `observations_file` names the run's answers). Legacy inline lines are lightened in
     memory. `include_raw=True` attaches each run's observations — only for callers that
     really need every answer of every run."""
+    if db.enabled():
+        return tables.runs(brand_key, include_raw=include_raw)
     records: list[dict] = []
     for record in _iter_records(brand_key):
         light, raw = split_observations(record)
         records.append(_with_raw(brand_key, light, raw) if include_raw else light)
-    return records
+    return [record for _, record in in_time_order(records)]
+
+
+def in_time_order(records: list[dict]) -> list[tuple[datetime, dict]]:
+    """(time, record) pairs, oldest first. File order is almost always time order, but a run
+    recovered after a crash is appended later than runs that finished after it. A record without
+    a time keeps its place after the one before it."""
+    timed: list[tuple[datetime, dict]] = []
+    last = datetime.min.replace(tzinfo=UTC)
+    for record in records:
+        last = recorded_at(record) or last
+        timed.append((last, record))
+    return sorted(timed, key=lambda pair: pair[0])
 
 
 def get_snapshot(brand_key: str, run_id: str, *, include_raw: bool = True) -> dict | None:
     """One run's snapshot, with its `raw_observations` attached unless `include_raw=False`.
     Matches legacy records by their derived run id too."""
+    if db.enabled():
+        return tables.run(brand_key, run_id, include_raw=include_raw)
     for record in _iter_records(brand_key):
         rid = record["run_id"] if "run_id" in record else legacy_run_id(record)
         if rid != run_id:
@@ -181,7 +259,10 @@ def load_observations(brand_key: str, run_id: str) -> list[dict] | None:
 
 def legacy_inline_brands() -> list[str]:
     """Brands whose history still has lines with inline `raw_observations` (pre-split
-    layout). Cheap byte scan — used for the one-line startup warning."""
+    layout). Cheap byte scan — used for the one-line startup warning. Always empty with
+    PostgreSQL: the importer splits runs as it copies them."""
+    if db.enabled():
+        return []
     directory = _tracking_dir()
     if not directory.is_dir():
         return []
@@ -189,14 +270,18 @@ def legacy_inline_brands() -> list[str]:
 
 
 def delete_brand_data(brand_key: str) -> None:
-    """Remove all stored data for a brand: its snapshot history and observation files, any
-    saved custom question list (`DATA_DIR/questions/<brand_key>.json`, written by
-    app.querysets.custom) and its saved recommendation board (`DATA_DIR/boards/<brand_key>.json`,
-    written by app.tracking.board). Missing files are not an error — deleting is idempotent."""
+    """Remove all stored data for a brand: its snapshot history and observation files, its
+    edited questions, board, confirmed facts and rival choices (app.brands.documents), schedule and
+    campaigns. Missing files are not an error — deleting is idempotent.
+    With PostgreSQL the brand's rows go too, and any files left from before the import."""
+    if db.enabled():
+        tables.delete_brand_rows(brand_key)
     _path_for(brand_key).unlink(missing_ok=True)
     shutil.rmtree(observations_dir(brand_key), ignore_errors=True)
-    (paths.DATA_DIR / "questions" / f"{brand_key}.json").unlink(missing_ok=True)
-    (paths.DATA_DIR / "boards" / f"{brand_key}.json").unlink(missing_ok=True)
+    from app.brands import documents
+
+    for kind in documents.KINDS:
+        documents.delete(kind, brand_key)
     shutil.rmtree(paths.DATA_DIR / "metrics" / _safe_name(brand_key, "brand_key"), ignore_errors=True)
     (paths.DATA_DIR / "impact" / f"{brand_key}.jsonl").unlink(missing_ok=True)
     # Campaign Studio data: campaigns, their media and the brand's audit log. Imported here, not
@@ -209,9 +294,18 @@ def delete_brand_data(brand_key: str) -> None:
     from app.distribution.accounts import delete_brand as delete_brand_accounts
 
     delete_brand_accounts(brand_key)
+    from app.collection.trace import forget_brand
+    from app.orchestration.schedules import delete_schedule
+    from app.tracking.journal import delete_brand as delete_brand_journal
+
+    delete_schedule(brand_key)
+    delete_brand_journal(brand_key)
+    forget_brand(brand_key)
 
 
 def brand_keys_with_data() -> set[str]:
+    if db.enabled():
+        return tables.brand_keys_with_runs()
     directory = _tracking_dir()
     if not directory.is_dir():
         return set()

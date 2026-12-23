@@ -2,10 +2,11 @@
 
 brand config -> frozen query set -> unprompted subset -> provider × query × sample
 collection (with retry) -> MentionDetector -> Scorer -> GapDetector -> recommendation
-engine -> snapshot record -> JSONL store.
+engine -> snapshot record -> store (app.tracking.store).
 
-This is the MVP stand-in for the AnalysisJob/JobService pipeline (DESIGN §6.8): no DB,
-no Celery. The analysis steps it calls stay pure (CLAUDE.md); all I/O lives here.
+Each answer is journalled as it arrives (app.tracking.journal), so a crash before scoring does
+not lose it, and every request is logged (app.collection.trace). The analysis steps it calls stay
+pure (CLAUDE.md); all I/O lives here.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
 import httpx
@@ -28,13 +29,16 @@ from app.analysis.gap_detector import detect_gaps
 from app.analysis.mention_detector import detect_mentions
 from app.analysis.scorer import DEFAULT_BOOTSTRAP_SEED, score
 from app.analysis.summary import mention_summary
-from app.analysis.types import DetectionConfig, Observation
+from app.analysis.truth_check import check_run
+from app.analysis.types import DetectionConfig, EntityMention, Observation
+from app.brands import facts as facts_store
 from app.brands.registry import SELF_ENTITY_ID, BrandConfig, get_brand
+from app.collection.trace import RUN, CallContext, traced_query
 from app.collection.types import QuotaExhausted, SamplingParams
 from app.collection.usage import normalize_usage, tally_answers, was_truncated
 from app.querysets import custom as question_sets
 from app.querysets.generator import Query
-from app.tracking import store
+from app.tracking import journal, store
 from app.tracking.snapshot import OFFLINE_PROVIDERS, build_snapshot
 
 ProgressFn = Callable[[str, int, int], None]  # (message, done, total)
@@ -206,23 +210,44 @@ class _ProviderRun:
 
 
 class _TrackedProvider:
-    """Wraps a provider so every attempt (including retries) flips its state back to running."""
+    """Wraps a provider so every attempt (including retries) flips its state back to running and
+    is written to the request log."""
 
-    def __init__(self, provider, on_attempt: Callable[[], None]):
+    def __init__(self, provider, provider_id: str, on_attempt: Callable[[], None]):
         self._provider = provider
+        self._provider_id = provider_id
         self._on_attempt = on_attempt
+        self._context = CallContext(RUN)
+        self._attempt = 0
+
+    def next_question(self, context: CallContext) -> None:
+        self._context, self._attempt = context, 0
 
     def query(self, prompt, params):
         self._on_attempt()
-        return self._provider.query(prompt, params)
+        self._attempt += 1
+        return traced_query(
+            self._provider, self._provider_id, prompt, params, self._context, attempt=self._attempt
+        )
 
     def __getattr__(self, name):
         return getattr(self._provider, name)
 
 
+def _observation(raw: dict, mentions: tuple[EntityMention, ...]) -> Observation:
+    return Observation(
+        observation_id=raw["observation_id"],
+        query_id=raw["query_id"],
+        provider_id=raw["provider_id"],
+        mentions=mentions,
+        intent_type=raw["intent_type"],
+    )
+
+
 def _collect_provider(
     provider_id: str,
     *,
+    run_id: str,
     brand: BrandConfig,
     queries: list[Query],
     unscored_queries: Sequence[Query] = (),
@@ -268,7 +293,7 @@ def _collect_provider(
             skipped_on_request.add(provider_id)
         return records
 
-    tracked = _TrackedProvider(provider, lambda: run.report(state="running", note=None))
+    tracked = _TrackedProvider(provider, provider_id, lambda: run.report(state="running", note=None))
     run.last_answer_at = _now()
     run.report(state="running")
 
@@ -296,6 +321,7 @@ def _collect_provider(
                     )
                     progress.note(f"{label} {reason} — waiting {seconds:.0f}s before retrying ({_where})")
 
+                tracked.next_question(CallContext(RUN, brand.brand_key, run_id, query_id, sample_index))
                 try:
                     result = query_with_retry(
                         tracked, query.text, sampling_params, should_stop=run.should_stop, on_wait=on_wait
@@ -356,14 +382,8 @@ def _collect_provider(
                     "usage": normalize_usage(result.token_usage),
                     "truncated": was_truncated(result.raw_meta),
                 }
-                observation = Observation(
-                    observation_id=observation_id,
-                    query_id=query_id,
-                    provider_id=provider_id,
-                    mentions=mentions,
-                    intent_type=query.intent_type,
-                )
-                records.append((raw, observation))
+                journal.write(brand.brand_key, run_id, {"answer": raw})
+                records.append((raw, _observation(raw, mentions)))
                 self_hit = any(m.entity_id == SELF_ENTITY_ID for m in mentions)
                 run.report(
                     state="running", note=None,
@@ -404,6 +424,23 @@ def _auto_round(brand_key: str) -> int:
     return sum(1 for r in store.load_snapshots(brand_key) if r.get("data_origin") == "synthetic") + 1
 
 
+@dataclass(frozen=True)
+class _Plan:
+    """What a run set out to ask: everything scoring needs besides the answers. Journalled before
+    the first call, so the run can still be scored by another process."""
+
+    run_id: str
+    providers: list[str]
+    query_ids: list[str]
+    unscored_count: int  # brand-named questions
+    samples: int
+    query_set_content_hash: str
+    query_set_template_version: str
+    sampling_config: dict
+    started_at: str
+    confirmed_facts: dict | None = None  # what Truth Check compares the answers with
+
+
 def run_pipeline(
     brand_key: str,
     *,
@@ -428,7 +465,6 @@ def run_pipeline(
     RuntimeError only if not a single scored observation was collected.
     """
     from app.collection.registry import resolve_provider_ids
-    from app.recommendation.engine import recommend_detailed
 
     if samples < 1:
         raise ValueError("samples must be >= 1")
@@ -446,6 +482,9 @@ def run_pipeline(
     query_set, queries, unscored_queries = question_sets.build_query_set(brand)
     if not queries:
         raise ValueError(f"{brand.name} has no enabled questions that can be scored")
+    # One short question per kind of confirmed fact. Never scored, and outside the frozen query set,
+    # so confirming facts doesn't start a new trend baseline.
+    unscored_queries = [*unscored_queries, *facts_store.extra_queries(brand, unscored_queries)]
     query_ids = [f"q{i}" for i in range(len(queries))]
     sampling_params = SamplingParams()
 
@@ -467,48 +506,120 @@ def run_pipeline(
     )
 
     # 3-4. Collect: providers in parallel, each provider's calls sequential.
-    started_at = datetime.now(UTC)
+    plan = _Plan(
+        run_id=str(uuid.uuid4()),
+        providers=provider_ids,
+        query_ids=query_ids,
+        unscored_count=len(unscored_queries),
+        samples=samples,
+        query_set_content_hash=query_set.content_hash,
+        query_set_template_version=query_set.template_set_version,
+        sampling_config=query_set.sampling_config,
+        started_at=datetime.now(UTC).isoformat(),
+        confirmed_facts=facts_store.for_check(brand),
+    )
+    journal.write(brand.brand_key, plan.run_id, {"plan": asdict(plan)})
     skipped_on_request: set[str] = set()
     provider_status: dict[str, dict] = {}
-    with ThreadPoolExecutor(max_workers=len(provider_ids)) as pool:
-        futures = [
-            pool.submit(
-                _collect_provider,
-                pid,
-                brand=brand,
-                queries=queries,
-                unscored_queries=unscored_queries,
-                samples=samples,
-                round=round,
-                record=record,
-                sampling_params=sampling_params,
-                progress=progress,
-                should_skip=should_skip,
-                skipped_on_request=skipped_on_request,
-                status_out=provider_status,
-            )
-            for pid in provider_ids
-        ]
-        per_provider = [f.result() for f in futures]
+    try:
+        with ThreadPoolExecutor(max_workers=len(provider_ids)) as pool:
+            futures = [
+                pool.submit(
+                    _collect_provider,
+                    pid,
+                    run_id=plan.run_id,
+                    brand=brand,
+                    queries=queries,
+                    unscored_queries=unscored_queries,
+                    samples=samples,
+                    round=round,
+                    record=record,
+                    sampling_params=sampling_params,
+                    progress=progress,
+                    should_skip=should_skip,
+                    skipped_on_request=skipped_on_request,
+                    status_out=provider_status,
+                )
+                for pid in provider_ids
+            ]
+            per_provider = [f.result() for f in futures]
+    except Exception as exc:
+        # A cancelled run saves nothing; after any other failure the answers stay in the journal.
+        if getattr(exc, "discard_answers", False):
+            journal.discard(brand.brand_key, plan.run_id)
+        raise
     completed_at = datetime.now(UTC)
 
     collected = [pair for records in per_provider for pair in records]
-    scored_pairs = [(raw, obs) for raw, obs in collected if raw["scored"]]
-    unscored_raws = [raw for raw, _ in collected if not raw["scored"]]
-    raw_observations = [raw for raw, _ in scored_pairs]
-    observations = [obs for _, obs in scored_pairs]
-    if not raw_observations:
+    if not any(raw["scored"] for raw, _ in collected):
+        journal.discard(brand.brand_key, plan.run_id)
         if skipped_on_request:
             raise RuntimeError("No answers were collected before the run was skipped")
         raise RuntimeError(
             f"No observations collected for {brand_key!r} from {', '.join(provider_ids)} — every scored call failed"
         )
+    # Calls, failures and tokens per provider for this run (AC-11).
+    usage = {
+        pid: tally_answers((raw for raw, _ in records), provider_status.get(pid, {}))
+        for pid, records in zip(provider_ids, per_provider, strict=True)
+    }
+    return _score_and_store(brand, plan, collected, usage=usage, completed_at=completed_at, progress=progress)
+
+
+def finish_interrupted_run(brand_key: str, run_id: str) -> dict | None:
+    """Score and store a run whose process died (or whose scoring failed) from its journalled
+    answers. Nothing is asked again: what was not collected counts as missing, so the run is
+    normally `partial`, and the admission policy decides whether it may be trended. None when
+    there is nothing to save. Raises KeyError for an unknown brand."""
+    plan_fields, answers, last_answer_at = journal.read(brand_key, run_id)
+    already_stored = store.get_snapshot(brand_key, run_id, include_raw=False) is not None
+    if already_stored or plan_fields is None or not any(a["scored"] for a in answers):
+        journal.discard(brand_key, run_id)
+        return None
+    plan = _Plan(**plan_fields)
+    brand = get_brand(brand_key)
+    # The brand may have been edited since: detect again, so the stored mentions always match the
+    # alias table stored with the run.
+    alias_table = brand.alias_table()
+    order = {pid: i for i, pid in enumerate(plan.providers)}
+    collected = []
+    for raw in sorted(answers, key=lambda a: order.get(a["provider_id"], len(order))):  # stable: as asked
+        mentions = detect_mentions(raw["response_text"], alias_table)
+        collected.append(({**raw, "mentions": [asdict(m) for m in mentions]}, _observation(raw, mentions)))
+    planned = (len(plan.query_ids) + plan.unscored_count) * plan.samples
+    usage = {}
+    for pid in plan.providers:
+        raws = [raw for raw, _ in collected if raw["provider_id"] == pid]
+        # How many calls failed died with the process; the request log still has them.
+        usage[pid] = tally_answers(raws, {"total": planned, "succeeded": len(raws), "skip_reason": "interrupted"})
+    return _score_and_store(
+        brand, plan, collected, usage=usage, completed_at=last_answer_at, progress=_Progress(planned, None)
+    )
+
+
+def _score_and_store(
+    brand: BrandConfig,
+    plan: _Plan,
+    collected: list[tuple[dict, Observation]],
+    *,
+    usage: dict[str, dict],
+    completed_at: datetime,
+    progress: _Progress,
+) -> dict:
+    """Everything after collection: scores, gaps, recommendations and the stored snapshot."""
+    from app.recommendation.engine import recommend_detailed
+
+    run_id = plan.run_id
+    confirmed_facts = plan.confirmed_facts
+    scored_pairs = [(raw, obs) for raw, obs in collected if raw["scored"]]
+    unscored_raws = [raw for raw, _ in collected if not raw["scored"]]
+    raw_observations = [raw for raw, _ in scored_pairs]
+    observations = [obs for _, obs in scored_pairs]
 
     # 5. Pure analysis — scored (unprompted) observations only.
     from app.tracking.rescore import compute_for_answers
 
     competitor_ids = brand.competitor_ids()
-    run_id = str(uuid.uuid4())
     detection_config = DetectionConfig()
     progress.note("Scoring answers…")
     analysis_result = score(
@@ -516,7 +627,11 @@ def run_pipeline(
         n_bootstrap=_BOOTSTRAP_ITERATIONS, rng=random.Random(_BOOTSTRAP_SEED),
     )
     metrics_v2 = compute_for_answers(raw_observations, brand.alias_table(), competitor_ids, run_id=run_id)
-    gaps = detect_gaps(observations, SELF_ENTITY_ID, competitor_ids, detection_config)
+    fact_checks = (
+        check_run(unscored_raws, confirmed_facts, brand.alias_table(), confirmed_facts["category"], by_name_only=True)
+        if confirmed_facts else []
+    )
+    gaps = detect_gaps(observations, SELF_ENTITY_ID, competitor_ids, detection_config, fact_checks=fact_checks)
     # A drafting failure must not lose a collected run, and must not pass for "nothing to
     # recommend" either: the snapshot records it (recommendation_status / _error).
     recommendation_status, recommendation_error = "ok", None
@@ -542,12 +657,12 @@ def run_pipeline(
         brand_key=brand.brand_key,
         brand_name=brand.name,
         entities=brand.entity_names(),
-        providers=provider_ids,
-        query_ids=query_ids,
-        samples_per_query=samples,
-        query_set_content_hash=query_set.content_hash,
-        query_set_template_version=query_set.template_set_version,
-        sampling_config=query_set.sampling_config,
+        providers=plan.providers,
+        query_ids=plan.query_ids,
+        samples_per_query=plan.samples,
+        query_set_content_hash=plan.query_set_content_hash,
+        query_set_template_version=plan.query_set_template_version,
+        sampling_config=plan.sampling_config,
         raw_observations=raw_observations,
         analysis_result=analysis_result,
         gaps=[asdict(g) for g in gaps],
@@ -555,7 +670,7 @@ def run_pipeline(
         recommendation_status=recommendation_status,
         recommendation_error=recommendation_error,
         recommendations_total=recommendations_total,
-        started_at=started_at,
+        started_at=datetime.fromisoformat(plan.started_at),
         completed_at=completed_at,
         run_id=run_id,
         entity_alias_table=brand.alias_table(),
@@ -565,11 +680,10 @@ def run_pipeline(
     )
     snapshot["raw_observations"] = [*snapshot["raw_observations"], *unscored_raws]
     snapshot["unscored_observation_count"] = len(unscored_raws)
-    # Calls, failures and tokens per provider for this run — the Providers page's usage view (AC-11).
-    snapshot["provider_usage"] = {
-        pid: tally_answers((raw for raw, _ in records), provider_status.get(pid, {}))
-        for pid, records in zip(provider_ids, per_provider, strict=True)
-    }
+    snapshot["provider_usage"] = usage
+    if confirmed_facts:
+        # The facts as they were at this run: the wrong-fact gaps are recomputed from these.
+        snapshot["confirmed_facts"] = confirmed_facts
     # Inputs of the recommendation ranking that come from history, kept so the run's
     # recommendations can be recomputed from this record alone (scripts/verify_bundle.py).
     snapshot["mde_reference"] = mde_reference
@@ -580,6 +694,7 @@ def run_pipeline(
     # Who the AI named, per tracked entity — scored (unprompted) answers only (PRD §10.1).
     snapshot["mention_summary"] = mention_summary(observations, brand.entity_names())
     store.append_snapshot(snapshot)
+    journal.discard(brand.brand_key, run_id)
     progress.note(f"Saved run {snapshot['run_id']} ({snapshot['status']})")
     try:
         # Completed actions: record what this run says about the change since each was done.

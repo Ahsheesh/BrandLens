@@ -619,6 +619,26 @@
   overflow-wrap: anywhere;
 }
 
+/* Repeating runs (SchedulePanel): the run line again, with up to five fields behind the button. */
+.schedule-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+.run-field .schedule-cadence {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.schedule-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.schedule-actions,
+.schedule-alert {
+  margin-top: var(--space-3);
+}
+
 /* Three columns only fit once the depth buttons have room for "Standard" / "Thorough". */
 @media (max-width: 900px) {
   .run-grid {

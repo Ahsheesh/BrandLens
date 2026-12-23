@@ -234,7 +234,9 @@ export const pages: Record<keyof typeof enPages, string> = {
   "ais.usage.tokensPartial": "{runs} में से {known} जाँचों के लिए दर्ज; पुरानी जाँचों में सिर्फ़ अनुरोधों की गिनती है।",
   "ais.usage.latency": "जवाब का औसत समय: {s} सेकंड",
   "ais.usage.lastUsed": "पिछली बार उपयोग: {when}",
-  "ais.usage.campaignNote": "कैंपेन ड्राफ़्ट करने में भी Gemini या Groq का उपयोग होता है; वे अनुरोध यहाँ नहीं गिने जाते।",
+  "ais.usage.cost": "{n} जवाबों के लिए सूची मूल्य पर लगभग {cost}। फ्री प्लान में कोई शुल्क नहीं लगता।",
+  "ais.usage.images": "कैंपेन की तस्वीरों के अनुरोध: {n}",
+  "ais.usage.countNote": "दोबारा की गई कोशिशें, रद्द की गई जाँचें और कैंपेन ड्राफ़्ट भी गिने जाते हैं। अनुरोधों का रिकॉर्ड शुरू होने से पहले की जाँचों में हर जवाब को एक अनुरोध गिना गया है, इसलिए उनकी असली संख्या ज़्यादा हो सकती है।",
 
   // ---------------------------------------------------------------- Landing page (public marketing site at "/")
   // "BrandVisibility", brand names (Ashok Vada Pav, Aaram Vada Pav, Gajanan Vada Pav) and AI product

@@ -5,12 +5,15 @@ import { MetricCards } from "../../components/MetricCards";
 import { ModuleShell } from "../../components/module/ModuleShell";
 import { ProviderTable } from "../../components/ProviderTable";
 import { RunPanel } from "../../components/RunPanel";
+import { RunRequests } from "../../components/RunRequests";
+import { SchedulePanel } from "../../components/SchedulePanel";
 import { TrendChart } from "../../components/TrendChart";
 import { usePublishMarkers } from "../../components/campaign/usePublishMarkers";
 import { HonestyBanners } from "../../components/dashboard/Banners";
 import { CompetitorBars } from "../../components/dashboard/CompetitorBars";
 import { ImpactCard } from "../../components/dashboard/ImpactCard";
 import { VisibilityTables } from "../../components/dashboard/VisibilityTables";
+import { RivalSuggestions } from "../../components/dashboard/RivalSuggestions";
 import { ScoreHero } from "../../components/dashboard/ScoreHero";
 import { useListFormat } from "../../components/dashboard/helpers";
 import { useFormat, useT } from "../../i18n";
@@ -76,6 +79,7 @@ export function AnalysisModule() {
           </div>
         )}
         <RunPanel brandKey={brandKey} providers={providers} questions={questions} hasData={!!snapshot} onComplete={reload} />
+        <SchedulePanel brandKey={brandKey} providers={providers} questions={questions} />
       </div>
 
       {snapshot && <ImpactCard brandKey={brandKey} version={snapshot.run_id} entities={snapshot.entities} />}
@@ -106,6 +110,7 @@ export function AnalysisModule() {
                 selfName={brandName}
                 metrics={snapshot.metrics_v2}
               />
+              <RivalSuggestions brandKey={brandKey} version={snapshot.run_id} onTracked={reload} />
             </section>
           </Reveal>
 
@@ -150,6 +155,8 @@ export function AnalysisModule() {
               <div className="card card-flush">
                 <ProviderTable providers={snapshot.analysis_result.per_provider_coverage ?? []} labelOf={labelOf} />
               </div>
+
+              <RunRequests key={snapshot.run_id} brandKey={brandKey} runId={snapshot.run_id} />
             </CollapsibleSection>
           </Details>
         </>

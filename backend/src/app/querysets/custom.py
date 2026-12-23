@@ -1,7 +1,8 @@
 """Per-brand, customer-editable question sets (DESIGN §3.1 "mandatory human review").
 
 The template-generated query set is the default. A customer can review it, disable
-questions and add their own; the result is saved to `DATA_DIR/questions/<brand_key>.json`.
+questions and add their own; the result is saved as the brand's
+"questions" document (`app.brands.documents`).
 
 Scoring rules are unchanged (PRD §10.1): only enabled questions that do *not* name the
 brand feed Coverage / Prominence / SoV, gaps and recommendations. Brand-named questions
@@ -14,12 +15,12 @@ a new hash, which starts a new comparability segment on the trend chart.
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from typing import Any
 
-from app import paths
 from app.analysis.mention_detector import detect_mentions
+from app.brands import documents
+from app.brands import facts as facts_store
 from app.brands.registry import SELF_ENTITY_ID, BrandConfig
 from app.querysets.generator import (
     Query,
@@ -44,12 +45,6 @@ ALLOWED_INTENTS: frozenset[str] = frozenset(t.intent_type for t in ALL_TEMPLATES
 
 def _normalise(text: str) -> str:
     return " ".join(text.split())
-
-
-def _path(brand_key: str):
-    if not brand_key or "/" in brand_key or "\\" in brand_key or brand_key.startswith("."):
-        raise ValueError(f"Invalid brand_key {brand_key!r}")
-    return paths.DATA_DIR / "questions" / f"{brand_key}.json"
 
 
 def names_brand(text: str, brand: BrandConfig) -> bool:
@@ -81,14 +76,8 @@ def default_questions(brand: BrandConfig) -> list[dict[str, Any]]:
 
 
 def _load_saved(brand: BrandConfig) -> list[dict[str, Any]] | None:
-    path = _path(brand.brand_key)
-    if not path.exists():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None  # a corrupt file falls back to defaults rather than breaking runs
-    items = data.get("questions") if isinstance(data, dict) else None
+    # A corrupt file falls back to defaults rather than breaking runs.
+    items = (documents.load(documents.QUESTIONS, brand.brand_key) or {}).get("questions")
     if not isinstance(items, list):
         return None
     out = []
@@ -160,6 +149,9 @@ def get_questions(brand: BrandConfig) -> dict[str, Any]:
         result = _annotate(default_questions(brand), brand, customized=False)
     else:
         result = _annotate(saved, brand, customized=True)
+    # Asked on top of the list while facts are confirmed (Truth Check); never scored.
+    unscored = [Query(q["text"], q["intent_type"], True) for q in result["questions"] if q["enabled"] and q["names_brand"]]
+    result["fact_questions"] = [q.text for q in facts_store.extra_queries(brand, unscored)]
     result["content_hash"] = build_query_set(brand)[0].content_hash
     return result
 
@@ -233,18 +225,15 @@ def save_questions(brand: BrandConfig, items: Any) -> dict[str, Any]:
         return reset_questions(brand)
 
     _check_duplicates(clean)
-    path = _path(brand.brand_key)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    payload = {"questions": clean, "updated_at": datetime.now(UTC).isoformat()}
-    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    documents.save(
+        documents.QUESTIONS, brand.brand_key, {"questions": clean, "updated_at": datetime.now(UTC).isoformat()}
+    )
     return get_questions(brand)
 
 
 def reset_questions(brand: BrandConfig) -> dict[str, Any]:
     """Delete the saved list; the brand goes back to the template questions."""
-    _path(brand.brand_key).unlink(missing_ok=True)
+    documents.delete(documents.QUESTIONS, brand.brand_key)
     return get_questions(brand)
 
 

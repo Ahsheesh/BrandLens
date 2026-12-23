@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import random
+from dataclasses import replace
+
 import pytest
 
 from app.analysis.gap_detector import detect_gaps
 from app.analysis.mention_detector import detect_mentions
-from app.analysis.types import EntityAlias, Gap, Observation
+from app.analysis.types import EntityAlias, EntityMention, Gap, Observation
 from app.analysis.visibility import MetricConfig, compute_visibility
 from app.recommendation import opportunity as opp
 from app.recommendation.engine import recommend_detailed
@@ -113,7 +116,7 @@ def test_engine_v2_ranks_by_measured_gain_and_keeps_traceability(absent_brand):
         if r.expected_gain_vi:
             assert r.expected_gain_vi <= r.opportunity_vi
             assert r.expected_gain_vi == pytest.approx(r.opportunity_vi * r.uptake_prior, abs=0.01)
-            assert r.confidence_method == "bootstrap_gap_holds"
+            assert r.confidence_method == "bootstrap_rule_fires"
             assert r.below_mde == (r.expected_gain_vi < 3.0)
             assert r.reasoning_params["assumption_key"].startswith("assumption.opportunity")
     by_gap: dict[str, list] = {}
@@ -151,3 +154,56 @@ def test_calibrated_priors_shrink_towards_measured_uptake():
     assert priors["submit_to_directory"] == pytest.approx((3 * 0.25 + 0.0 + 0.1) / 5)
     assert priors["faq_page"] == opp.UPTAKE_PRIOR["faq_page"]
     assert opp.calibrated_priors([]) == opp.UPTAKE_PRIOR
+
+
+def test_falls_count_as_much_as_rises_when_learning_uptake():
+    noise = [{"action": "video", "opportunity_vi": 5.0, "measured_delta": d} for d in (4.0, -4.0) * 10]
+    assert opp.calibrated_priors(noise)["video"] < opp.UPTAKE_PRIOR["video"]
+
+
+def _cell(q: str, weights: dict[str, float]) -> dict:
+    return {
+        "q": q, "provider": "p", "model": "m", "intent": "x", "n": 1, "answered": 1, "excluded": [],
+        "e": {eid: [w, w * w, int(w > 0), 0] for eid, w in weights.items()}, "h2h": {},
+    }
+
+
+def test_equally_visible_brands_have_no_gap_between_them():
+    """Each brand is named first in a different third of the answers. The v2.0 formula compared you
+    only with whoever was named, and saw a gap of 67 points."""
+    order = ["self", "ashok", "goli"] * 4
+    cells = [_cell(f"q{i:02d}", {e: float(e == named) for e in ("self", "ashok", "goli")}) for i, named in enumerate(order)]
+    gap = Gap("presence", ("x",), {"scope": "overall"})
+    assert opp.opportunity(cells, gap, "self", COMPS)["opportunity_vi"] == 0.0
+    assert opp.opportunity(cells, gap, "self", COMPS, legacy=True)["opportunity_vi"] == pytest.approx(66.6667, abs=1e-3)
+
+
+def _ranked(rows: list[tuple[int, int]]) -> list[Observation]:
+    """One answer per question from (your rank, Ashok's rank); 0 = not named."""
+    out = []
+    for i, (own, rival) in enumerate(rows):
+        mentions = [EntityMention("self", "self", own)] if own else []
+        mentions += [EntityMention("ashok", "competitor", rival)] if rival else []
+        out.append(Observation(f"o{i}", f"q{i}", "p", tuple(mentions), "x"))
+    return out
+
+
+def test_stability_uses_the_detectors_own_rule():
+    # Named together in 6 of 20, Ashok ahead in 4 of them; Ashok alone in the other 14.
+    observations = _ranked([(2, 1)] * 4 + [(1, 2)] * 2 + [(0, 1)] * 14)
+    [gap] = [g for g in detect_gaps(observations, "self", COMPS) if g.gap_type == "competitive"]
+    p = opp.gap_stability(observations, gap, "self")
+    assert 0.25 < p < 0.55  # just over both thresholds, so far from certain
+
+    hits, trials = 0, 400
+    rng = random.Random(1)
+    for _ in range(trials):
+        sample = [replace(o, observation_id=str(i), query_id=str(i)) for i, o in enumerate(rng.choices(observations, k=20))]
+        hits += any(g.gap_id == gap.gap_id for g in detect_gaps(sample, "self", COMPS))
+    assert p == pytest.approx(hits / trials, abs=0.08)
+
+
+def test_a_detected_low_position_gap_is_never_nearly_impossible():
+    observations = _ranked([(1, 0), (7, 0)] * 8)  # mean rank 4: exactly the threshold
+    [gap] = [g for g in detect_gaps(observations, "self", COMPS) if g.gap_type == "prominence"]
+    assert 0.4 < opp.gap_stability(observations, gap, "self") < 0.75

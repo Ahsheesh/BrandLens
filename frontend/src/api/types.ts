@@ -47,6 +47,11 @@ export interface ProviderUsage {
   tokens_known_runs: number;
   calls_today: number;
   tokens_today: number;
+  /** Campaign image requests; not part of `calls`. */
+  image_calls: number;
+  /** List-price cost of `priced_answers` answers, not a bill; null when no price is known. */
+  cost_usd: number | null;
+  priced_answers: number;
   avg_latency_ms: number | null;
   last_used_at: string | null;
   free_tier: { requests_per_day: number | null; tokens_per_day: number | null; note: string } | null;
@@ -97,6 +102,50 @@ export interface Job {
   campaign_id?: string | null;
 }
 
+export type Cadence = "daily" | "weekly";
+
+export interface ScheduleRequest {
+  cadence: Cadence;
+  /** 0 = Monday to 6 = Sunday; ignored when daily. */
+  weekday: number;
+  /** 0 to 23 in `timezone`. */
+  hour: number;
+  timezone: string;
+  providers: string;
+  samples: number;
+  enabled: boolean;
+}
+
+/** A brand's recurring run (AC-8). */
+export interface Schedule extends ScheduleRequest {
+  brand_key: string;
+  /** The AIs `providers` means right now; empty when unavailable. */
+  resolved_providers: string[];
+  live: boolean;
+  requests_per_run: number;
+  next_run_at: string | null;
+  last_due_at: string | null;
+  last_outcome: "started" | "skipped_busy" | "skipped_providers" | "skipped_quota" | null;
+  last_job_id: string | null;
+  last_status: JobStatus | null;
+}
+
+/** One AI's requests in a run, from the request log. */
+export interface CallSummary {
+  provider_id: string;
+  label: string;
+  models: string[];
+  requests: number;
+  answered: number;
+  retries: number;
+  errors: Record<string, number>;
+  total_tokens: number;
+  cost_usd: number | null;
+  unpriced: number;
+  median_latency_ms: number | null;
+  max_latency_ms: number | null;
+}
+
 export interface StartRunRequest {
   providers?: string;
   samples?: number;
@@ -124,8 +173,77 @@ export interface QuestionSet {
   questions: Question[];
   scored_count: number;
   unscored_count: number;
+  /** Extra brand-named questions the next run asks for the confirmed facts; never scored. */
+  fact_questions?: string[];
   /** Hash of the set the next run would use; compare with Snapshot.query_set_content_hash. */
   content_hash?: string;
+}
+
+/** What the owner confirmed about the business (Truth Check). null / empty = not confirmed, never checked. */
+export interface BrandFactsInput {
+  address: string;
+  areas: string[];
+  hours: { open: string; close: string } | null;
+  closed_days: string[] | null;
+  prices: { item: string; min: number; max: number | null }[];
+  services: { name: string; offered: boolean }[];
+  ask_in_checks: boolean;
+}
+
+export interface BrandFacts extends BrandFactsInput {
+  brand_key: string;
+  updated_at: string | null;
+  fact_questions: string[];
+}
+
+export interface FactExample {
+  observation_id: string;
+  provider_id: string;
+  question: string;
+  verdict: "right" | "wrong" | "unclear";
+  said: string;
+  quote: string;
+}
+
+export interface FactCheck {
+  /** "location" | "hours" | "closed_days" | "price:<item>" | "service:<name>" */
+  fact: string;
+  wrong: number;
+  right: number;
+  unclear: number;
+  /** wrong + right: what `wrong_share` is a share of. */
+  stated: number;
+  wrong_share: number | null;
+  /** 95% interval of `wrong_share`, 0–1. */
+  ci: [number, number] | null;
+  readings: number;
+  answers: number;
+  evidence_refs: string[];
+  examples: FactExample[];
+}
+
+export interface TruthCheck {
+  brand_key: string;
+  run_id: string | null;
+  checked_at: string | null;
+  data_origin: string | null;
+  confirmed: boolean;
+  by_name_answers: number;
+  facts: FactCheck[];
+}
+
+export type RivalChoice = "track" | "dismiss" | "reset";
+
+export interface RivalsResponse {
+  brand_key: string;
+  run_id: string | null;
+  total_answers: number;
+  total_questions: number;
+  rivals: { name: string; answers: number; questions: number; share: number; ci: [number, number]; providers: string[]; evidence_refs: string[] }[];
+  spellings: { name: string; entity_id: string; answers: number }[];
+  added: string[];
+  dismissed: string[];
+  can_track: boolean;
 }
 
 export interface QuestionInput {
@@ -205,7 +323,7 @@ export interface Recommendation {
   self_vi_scope?: number | null;
   scope_share?: number | null;
   uptake_prior?: number | null;
-  confidence_method?: "evidence_count" | "bootstrap_gap_holds";
+  confidence_method?: "evidence_count" | "bootstrap_gap_holds" | "bootstrap_rule_fires";
   /** True when the expected gain is smaller than what a follow-up run can detect. */
   below_mde?: boolean | null;
   mde?: number | null;
@@ -359,7 +477,9 @@ export type MatchedVerdict =
   | "no_detectable_change"
   | "leaning_down"
   | "fell_after"
-  | "insufficient_data";
+  | "insufficient_data"
+  /** Named in neither run: no information about change, not "no change". */
+  | "not_named";
 
 /** Paired comparison of two runs on their shared question × AI × model cells (VI points). */
 export interface MatchedComparison {
@@ -379,7 +499,7 @@ export interface MatchedComparison {
 
 export interface TrendVerdictV2 {
   status: MatchedVerdict | "improving" | "declining" | "no_clear_trend";
-  method: "none" | "matched" | "theil_sen";
+  method: "none" | "matched" | "question_slopes";
   direction: "up" | "down" | null;
   n_points: number;
   segment_run_ids: string[];
@@ -390,7 +510,7 @@ export interface TrendVerdictV2 {
   slope: { x_unit: "day" | "run" | null; value: number | null; ci_low: number | null; ci_high: number | null; per_week: number | null } | null;
 }
 
-export type ImpactStatus = MatchedVerdict | "waiting" | "no_baseline" | "confounded";
+export type ImpactStatus = MatchedVerdict | "waiting" | "no_baseline" | "confounded" | "baseline_reused";
 
 /** GET /brands/{key}/impact — one completed action and what was measured after it. */
 export interface ImpactEntry {
@@ -409,12 +529,16 @@ export interface ImpactEntry {
   evaluation: {
     status: ImpactStatus;
     basis?: "targeted" | "overall" | null;
+    /** "reused": the run before the action is the one that first found its gap. */
+    baseline?: "fresh" | "reused" | "unknown" | null;
+    /** The newest run's change when it isn't the one judged: a reading, not a verdict. */
+    latest_reading?: { run_id: string; questions: number; delta: number | null; ci95: [number, number] | null } | null;
     pre_run_id: string | null;
     post_run_id: string | null;
     primary?: MatchedComparison | null;
     scope_share?: number | null;
     measured_overall?: number | null;
-    untargeted?: { questions: number; delta: number | null; ci95: [number, number] | null; verdict: MatchedVerdict; difference_in_differences?: number | null } | null;
+    untargeted?: { questions: number; delta: number | null; ci95: [number, number] | null; verdict: MatchedVerdict; difference_in_differences?: number | null; difference_ci95?: [number, number] | null } | null;
     market_drift?: number | null;
     placebo?: { pairs: number; fired: number; rate: number | null } | null;
     confounded_by?: string[] | null;

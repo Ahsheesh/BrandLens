@@ -25,6 +25,10 @@ class GeminiAdapter(LLMProvider):
         self._api_key = api_key
         self._model = model
 
+    @property
+    def model(self) -> str:
+        return self._model
+
     def query(self, prompt: str, params: SamplingParams) -> CollectionResult:
         body: dict = {"contents": [{"parts": [{"text": prompt}]}]}
         generation_config = {}

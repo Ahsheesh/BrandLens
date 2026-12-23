@@ -55,6 +55,8 @@ V2_CASES = [
      {**V2, "below_mde": True, "mde": 3.0}, "assumption.opportunity_vs_small"),
     ("presence", {"scope": "overall", "coverage": 0.04}, {**V2, "opportunity_vi": 0.0}, "assumption.opportunity_none"),
     ("representation", {"disagreement_rate": 0.6}, V2, "assumption.unscored"),
+    ("representation", {"fact": "price:vada pav", "disagreement_rate": 0.6, "wrong_count": 3, "stated_count": 5}, V2,
+     "assumption.unscored"),
 ]
 
 
@@ -76,6 +78,7 @@ def test_v2_impact_sentences(gap_type, detail, v2, expected):
 
 def test_golden_cases_cover_every_reachable_key():
     used = {expected for *_, expected in V2_CASES}
+    used |= {reasoning.finding(Gap(kind, ("o0",), detail), "B", NAMES, 1)[0] for kind, detail, *_ in V2_CASES}
     for case in GOLDEN:
         _, key, params = _build(case)
         used |= {key, params["action_key"], params["assumption_key"]}

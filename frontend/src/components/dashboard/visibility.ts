@@ -75,7 +75,7 @@ export function previewTrend(s: Snapshot): TrendVerdict | undefined {
   const v = s.trend_verdict_v2;
   if (!v) return s.trend_verdict;
   const base = { method: "ci_overlap" as const, n_points: v.n_points, n_excluded: 0, comparability_key: null };
-  if (v.method === "theil_sen") {
+  if (v.method === "question_slopes") {
     return { ...base, method: "theil_sen", status: v.status as TrendVerdict["status"], direction: v.direction };
   }
   if (v.status === "rose_after" || v.status === "fell_after") {
@@ -115,6 +115,7 @@ export const CHANGE_KEY: Record<MatchedVerdict, MessageKey> = {
   leaning_down: "dashboard.v2.change.leaning_down",
   fell_after: "dashboard.v2.change.fell_after",
   insufficient_data: "dashboard.v2.change.insufficient_data",
+  not_named: "dashboard.v2.change.not_named",
 };
 
 /** Short label per matched verdict, for status pills ("rose after", never "because of"). */
@@ -125,12 +126,13 @@ export const VERDICT_KEY: Record<MatchedVerdict, MessageKey> = {
   leaning_down: "dashboard.v2.verdict.leaning_down",
   fell_after: "dashboard.v2.verdict.fell_after",
   insufficient_data: "dashboard.v2.verdict.insufficient_data",
+  not_named: "dashboard.v2.verdict.not_named",
 };
 
 /** Tone of a verdict for a status pill. */
 export function verdictTone(v: string): "ok" | "err" | "muted" | "warn" {
   if (v === "rose_after") return "ok";
   if (v === "fell_after") return "err";
-  if (v === "leaning_up" || v === "leaning_down" || v === "confounded") return "warn";
+  if (v === "leaning_up" || v === "leaning_down" || v === "confounded" || v === "baseline_reused") return "warn";
   return "muted";
 }

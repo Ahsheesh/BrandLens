@@ -374,11 +374,11 @@
         <span class="mod-id" style="color:var(--p4)">M4</span>
         <h3>Tracking &amp; Persistence</h3>
       </div>
-      <div class="path">tracking/ + db/ + models/ + orchestration/</div>
+      <div class="path">tracking/ + db/ + orchestration/</div>
       <div class="desc">
         Snapshot assembly and the append-only JSONL store, plus the comparability key that decides
         which runs may be compared. <strong>Contract: history is never rewritten.</strong>
-        This module also owns the unmade migration to PostgreSQL and Celery.
+        It also owns PostgreSQL storage and repeating runs (added December 2026, not in the counts below).
       </div>
       <div class="stats">
         <div><b>3</b><span>files</span></div>
@@ -391,16 +391,7 @@
         <span class="ac part">AC-4 ½</span><span class="ac part">AC-8 ½</span>
       </div>
       <div class="risk">
-        <code style="font-family:var(--mono);font-size:11.5px">db/</code>,
-        <code style="font-family:var(--mono);font-size:11.5px">models/</code>,
-        <code style="font-family:var(--mono);font-size:11.5px">orchestration/</code> and
-        <code style="font-family:var(--mono);font-size:11.5px">core/</code> are all
-        <strong>0-byte packages</strong> — while <code style="font-family:var(--mono);font-size:11.5px">sqlalchemy</code>,
-        <code style="font-family:var(--mono);font-size:11.5px">alembic</code>,
-        <code style="font-family:var(--mono);font-size:11.5px">celery</code>,
-        <code style="font-family:var(--mono);font-size:11.5px">redis</code> and
-        <code style="font-family:var(--mono);font-size:11.5px">psycopg</code> sit unused in
-        <code style="font-family:var(--mono);font-size:11.5px">pyproject.toml</code>. Build or delete.
+        <code style="font-family:var(--mono);font-size:11.5px">core/</code> is still a <strong>0-byte package</strong>.
       </div>
     </div>
 
@@ -580,11 +571,11 @@
       <ul>
         <li><strong>M2</strong> Query &amp; Brand Engine</li>
         <li><strong>M4</strong> Tracking &amp; Persistence</li>
-        <li>Decide: build or delete the Postgres/Celery stubs</li>
+        <li>PostgreSQL storage and repeating runs (Celery and Redis dropped)</li>
         <li>Comparison-key &amp; history integrity</li>
         <li>Thicken brand-registry tests (3 today)</li>
       </ul>
-      <div class="load" style="color:var(--p2)">Cheapest cleanup: drop 5 unused deps</div>
+      <div class="load" style="color:var(--p2)">Cheapest cleanup: delete 2 empty packages</div>
     </div>
 
     <div class="person">
@@ -673,15 +664,10 @@
   </div>
 
   <div class="gap">
-    <h4>Four empty packages, five unused dependencies <span class="mod-ref">M2</span> <span class="mod-ref">M4</span></h4>
+    <h4>Two empty packages <span class="mod-ref">M2</span> <span class="mod-ref">M4</span></h4>
     <p>
-      <code style="font-family:var(--mono);font-size:12px">core/</code>,
-      <code style="font-family:var(--mono);font-size:12px">db/</code>,
-      <code style="font-family:var(--mono);font-size:12px">models/</code>,
-      <code style="font-family:var(--mono);font-size:12px">orchestration/</code> and
-      <code style="font-family:var(--mono);font-size:12px">normalization/</code> are all 0 bytes, while
-      sqlalchemy, alembic, celery, redis and psycopg ship in the image and are imported nowhere.
-      Scaffolding abandoned mid-thought — and reviewers read it as such.
+      <code style="font-family:var(--mono);font-size:12px">core/</code> and
+      <code style="font-family:var(--mono);font-size:12px">normalization/</code> are 0 bytes. Reviewers read them as abandoned.
     </p>
   </div>
 </section>
@@ -749,7 +735,7 @@
           <td class="num">42</td><td class="num">90%</td><td style="color:var(--p2)">Person 2</td></tr>
         <tr><td>M3 Collection</td><td>collection/</td><td class="num">11</td><td class="num">1,129</td>
           <td class="num">37</td><td class="num">80%</td><td style="color:var(--p3)">Person 3</td></tr>
-        <tr><td>M4 Tracking</td><td>tracking/ + 4 empty pkgs</td><td class="num">3</td><td class="num">224</td>
+        <tr><td>M4 Tracking</td><td>tracking/ + db/ + orchestration/</td><td class="num">3</td><td class="num">224</td>
           <td class="num">4</td><td class="num">90.3%</td><td style="color:var(--p4)">Person 2</td></tr>
         <tr><td>M5 Recommendation</td><td>recommendation/ + distribution/</td><td class="num">3</td><td class="num">479</td>
           <td class="num">4</td><td class="num">88.4%</td><td style="color:var(--p1)">Person 1</td></tr>

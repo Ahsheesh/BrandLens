@@ -2,9 +2,9 @@
 
 New runs store `metrics_v2` in their snapshot line. Runs recorded before metrics v2 (or
 whose metric config / tracked competitor list has changed since) are rescored from their
-stored raw answers with the current config and alias table. The result is cached under
-`DATA_DIR/metrics/<brand_key>/<run_id>.json`; the snapshot history itself is never
-rewritten (append-only, CONTRACT §3).
+stored raw answers with the current config and alias table. The result is kept apart, one per
+metric config and competitor list (`store.save_metrics`); the stored run itself is never
+rewritten (append-only, CONTRACT §3), so its original numbers stay beside the new ones.
 
 A rescored run is marked `rescored: true`: its numbers use *today's* competitor list,
 which is what makes the whole history comparable, but may differ from what that run's
@@ -13,9 +13,10 @@ own detector saw at the time.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.analysis.types import EntityAlias
 from app.analysis.visibility import MetricConfig, compute_visibility
@@ -73,14 +74,9 @@ def metrics_for(brand_key: str, light: dict, *, brand: BrandConfig | None = None
     run_id = str(light.get("run_id") or "")
     if not run_id:
         return None
-    path = store.metrics_cache_path(brand_key, run_id)
-    if path.exists():
-        try:
-            cached = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            cached = None
-        if _fresh(cached, cfg_hash, signature):
-            return cached
+    cached = store.load_metrics(brand_key, run_id, cfg_hash, signature)
+    if _fresh(cached, cfg_hash, signature):
+        return cached
 
     raw = store.load_observations(brand_key, run_id)
     if not raw or not any(o.get("scored") is not False and o.get("response_text") for o in raw):
@@ -88,9 +84,9 @@ def metrics_for(brand_key: str, light: dict, *, brand: BrandConfig | None = None
     metrics = compute_for_answers(raw, alias_table, brand.competitor_ids(), run_id=run_id, cfg=cfg)
     metrics["rescored"] = True
     try:
-        store.write_atomic(path, json.dumps(metrics, ensure_ascii=False, sort_keys=True))
-    except OSError as exc:  # a read-only volume must not break reads
-        log.warning("Could not cache metrics for %s run %s: %s", brand_key, run_id, exc)
+        store.save_metrics(brand_key, run_id, metrics)
+    except (OSError, SQLAlchemyError) as exc:  # a read-only volume must not break reads
+        log.warning("Could not save metrics for %s run %s: %s", brand_key, run_id, type(exc).__name__)
     return metrics
 
 

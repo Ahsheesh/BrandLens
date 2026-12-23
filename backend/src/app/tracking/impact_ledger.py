@@ -1,6 +1,6 @@
 """Impact ledger — an append-only record of completed actions and how visibility moved after.
 
-`DATA_DIR/impact/<brand_key>.jsonl`, one event per line:
+The `impact_events` table with DATABASE_URL set, else `DATA_DIR/impact/<brand_key>.jsonl`, one event per line:
 
     {"type": "action_done", "ledger_id", "suggestion_key", "action", "competitor_id",
      "gap_ids", "recommendation_ids", "scopes", "done_at", "source", "campaign_id",
@@ -26,15 +26,17 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app import paths
+from app import db, paths
 from app.analysis.impact import evaluate
 from app.analysis.types import Gap
+from app.analysis.visibility import MetricConfig
+from app.db import tables
 from app.recommendation.opportunity import calibrated_priors, scope_of
 
 log = logging.getLogger(__name__)
 
 _LOCK = threading.RLock()
-VERDICTS = frozenset({"rose_after", "leaning_up", "no_detectable_change", "leaning_down", "fell_after"})
+VERDICTS = frozenset({"rose_after", "leaning_up", "no_detectable_change", "leaning_down", "fell_after", "not_named"})
 
 
 def _now() -> str:
@@ -49,6 +51,9 @@ def ledger_path(brand_key: str) -> Path:
 
 def _append(brand_key: str, event: dict) -> None:
     path = ledger_path(brand_key)
+    if db.enabled():
+        tables.append_impact_event(brand_key, event)
+        return
     with _LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
@@ -57,6 +62,8 @@ def _append(brand_key: str, event: dict) -> None:
 
 def load_events(brand_key: str) -> list[dict]:
     path = ledger_path(brand_key)
+    if db.enabled():
+        return tables.impact_events(brand_key)
     if not path.exists():
         return []
     events = []
@@ -185,6 +192,7 @@ def _runs(brand_key: str) -> list[dict]:
             "completed_at": light.get("collection_completed_at"),
             "admissible": (light.get("admission") or {}).get("admissible", True),
             "cells": m["cells"],
+            "gap_ids": [g.get("gap_id") for g in light.get("gaps") or [] if isinstance(g, dict)],
         })
     return runs
 
@@ -225,11 +233,16 @@ def record_evaluations(brand_key: str, run_id: str) -> None:
 
 
 def outcomes(evaluated: list[dict]) -> list[dict]:
-    """Settled outcomes (a clear verdict, not confounded) for prior calibration."""
+    """Settled outcomes for prior calibration: a verdict, not confounded, and a fair baseline
+    (a reused one is biased towards a rise). Predictions made under an older metric version are
+    left out: their opportunity was calculated differently, so the ratio would mix two scales."""
+    current = MetricConfig().config_hash()
     out = []
     for item in evaluated:
         ev = item.get("evaluation") or {}
-        if ev.get("status") not in VERDICTS:
+        if ev.get("status") not in VERDICTS or ev.get("baseline") == "reused":
+            continue
+        if (item.get("prediction") or {}).get("metric_config_hash") != current:
             continue
         out.append({
             "action": item.get("action"),

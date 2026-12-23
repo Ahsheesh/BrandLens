@@ -84,6 +84,9 @@ class _Brand:
     params: _Params
     is_pilot: bool = True
 
+    def entity_names(self) -> dict[str, str]:
+        return {"self": self.params.brand}
+
 
 @dataclass(frozen=True)
 class _ProviderInfo:

@@ -101,16 +101,33 @@ def test_false_alarm_rate_on_repeat_runs_with_no_change():
     assert alarms / trials <= 0.08
 
 
-def test_power_a_lift_of_one_and_a_half_mde_is_usually_detected():
-    rng = random.Random(7)
-    rates = [rng.uniform(0.0, 0.4) for _ in range(QUESTIONS)]
-    mdes = [
-        match(_simulate(rates, rng), _simulate(rates, rng), "self", n_bootstrap=200)["mde"] for _ in range(40)
-    ]
-    typical_mde = sorted(mdes)[len(mdes) // 2]
-    lift = 1.5 * typical_mde / (100 * WEIGHT)  # naming-rate lift giving 1.5 x MDE in VI points
-    trials, detected = 150, 0
+def test_named_in_neither_run_is_not_reported_as_no_change():
+    cells = [_cell(f"q{i:02d}", p, 0) for i in range(10) for p in PROVIDERS]
+    m = match(cells, cells, "self")
+    assert m["verdict"] == "not_named" and m["mde"] is None
+    assert m["ci95"] == [-30.0, 30.0]  # rule of three: 3 of 10 questions at full weight
+
+
+def _detection_rate(questions: int, trials: int) -> float:
+    """How often a true rise equal to the typical reported MDE is called "rose after"."""
+    rng = random.Random(questions)
+
+    def rates() -> list[float]:
+        return [rng.uniform(0.0, 0.4) for _ in range(questions)]
+
+    mdes = []
+    for _ in range(80):
+        r = rates()
+        mdes.append(match(_simulate(r, rng), _simulate(r, rng), "self", n_bootstrap=20)["mde"] or 0.0)
+    lift = sorted(mdes)[40] / (100 * WEIGHT)  # naming-rate lift worth one MDE in VI points
+    detected = 0
     for t in range(trials):
-        m = match(_simulate(rates, rng), _simulate(rates, rng, lift), "self", seed_basis=str(t), n_bootstrap=300)
+        r = rates()
+        m = match(_simulate(r, rng), _simulate(r, rng, lift), "self", seed_basis=str(t), n_bootstrap=200)
         detected += m["verdict"] == "rose_after"
-    assert detected / trials >= 0.70
+    return detected / trials
+
+
+def test_a_rise_equal_to_the_mde_is_detected_about_80_percent_of_the_time():
+    for questions in (6, 17):
+        assert 0.70 <= _detection_rate(questions, 250) <= 0.90

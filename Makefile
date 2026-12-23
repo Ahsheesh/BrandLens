@@ -5,7 +5,7 @@ SAMPLES ?= 3
 ROUND ?=
 ARGS ?=
 
-.PHONY: up down logs reset run report history evidence providers test lint dev-backend dev-frontend migrate migrate-local
+.PHONY: up down logs reset run report history evidence providers test lint dev-backend dev-frontend migrate migrate-local import import-local
 
 up:            ## build + start everything (UI :8080, API :8000/docs)
 	docker compose up --build -d
@@ -26,6 +26,12 @@ migrate:       ## docker: check/upgrade the snapshot storage layout (now automat
 
 migrate-local: ## local: same, against backend/data (or $DATA_DIR) without Docker
 	cd backend && uv run python scripts/migrate_split_observations.py
+
+import:        ## docker: copy files from /data into PostgreSQL (automatic on `make up`; add ARGS=--dry-run to preview)
+	docker compose exec backend python scripts/database.py import $(ARGS)
+
+import-local:  ## local: same, from backend/data (or $DATA_DIR) into $DATABASE_URL
+	cd backend && uv run python scripts/database.py import $(ARGS)
 
 run:           ## run the pipeline: make run BRAND=gajanan_vada_pav PROVIDERS=gemini SAMPLES=3
 	docker compose exec backend python scripts/run_tracking_loop.py --brand $(BRAND) --providers $(PROVIDERS) --samples $(SAMPLES) $(if $(ROUND),--round $(ROUND)) $(ARGS)

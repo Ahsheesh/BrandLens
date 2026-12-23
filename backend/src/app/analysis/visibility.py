@@ -8,9 +8,17 @@ Per answer and tracked entity, a *weight* from where the answer puts it
 
     listed at slot s   SLOT_WEIGHTS[min(s, 10)]   1/log2(1+s), frozen to 6 decimals
     unlisted           0.2                         named in an intro / description / tip
-    prose              SLOT_WEIGHTS[order]         no list structure: order of first mention
+    prose              0.5                         no list structure: a fixed middle weight
     passing            × 0.25                      inside parentheses
     absent             0
+
+Versions: v2.1 (current) differs from v2.0 in three places, and `MetricConfig.version` selects
+the rules, so a stored v2.0 run is always recomputed with the v2.0 formulas (`tracking.bundle`):
+
+- prose answers: v2.0 used the order among *tracked* names, so a shop listed fifth behind four
+  untracked ones scored as first;
+- interval: v2.1 widens the bootstrap where few questions make it too narrow (`_widen`);
+- design MDE: v2.1 uses `stats.mde_factor` and is None when the brand was never named.
 
 **Visibility Index** VI(e) = 100 × mean weight over the answers. It is unconditional (an
 absent answer counts as 0, so a few lucky mentions can't inflate it), monotone (being
@@ -33,16 +41,25 @@ import hashlib
 import json
 import math
 import re
+import statistics
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 
 from app.analysis.list_parser import Placement, is_structured, parse_option_items, place
 from app.analysis.mention_detector import find_spans
-from app.analysis.stats import percentile, r6, rng_for
+from app.analysis.stats import (
+    mde_factor,
+    percentile,
+    r6,
+    rng_for,
+    t_quantile,
+    wilson_upper,
+)
 from app.analysis.types import EntityAlias
 
-METRIC_VERSION = "v2.0"
+METRIC_VERSION = "v2.1"
+LEGACY_VERSION = "v2.0"
 
 # 1/log2(1+slot) for slots 1..10, rounded to 6 decimals and frozen as data so every
 # platform computes identical weights (libm log2 may differ in the last bit).
@@ -66,9 +83,21 @@ class MetricConfig:
     low_information_questions: int = 3  # fewer questions with a mention than this -> flagged
     n_bootstrap: int = 1000
     base_seed: int = 20261013
+    prose_weight: float = 0.5  # v2.1+: named in an answer without a list (the weight of a 3rd place)
+
+    @property
+    def legacy(self) -> bool:
+        return self.version == LEGACY_VERSION
+
+    @classmethod
+    def from_dict(cls, stored: Mapping) -> MetricConfig:
+        """The config a run was computed with, from its stored `metric_config`."""
+        return cls(**{**stored, "slot_weights": tuple(stored["slot_weights"])})
 
     def as_dict(self) -> dict:
         d = asdict(self)
+        if self.legacy:
+            del d["prose_weight"]  # v2.0 had no such knob: keep its stored dict and hash unchanged
         d["slot_weights"] = list(self.slot_weights)
         return d
 
@@ -79,6 +108,8 @@ class MetricConfig:
 def weight(placement: Placement, cfg: MetricConfig) -> float:
     if placement.mode == "unlisted" or placement.slot is None:
         base = cfg.unlisted_weight
+    elif placement.mode == "prose" and not cfg.legacy:
+        base = cfg.prose_weight
     else:
         base = cfg.slot_weights[min(placement.slot, len(cfg.slot_weights)) - 1]
     return round(base * (cfg.passing_factor if placement.passing else 1.0), 6)
@@ -129,11 +160,14 @@ def place_answer(answer: Mapping, alias_table: tuple[EntityAlias, ...], cfg: Met
     )
 
 
-def _is_first(p: Placement | None) -> bool:
-    return p is not None and p.mode != "unlisted" and p.slot == 1 and not p.passing
+def _is_first(p: Placement | None, *, count_prose: bool) -> bool:
+    """Named first. Prose has no list positions, so since v2.1 it never counts as a first place."""
+    return p is not None and p.mode in (("listed", "prose") if count_prose else ("listed",)) and p.slot == 1 and not p.passing
 
 
-def build_cells(placed: Sequence[PlacedAnswer], self_id: str, competitor_ids: frozenset[str]) -> list[dict]:
+def build_cells(
+    placed: Sequence[PlacedAnswer], self_id: str, competitor_ids: frozenset[str], cfg: MetricConfig | None = None
+) -> list[dict]:
     """Aggregate answers into (question, provider, model) cells, sorted by key.
 
     Cell: {"q", "provider", "model", "intent", "n", "answered", "excluded": [ids],
@@ -141,6 +175,7 @@ def build_cells(placed: Sequence[PlacedAnswer], self_id: str, competitor_ids: fr
     Head-to-head per answer: self wins when its weight is higher (an absent competitor
     counts as 0), loses when lower; ties (both absent, equal weight) are not counted.
     """
+    count_prose = (cfg or MetricConfig()).legacy
     entity_ids = [self_id, *sorted(competitor_ids)]
     groups: dict[tuple[str, str, str], list[PlacedAnswer]] = defaultdict(list)
     for a in sorted(placed, key=lambda a: a.observation_id):
@@ -158,7 +193,7 @@ def build_cells(placed: Sequence[PlacedAnswer], self_id: str, competitor_ids: fr
                 r6(math.fsum(ws)),
                 r6(math.fsum(w * w for w in ws)),
                 sum(1 for w in ws if w > 0),
-                sum(1 for a in answers if _is_first(a.placements.get(eid))),
+                sum(1 for a in answers if _is_first(a.placements.get(eid), count_prose=count_prose)),
             ]
         h2h: dict[str, list[int]] = {}
         if self_id not in excluded:
@@ -233,9 +268,10 @@ def _group_vi(cells: Sequence[dict], self_id: str, key: str) -> dict[str, dict]:
     return out
 
 
-def mde_design(cells: Sequence[dict], eid: str) -> float | None:
+def mde_design(cells: Sequence[dict], eid: str, *, legacy: bool = False) -> float | None:
     """Optimistic MDE for a rerun with the same questions and models: only the answer-to-answer
-    randomness inside each cell (ignores model drift between runs). VI points."""
+    randomness inside each cell (ignores model drift between runs). VI points. None when there
+    was no such randomness to measure (e.g. never named): that is no information, not precision."""
     var_sum = 0.0
     n_total = 0
     for c in cells:
@@ -251,7 +287,39 @@ def mde_design(cells: Sequence[dict], eid: str) -> float | None:
     if not n_total:
         return None
     se_diff = math.sqrt(2 * var_sum) / n_total
-    return r6(100 * 2.801585 * se_diff)
+    if legacy:
+        return r6(100 * 2.801585 * se_diff)
+    factor = mde_factor(len({c["q"] for c in cells if eid in c["e"]}))
+    return r6(100 * factor * se_diff) if se_diff > 0 and factor is not None else None
+
+
+def _widen(ci: list[float], cells: Sequence[dict], eid: str) -> list[float]:
+    """The bootstrap interval, widened where few questions make it too narrow (VI points).
+
+    With under ~20 questions a percentile bootstrap covers the true value less often than 95%,
+    most of all for a rarely named brand. So, as in `stats.paired_summary`, take the wider of it
+    and a Student-t interval over questions. And as no resample can contain a question that
+    wasn't asked, the upper end is at least the upper 95% (Wilson) bound on the share of questions
+    naming the entity x its average VI in those that did; never named: the rule of three, 3/Q of
+    the questions at full weight.
+    """
+    by_q: dict[str, list[dict]] = defaultdict(list)
+    for c in cells:
+        if eid in c["e"]:
+            by_q[c["q"]].append(c)
+    if not by_q:
+        return ci
+    vis = [_vi(group, eid)[0] for group in by_q.values()]
+    reached = [vi for vi in vis if vi > 0]
+    if not reached:
+        return [0.0, r6(min(100.0, 300.0 / len(vis)))]
+    lo, hi = ci
+    if len(vis) >= 2:
+        centre = _vi(cells, eid)[0]
+        half = t_quantile(len(vis) - 1, 95) * statistics.stdev(vis) / math.sqrt(len(vis))
+        lo, hi = min(lo, centre - half), max(hi, centre + half)
+    hi = max(hi, wilson_upper(len(reached), len(vis)) * statistics.fmean(reached))
+    return [r6(max(0.0, lo)), r6(min(100.0, hi))]
 
 
 def visibility_metrics(
@@ -309,11 +377,14 @@ def visibility_metrics(
                 if rate is not None:
                     rates.append(rate)
     for eid in entity_ids:
-        entities[eid]["ci"] = _ci(boot_vi[eid])
+        ci = _ci(boot_vi[eid])
+        if ci is not None and not cfg.legacy:
+            ci = _widen(ci, cells, eid)
+        entities[eid]["ci"] = ci
 
     self_q_named = {q for q in qkeys if any(c["e"].get(self_id, [0, 0, 0])[2] for c in by_q[q])}
     low_information = len(self_q_named) < cfg.low_information_questions
-    if not self_q_named and qkeys:
+    if cfg.legacy and not self_q_named and qkeys:
         # Never named: the bootstrap collapses to [0, 0]. Rule of three: with zero hits in Q
         # questions, the 95% upper bound on the share of questions that would name it is 3/Q.
         entities[self_id]["ci"] = [0.0, r6(min(100.0, 300.0 / len(qkeys)))]
@@ -372,7 +443,7 @@ def visibility_metrics(
         "per_question": per_question,
         "per_provider": _group_vi(cells, self_id, "provider"),
         "per_intent": _group_vi(cells, self_id, "intent"),
-        "mde_design": mde_design(cells, self_id),
+        "mde_design": mde_design(cells, self_id, legacy=cfg.legacy),
     }
 
 
@@ -406,7 +477,7 @@ def compute_visibility(
     texts, parse statistics and the config that produced them."""
     cfg = cfg or MetricConfig()
     placed = [place_answer(a, alias_table, cfg) for a in answers]
-    cells = build_cells(placed, self_id, competitor_ids)
+    cells = build_cells(placed, self_id, competitor_ids, cfg)
     questions: dict[str, dict] = {}
     for a in sorted(placed, key=lambda a: a.observation_id):
         questions.setdefault(a.question, {"text": a.query_text, "intent": a.intent_type})

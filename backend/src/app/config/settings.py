@@ -46,6 +46,13 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # PostgreSQL (app.db). Unset: brands, runs, jobs and schedules are files under DATA_DIR.
+    database_url: str | None = None
+
+    # Requests a day each provider allows this account, where that differs from the published free
+    # tier in collection/usage.py: "groq=14400,gemini=none". Schedules never plan past it.
+    daily_request_limits: str | None = None
+
     # Google Gemini
     gemini_api_key: str | None = None
     # "gemini-2.x" models are retired for new API keys. "gemini-3.6-flash" works but its free
@@ -62,16 +69,16 @@ class Settings(BaseSettings):
     groq_api_key: str | None = None
     # llama-3.3-70b-versatile was retired by Groq; gpt-oss-120b is its general-chat replacement.
     groq_model: str = "openai/gpt-oss-120b"
-    # Groq's free tier for gpt-oss-120b is 30 req/min, 8K tokens/min, 200K tokens/day, and
+    # Groq's free tier for gpt-oss-120b is 10 req/min, 100 req/day, 8K tokens/min, 200K tokens/day, and
     # gpt-oss's hidden reasoning tokens count too. A full answer is 200-3,000 tokens (measured:
     # median ~1,800). The old 1,024 cap cut ~90% of answers off mid-list, losing the places named
     # last, so the cap now only guards against runaways and the per-minute budget is met by
     # pacing instead: ~4 answers a minute, so a standard run takes ~15 minutes and the daily budget
-    # covers about two. GROQ_REASONING_EFFORT applies to gpt-oss models only (low / medium /
+    # covers one standard run. GROQ_REASONING_EFFORT applies to gpt-oss models only (low / medium /
     # high; blank = Groq's default, medium).
     groq_max_tokens: int = 4096
     groq_reasoning_effort: str | None = "low"
-    groq_rpm: int = 30
+    groq_rpm: int = 10
     # Qwen on Groq ("qwen" provider): same GROQ_API_KEY, a second model family on its own per-model
     # quota. Opt-in (set QWEN_MODEL=qwen/qwen3.8-27b): Groq's free tier caps Qwen at 1,000 *output*
     # tokens per minute, about one answer a minute, so a standard run takes close to an hour.
@@ -83,7 +90,7 @@ class Settings(BaseSettings):
     # https://openrouter.ai/models?q=:free. Free models: 20 requests/min, 50/day without credit.
     openrouter_model: str = "google/gemma-4-31b-it:free"
 
-    # Mistral (OpenAI-compatible). Free "Experiment" plan, phone verification, ~1 request/second.
+    # Mistral (OpenAI-compatible). Free mode has no API usage: it needs a paid plan or prepaid credit.
     mistral_api_key: str | None = None
     mistral_model: str = "mistral-small-latest"
 

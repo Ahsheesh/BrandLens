@@ -7,13 +7,15 @@ import random
 import pytest
 
 from app.analysis.stats import (
-    MDE_FACTOR,
     derived_seed,
+    difference_ci95,
     mde,
+    mde_factor,
     paired_summary,
     percentile,
     t_quantile,
     verdict,
+    wilson_upper,
 )
 
 
@@ -36,8 +38,27 @@ def test_derived_seeds_are_stable_and_distinct_per_statistic():
 
 
 def test_mde_formula():
-    assert mde(5.0, 16) == pytest.approx(MDE_FACTOR * 5.0 / 4)
+    # 1.2 x (t 97.5% + t 80%) at 15 degrees of freedom
+    assert mde_factor(16) == pytest.approx(1.2 * (2.131 + 0.866))
+    assert mde(5.0, 16) == pytest.approx(mde_factor(16) * 5.0 / 4)
     assert mde(5.0, 1) is None
+    assert mde_factor(6) > mde_factor(17) > mde_factor(200) > 2.8
+
+
+def test_no_spread_is_no_information_not_perfect_precision():
+    assert mde(0.0, 17) is None
+
+
+def test_wilson_upper():
+    assert wilson_upper(1, 17) == pytest.approx(0.2698, abs=1e-3)
+    assert wilson_upper(17, 17) == 1.0 and wilson_upper(0, 0) == 1.0
+
+
+def test_difference_interval_of_two_question_sets():
+    lo, hi = difference_ci95([4.0, 6.0, 5.0, 7.0], [1.0, 0.0, 2.0, 1.0])
+    # 5.5 - 1.0, se = sqrt(1.6667/4 + 0.6667/4), t(3) = 3.182
+    assert (lo, hi) == (pytest.approx(4.5 - 2.4304, abs=1e-3), pytest.approx(4.5 + 2.4304, abs=1e-3))
+    assert difference_ci95([1.0], [1.0, 2.0]) is None
 
 
 def test_paired_summary_takes_the_wider_of_t_and_bootstrap():

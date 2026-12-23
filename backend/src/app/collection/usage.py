@@ -3,9 +3,11 @@
 Each adapter returns its provider's own `usage` shape in `CollectionResult.token_usage`;
 `normalize_usage` maps the three shapes we see onto one {prompt, completion, total} triple.
 The pipeline stores that per answer and a per-provider tally per run (`provider_usage` on the
-snapshot); `summarize` folds those tallies across runs for the Providers page.
+snapshot); `summarize` folds the request log (app.collection.trace) and, for runs older than the
+log, those tallies into the Providers page.
 
-`FREE_TIERS` are the providers' *published* free-tier limits as of 2026-10. Providers change
+`FREE_TIERS` are the providers' *published* free-tier limits (Groq and Mistral re-read
+2026-12-22, the others 2026-10). Providers change
 them without notice and none of them exposes "remaining today" over the API, so the page shows
 calls made today against the published cap — an estimate, labelled as one — never a live balance.
 """
@@ -61,12 +63,14 @@ class FreeTier:
     note: str
 
 
-# Published free-tier caps (checked 2026-10; verify in each console before relying on them).
+# Verify in each console before relying on these; DAILY_REQUEST_LIMITS overrides them.
+# Groq: https://console.groq.com/docs/rate-limits (a summary; the account's own limits page decides).
+# Mistral: https://docs.mistral.ai/admin/billing-usage/usage-limits
 FREE_TIERS: dict[str, FreeTier] = {
-    "groq": FreeTier(1000, 200_000, "Per model: 30 requests/min, 1,000/day, 200K tokens/day"),
+    "groq": FreeTier(100, 200_000, "Per model: 10 requests/min, 100/day, 200K tokens/day"),
     "gemini": FreeTier(1000, None, "Flash-Lite free tier, per Google Cloud project; Pro models are paid-only"),
-    "qwen": FreeTier(1000, None, "Groq free tier, separate from gpt-oss: 1,000/day, but only 1,000 output tokens/min (about one answer a minute)"),
-    "mistral": FreeTier(None, None, "Free Experiment plan: about 1 request/second; monthly token cap shown in Mistral's console"),
+    "qwen": FreeTier(100, 200_000, "Groq free tier, counted apart from gpt-oss: 10 requests/min, 100/day, 200K tokens/day"),
+    "mistral": FreeTier(None, None, "No free API use: requests fail (HTTP 402) without a paid plan or prepaid credit"),
     "github": FreeTier(150, None, "gpt-4.1-mini: about 15/min, 150/day; higher with a Copilot plan"),
     "cloudflare": FreeTier(None, None, "10,000 neurons/day (roughly a few hundred short answers on a 70B model)"),
     "openrouter": FreeTier(50, None, "':free' models: 20/min, 50/day (1,000/day after a one-off $10 top-up)"),
@@ -108,14 +112,66 @@ def _day(ts: str | None) -> date | None:
     return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(UTC).date()
 
 
-def summarize(snapshots: Iterable[dict], *, today: date) -> dict[str, dict]:
-    """Per provider: runs, calls, failures, tokens and average latency over every stored run, plus
-    today's (UTC) calls and tokens. Runs saved before usage was recorded count their answers
-    (from per-provider coverage) with tokens unknown, so `tokens_known_runs` says how many runs
-    the token totals cover."""
+def _empty_usage(provider_id: str) -> dict:
+    return {
+        "provider_id": provider_id, "runs": 0, "calls": 0, "failed": 0, "truncated": 0, "total_tokens": 0,
+        "prompt_tokens": 0, "completion_tokens": 0, "tokens_known_runs": 0, "calls_today": 0, "tokens_today": 0,
+        "image_calls": 0, "cost_usd": None, "priced_answers": 0, "last_used_at": None,
+        "_latency_ms": 0, "_timed_answers": 0,
+    }
+
+
+def summarize(snapshots: Iterable[dict], *, today: date, calls: Iterable[dict] = ()) -> dict[str, dict]:
+    """Per provider: requests, failures, tokens, list-price cost and average latency, plus today's
+    (UTC) requests and tokens.
+
+    `calls` is the request log (app.collection.trace): every request actually sent, so retries,
+    cancelled runs and campaign drafting count. Runs older than the log fall back to the tally
+    saved with the run, which counts one request per answer, and runs older than the tally to
+    their answer counts with tokens unknown (`tokens_known_runs` says how many runs the token
+    totals cover). A run is counted from the log or from its tally, never both.
+
+    Campaign images use a different model with its own quota, so they are only in `image_calls`.
+    `cost_usd` covers `priced_answers` answers; it is None when no answer has a known price."""
     out: dict[str, dict] = {}
+
+    def usage_of(provider_id: str) -> dict:
+        return out.setdefault(provider_id, _empty_usage(provider_id))
+
+    def used_at(agg: dict, ts: str | None) -> None:
+        if ts and (agg["last_used_at"] is None or ts > agg["last_used_at"]):
+            agg["last_used_at"] = ts
+
+    logged: set[tuple[str, str]] = set()
+    for call in calls:
+        pid = call["provider_id"]
+        agg = usage_of(pid)
+        used_at(agg, call["at"])
+        if call["purpose"] == "campaign_image":
+            agg["image_calls"] += 1
+            continue
+        if call.get("run_id"):
+            logged.add((call["run_id"], pid))
+        tokens = int(call.get("total_tokens") or 0)
+        agg["calls"] += 1
+        agg["total_tokens"] += tokens
+        agg["prompt_tokens"] += int(call.get("prompt_tokens") or 0)
+        agg["completion_tokens"] += int(call.get("completion_tokens") or 0)
+        agg["truncated"] += 1 if call.get("truncated") else 0
+        if call["ok"]:
+            agg["_latency_ms"] += int(call["latency_ms"])
+            agg["_timed_answers"] += 1
+            if call.get("cost_usd") is not None:
+                agg["cost_usd"] = (agg["cost_usd"] or 0.0) + call["cost_usd"]
+                agg["priced_answers"] += 1
+        else:
+            agg["failed"] += 1
+        if _day(call["at"]) == today:
+            agg["calls_today"] += 1
+            agg["tokens_today"] += tokens
+
     for snap in snapshots:
-        day = _day(snap.get("collection_completed_at"))
+        ts = snap.get("collection_completed_at")
         usage = snap.get("provider_usage")
         if isinstance(usage, dict):
             rows = {pid: (t, True) for pid, t in usage.items() if isinstance(t, dict)}
@@ -126,30 +182,27 @@ def summarize(snapshots: Iterable[dict], *, today: date) -> dict[str, dict]:
                 for p in per if isinstance(p, dict) and p.get("provider_id")
             }
         for pid, (t, known) in rows.items():
-            agg = out.setdefault(pid, {
-                "provider_id": pid, "runs": 0, "calls": 0, "failed": 0, "truncated": 0, "total_tokens": 0,
-                "prompt_tokens": 0, "completion_tokens": 0, "tokens_known_runs": 0, "latency_ms_total": 0, "_timed_answers": 0,
-                "calls_today": 0, "tokens_today": 0, "last_used_at": None,
-            })
-            calls = int(t.get("succeeded") or 0) + int(t.get("failed") or 0)
+            agg = usage_of(pid)
             agg["runs"] += 1
-            agg["calls"] += calls
+            agg["tokens_known_runs"] += 1 if known else 0
+            used_at(agg, ts)
+            if (snap.get("run_id"), pid) in logged:
+                continue
+            requests = int(t.get("succeeded") or 0) + int(t.get("failed") or 0)
+            agg["calls"] += requests
             agg["failed"] += int(t.get("failed") or 0)
             agg["truncated"] += int(t.get("truncated") or 0)
-            agg["latency_ms_total"] += int(t.get("latency_ms") or 0)
             if known:
-                agg["tokens_known_runs"] += 1
+                agg["_latency_ms"] += int(t.get("latency_ms") or 0)
                 agg["_timed_answers"] += int(t.get("succeeded") or 0)
                 for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
                     agg[k] += int(t.get(k) or 0)
-            if day == today:
-                agg["calls_today"] += calls
+            if _day(ts) == today:
+                agg["calls_today"] += requests
                 agg["tokens_today"] += int(t.get("total_tokens") or 0)
-            ts = snap.get("collection_completed_at")
-            if ts and (agg["last_used_at"] is None or ts > agg["last_used_at"]):
-                agg["last_used_at"] = ts
+
     for agg in out.values():
-        timed, latency = agg.pop("_timed_answers"), agg.pop("latency_ms_total")
+        timed, latency = agg.pop("_timed_answers"), agg.pop("_latency_ms")
         agg["avg_latency_ms"] = round(latency / timed) if timed and latency else None
         tier = FREE_TIERS.get(agg["provider_id"])
         agg["free_tier"] = (

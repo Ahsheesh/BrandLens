@@ -23,12 +23,32 @@
 #   See docs/CHANNEL_SETUP.md for the per-channel keys (Meta, X, GBP) and step-by-step setup.
 #
 # Single worker: the backend must run as exactly one process (see DEPLOY.md "Run exactly
-# one backend worker" — analysis jobs live in an in-process queue, so extra workers would
-# each keep their own, silently dropping/duplicating jobs). Don't add `deploy.replicas`
+# one backend worker" — jobs run in this process and their live progress is kept in its
+# memory, so a second worker could not show or cancel them). Don't add `deploy.replicas`
 # or pass `--workers N` to uvicorn here; this compose file already runs one instance.
 name: brand-visibility
 
+# Storage: brands, runs, jobs and schedules live in the `db` service (PostgreSQL). On every start the
+# backend copies anything it finds in /data that the database does not have yet, so a volume from an
+# older, file-only version carries over. To use another database, set DATABASE_URL in the shell or in a
+# `.env` file next to this one (.env.local is read by the backend container only).
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: brandlens
+      # Only reachable from the other containers: no port is published.
+      POSTGRES_PASSWORD: brandlens
+      POSTGRES_DB: brandlens
+    volumes:
+      - brandlens-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brandlens -d brandlens"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   backend:
     build: ./backend
     env_file:
@@ -39,6 +59,10 @@ services:
     environment:
       DATA_DIR: /data
       SEED_DEMO: ${SEED_DEMO:-1}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://brandlens:brandlens@db:5432/brandlens}
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - brandlens-data:/data
     ports:
@@ -73,4 +97,5 @@ services:
   #   restart: unless-stopped
 
 volumes:
+  brandlens-db:
   brandlens-data:

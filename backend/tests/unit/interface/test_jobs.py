@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading
 import time
 
+from app import paths
 from app.interface.jobs import JobManager
 
 
@@ -127,9 +128,8 @@ def test_job_state_is_persisted_to_disk_and_matches_get(tmp_path, monkeypatch):
     what get() returns once the run has settled into a stable (throttle-safe) state."""
     import json
 
-    from app.interface import jobs as jobs_module
 
-    monkeypatch.setattr(jobs_module.paths, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
     gate, started, calls = threading.Event(), threading.Event(), []
     manager = JobManager(lambda: _gated_run(gate, started, calls, done_before_gate=0))
     job = manager.submit("a", providers="auto", samples=1, round=1)
@@ -154,9 +154,8 @@ def test_interrupted_jobs_are_marked_on_restart(tmp_path, monkeypatch):
     and both are served by get()/list() after the "restart"."""
     import json
 
-    from app.interface import jobs as jobs_module
 
-    monkeypatch.setattr(jobs_module.paths, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
     jobs_dir = tmp_path / "jobs"
     jobs_dir.mkdir(parents=True)
     stale_running = {
@@ -194,7 +193,7 @@ def test_interrupted_jobs_are_marked_on_restart(tmp_path, monkeypatch):
 def test_pruning_removes_old_finished_job_files(tmp_path, monkeypatch):
     from app.interface import jobs as jobs_module
 
-    monkeypatch.setattr(jobs_module.paths, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
     monkeypatch.setattr(jobs_module, "MAX_FINISHED_JOBS", 2)
     manager = JobManager(lambda: (lambda brand_key, **kw: {"run_id": brand_key, "status": "completed"}))
     ids = [manager.submit(k, providers="auto", samples=1)["job_id"] for k in "abcd"]

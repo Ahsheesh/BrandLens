@@ -8,7 +8,7 @@ import type { board as enBoard } from "../en/board";
 export const board: Record<keyof typeof enBoard, string> = {
   "eyebrow": "सिफ़ारिशें",
   "title": "सिफ़ारिश इंजन",
-  "intro": "आगे करने लायक सबसे अच्छे कदम — कम से कम प्रयास में सबसे अधिक लाभ वाले पहले। हर कदम पूरा होने पर उसे चिह्नित करते जाएँ।",
+  "intro": "आगे करने लायक सबसे अच्छे कदम — कम से कम प्रयास में सबसे अधिक लाभ वाले पहले। कोई कदम शुरू करने से पहले एक नया विश्लेषण चलाएँ, ताकि बदलाव निष्पक्ष रूप से मापा जा सके, और हर कदम पूरा होने पर उसे चिह्नित करते जाएँ।",
   "meta.run": "{date} के विश्लेषण से",
 
   // Statuses
@@ -116,7 +116,7 @@ export const board: Record<keyof typeof enBoard, string> = {
   "card.tech.formulaVi": "{p} = {gain} अपेक्षित VI अंक × {conf} ÷ प्रयास {effort}",
   "card.tech.opportunity": "अवसर",
   "card.tech.opportunityValue": "{opp} VI अंक (यहाँ सामान्य प्रतिस्पर्धी {target}, आप {self}) · मानी गई पूर्ति दर {uptake}",
-  "card.tech.confidenceVi": "गैप के वास्तविक होने की संभावना",
+  "card.tech.confidenceVi": "यह निष्कर्ष कितना स्थिर है",
   "card.tech.mde": "न्यूनतम पहचान-योग्य बदलाव (MDE)",
   "card.tech.mdeValue": "{mde} VI अंक",
   "finding.presenceNone": "जब लोग आपके जैसे व्यवसाय के बारे में पूछते हैं, तो AI असिस्टेंट आपका उल्लेख नहीं करते।",
@@ -136,6 +136,7 @@ export const board: Record<keyof typeof enBoard, string> = {
   "finding.competitiveMost": "जब आप दोनों का नाम आता है, तो AI असिस्टेंट आमतौर पर {competitor} को आपसे आगे रखते हैं।",
   "finding.competitiveOften": "जब आप दोनों का नाम आता है, तो AI असिस्टेंट अक्सर {competitor} को आपसे आगे रखते हैं।",
   "finding.representation": "कुछ AI जवाब आपके व्यवसाय का गलत विवरण देते हैं।",
+  "finding.fact": "AI ग्राहकों को आपके बारे में गलत बताता है: {fact}।",
   "finding.representationBoth": "कुछ AI जवाब आपके व्यवसाय का गलत विवरण देते हैं, और अलग-अलग असिस्टेंट की बातें आपस में मेल नहीं खातीं।",
   "finding.representationMixed": "AI असिस्टेंट आपके व्यवसाय का विवरण एक जैसा नहीं देते।",
   "finding.sourceMost": "आपके जैसे व्यवसाय के लिए AI असिस्टेंट जिन वेबसाइटों पर निर्भर करते हैं, उनमें से अधिकतर में आपका उल्लेख नहीं है।",

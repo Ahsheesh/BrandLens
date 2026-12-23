@@ -1,4 +1,5 @@
 // Small, pure helpers shared by the dashboard components (agent D).
+import { factName } from "../truth/factsModel";
 import { useCallback, useMemo } from "react";
 import type { Gap, MentionSummary, ProviderInfo, Recommendation } from "../../api/types";
 import { useLang, useT } from "../../i18n";
@@ -208,6 +209,9 @@ export function gapFinding(
       return { key: (num(d, "beat_rate") ?? 0) >= 0.5 ? "dashboard.why.competitive" : "dashboard.why.competitiveSome", vars: { competitor } };
     }
     case "representation": {
+      if (typeof d.fact === "string") {
+        return { key: "dashboard.why.fact", vars: { wrong: num(d, "wrong_count") ?? 0, stated: num(d, "stated_count") ?? 0 } };
+      }
       const rate = num(d, "disagreement_rate") ?? 0;
       const mixed = d.disagree_with_each_other === true;
       if (rate > 0 && mixed) return { key: "dashboard.why.representationBoth", vars: { freq: freq(rate, t) } };
@@ -235,6 +239,7 @@ export function gapScopeText(
   if (gap.gap_type === "competitive" && typeof d.competitor_id === "string") {
     return t("dashboard.gaps.scope.competitor", { name: entities?.[d.competitor_id] ?? humanizeId(d.competitor_id) });
   }
+  if (typeof d.fact === "string") return factName(d.fact, t);
   if (d.scope === "overall") return t("dashboard.gaps.scope.overall");
   if (d.scope === "provider") return t("dashboard.gaps.scope.provider", { ai: labelOf(String(d.provider_id ?? "")) });
   if (d.scope === "intent") {

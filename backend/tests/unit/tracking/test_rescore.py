@@ -43,7 +43,7 @@ def _sha(path) -> str:
 def test_a_new_run_stores_v2_metrics_and_everything_needed_to_recompute(data_dir):
     snap = _run()
     m = snap["metrics_v2"]
-    assert m["metric_version"] == "v2.0" and m["cells"] and m["alias_signature"] == snap["alias_signature"]
+    assert m["metric_version"] == "v2.1" and m["cells"] and m["alias_signature"] == snap["alias_signature"]
     assert snap["detection_config"]["presence_threshold"] == 0.10
     assert snap["bootstrap"] == {"seed": 42, "iterations": 1000}
     assert {row["entity_id"] for row in snap["alias_table"]} == set(snap["entities"])
@@ -74,7 +74,7 @@ def test_old_runs_are_rescored_once_and_history_is_never_rewritten(data_dir, mon
     before = _sha(history)
     light = store.load_snapshots(BRAND)[-1]
     first = rescore.metrics_for(BRAND, light)
-    assert store.metrics_cache_path(BRAND, light["run_id"]).exists()
+    assert store.load_metrics(BRAND, light["run_id"], first["metric_config_hash"], first["alias_signature"])
     assert _sha(history) == before
     monkeypatch.setattr(rescore, "compute_for_answers", lambda *a, **k: pytest.fail("cache not used"))
     assert rescore.metrics_for(BRAND, light) == first

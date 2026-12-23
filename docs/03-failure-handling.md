@@ -52,7 +52,7 @@ A skipped provider keeps the answers it already gave.
 | `partial` | At least one scored call failed or was skipped | The run, with what is missing | Use it, or run again |
 | `failed` | No scored answer was collected, or processing crashed | Nothing | Read the error, then run again |
 | `cancelled` | The user cancelled before collection finished | Nothing | Run again |
-| `interrupted` | The server restarted before the run finished | Nothing | Run again |
+| `interrupted` | The server stopped during the run | The answers collected so far. About 10 minutes after the last one they are scored and saved as a `partial` run | Wait for the partial run, or run again |
 
 A cancel that arrives after collection has finished is ignored, and the run completes.
 
@@ -67,7 +67,7 @@ marked inadmissible with the reason. For example, if one of two providers is dow
 |---|---|
 | Recommendations cannot be drafted | The run is saved with its scores and gaps, and `recommendation_status` is `failed`, so the screen does not claim there was nothing to recommend |
 | Impact check cannot be updated | The run is already saved and is kept |
-| Scoring or gap detection crashes | The job fails and the collected answers are lost (see [Known gaps](#known-gaps)) |
+| Scoring or gap detection crashes | The job fails. The answers were saved as they arrived, so scoring is tried again from them later |
 | Crash while saving | Answers are written before the run's summary line, so a summary never points at answers that were not written |
 
 ## Stored data
@@ -76,9 +76,22 @@ marked inadmissible with the reason. For example, if one of two providers is dow
 |---|---|
 | Crash while writing an answers, job, campaign, board or brand file | The new version is written to a temporary file and then swapped in, so the old one stays intact |
 | Damaged line in the run history | That line is skipped and the others load |
+| Damaged `brands.json` or `schedules.json` | The app reports the damaged file and refuses to change it, so nothing is overwritten |
+| Two brands created or edited at the same moment | A lock makes the second wait for the first |
+| Damaged file during the PostgreSQL import | It is reported and left out; everything else is copied, and the files are never changed |
+| Database unreachable at start | The Docker container stops instead of starting without the stored runs |
 | Damaged questions or board file | The default questions, or an empty board, are used |
-| Server restart | Unfinished jobs become `interrupted`; half-drafted campaigns become `ready` if they have copy, otherwise `failed` |
+| Server restart | Queued runs less than 24 hours old start again; a run that was cut off becomes `interrupted`; half-drafted campaigns become `ready` if they have copy, otherwise `failed` |
 | Server configured with more than one worker | It refuses to start, because each worker would have its own job queue |
+
+## Repeating runs
+
+| Situation at the due time | What happens |
+|---|---|
+| Another run of the brand is still going | Skipped, and the page says so. The next due time is unaffected |
+| An AI has too few requests left today for the whole run | Skipped before anything is sent, because a run that stops part-way uses up quota and cannot be compared |
+| No chosen AI is connected | Skipped |
+| The server was off | One run starts when it is back, however many were missed |
 
 ## Campaign Studio
 
@@ -109,14 +122,10 @@ may still have gone through.
 
 ## Known gaps
 
-These are required by the SRS or put data at risk, and are not solved yet. The first two were reproduced by forcing the
-failure.
+These are required by the SRS or put data at risk, and are not solved yet.
 
 | Gap | Effect |
 |---|---|
-| **A damaged `brands.json` is treated as empty.** The next brand created overwrites the file | Every other user-created brand's setup is lost. Their stored runs remain |
-| **Answers are saved only after scoring.** A crash, restart or cancel before then discards them | Quota is spent with nothing to show, and there is no checkpoint to resume from (SRS 9.7) |
-| Creating or editing two brands at the same moment is not locked | One of the changes can be lost |
 | A damaged connected-accounts file is also treated as empty | The next account saved replaces the file, so other accounts must be reconnected |
 | A failed job is not written to the server log, and the failed stage is not recorded | The job record holds only the error text (SRS 9.7, 9.9) |
 | Log lines carry no correlation ID | One run's log lines cannot be picked out reliably (SRS 9.9) |
@@ -130,5 +139,7 @@ failure.
 | Retries, waits, quota detection | `collection/test_retry.py` |
 | Partial runs, skipping, failed recommendations | `pipeline/test_runner.py` |
 | Cancel, restart recovery, single worker | `interface/test_jobs.py` |
+| Repeating runs, daily limits, scoring interrupted runs | `orchestration/test_schedules.py` |
+| PostgreSQL store, import, damaged files | `db/test_postgres.py`, `brands/test_registry.py` |
 | Damaged history lines, admission rules | `tracking/test_store_and_snapshot.py` |
 | Approval gate and publish outcomes | `distribution/test_gate.py`, `distribution/test_service.py` |
