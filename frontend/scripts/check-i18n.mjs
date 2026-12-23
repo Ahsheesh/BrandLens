@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 
 const I18N = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "i18n");
 const SRC = join(I18N, "..");
-const NAMESPACES = ["common", "dashboard", "pages", "hub", "brandinfo", "modules", "board", "sources", "experiments"];
-const ALL_NAMESPACES = ["common", "dashboard", "pages", "hub", "brandinfo", "modules", "board", "sources", "experiments"];
+const NAMESPACES = ["common", "dashboard", "pages", "hub", "brandinfo", "modules", "board", "sources", "experiments", "languages", "website"];
+const ALL_NAMESPACES = ["common", "dashboard", "pages", "hub", "brandinfo", "modules", "board", "sources", "experiments", "languages", "website"];
 const TRANSLATIONS = ["hi", "mr"];
 
 /** Evaluates the object literal of `export const <ns> ... = { ... }` (comments and trailing commas are fine). */

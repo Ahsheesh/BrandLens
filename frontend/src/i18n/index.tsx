@@ -9,6 +9,8 @@ import { experiments as enExperiments } from "./en/experiments";
 import { hub as enHub } from "./en/hub";
 import { modules as enModules } from "./en/modules";
 import { pages as enPages } from "./en/pages";
+import { languages as enLanguages } from "./en/languages";
+import { website as enWebsite } from "./en/website";
 import { sources as enSources } from "./en/sources";
 import { board as hiBoard } from "./hi/board";
 import { brandinfo as hiBrandinfo } from "./hi/brandinfo";
@@ -18,6 +20,8 @@ import { experiments as hiExperiments } from "./hi/experiments";
 import { hub as hiHub } from "./hi/hub";
 import { modules as hiModules } from "./hi/modules";
 import { pages as hiPages } from "./hi/pages";
+import { languages as hiLanguages } from "./hi/languages";
+import { website as hiWebsite } from "./hi/website";
 import { sources as hiSources } from "./hi/sources";
 import { board as mrBoard } from "./mr/board";
 import { brandinfo as mrBrandinfo } from "./mr/brandinfo";
@@ -27,6 +31,8 @@ import { experiments as mrExperiments } from "./mr/experiments";
 import { hub as mrHub } from "./mr/hub";
 import { modules as mrModules } from "./mr/modules";
 import { pages as mrPages } from "./mr/pages";
+import { languages as mrLanguages } from "./mr/languages";
+import { website as mrWebsite } from "./mr/website";
 import { sources as mrSources } from "./mr/sources";
 
 // ---------------------------------------------------------------------------
@@ -53,7 +59,9 @@ export type MessageKey =
   | NsKeys<"modules", typeof enModules>
   | NsKeys<"board", typeof enBoard>
   | NsKeys<"sources", typeof enSources>
-  | NsKeys<"experiments", typeof enExperiments>;
+  | NsKeys<"experiments", typeof enExperiments>
+  | NsKeys<"languages", typeof enLanguages>
+  | NsKeys<"website", typeof enWebsite>;
 
 /** Base of a plural pair: "common.count.questions" when both "..._one" and "..._other" exist. */
 export type PluralKey = {
@@ -94,6 +102,8 @@ const DICTS: Record<Lang, Map<string, string>> = {
     board: enBoard,
     sources: enSources,
     experiments: enExperiments,
+    website: enWebsite,
+    languages: enLanguages,
   }),
   hi: merge({
     common: hiCommon,
@@ -105,6 +115,8 @@ const DICTS: Record<Lang, Map<string, string>> = {
     board: hiBoard,
     sources: hiSources,
     experiments: hiExperiments,
+    website: hiWebsite,
+    languages: hiLanguages,
   }),
   mr: merge({
     common: mrCommon,
@@ -116,6 +128,8 @@ const DICTS: Record<Lang, Map<string, string>> = {
     board: mrBoard,
     sources: mrSources,
     experiments: mrExperiments,
+    website: mrWebsite,
+    languages: mrLanguages,
   }),
 };
 

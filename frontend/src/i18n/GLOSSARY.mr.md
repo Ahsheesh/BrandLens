@@ -1,7 +1,7 @@
 # Marathi glossary (मराठी शब्दसूची)
 
-Used by `src/i18n/mr/*.ts` — all 9 namespaces: `common`, `dashboard`, `pages`, `hub`, `brandinfo`,
-`modules`, `board`, `sources`, `experiments`.
+Used by `src/i18n/mr/*.ts` — all 11 namespaces: `common`, `dashboard`, `pages`, `hub`, `brandinfo`,
+`modules`, `board`, `sources`, `experiments`, `languages`, `website`.
 
 **Register: professional written Marathi (प्रमाण मराठी).** The tone matches the English copy — an
 analytics product report. We use **तुम्ही**, the written `-े` endings (झाले, केले, ब्रँडचे) rather

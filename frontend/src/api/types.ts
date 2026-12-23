@@ -96,8 +96,8 @@ export interface Job {
   run_id: string | null;
   error: string | null;
   providers?: ProviderProgress[];
-  /** "analysis" (a run), "campaign" (Campaign Studio drafting) or "source_check" (Source Map); absent from older servers. */
-  kind?: "analysis" | "campaign" | "source_check";
+  /** "analysis" (a run), "campaign" (Campaign Studio drafting) or one of the checks apart from runs; absent from older servers. */
+  kind?: "analysis" | "campaign" | "source_check" | "language_check" | "website_check";
   /** The campaign being drafted when kind === "campaign". */
   campaign_id?: string | null;
 }
@@ -1114,4 +1114,174 @@ export interface SourceAnswer extends Observation {
   wrong_facts: WrongFact[];
   searches: number;
   unmapped_markers: number;
+}
+
+// --- language gap and website check ---
+
+export type AnswerLang = "en" | "hi" | "mr";
+export type TranslatedLang = "hi" | "mr";
+
+export interface Translation {
+  text: string;
+  source: "ai_draft" | "owner";
+  /** Someone who speaks the language has read it. */
+  approved: boolean;
+}
+
+export interface Translations {
+  concept_id: string;
+  hi: Translation;
+  mr: Translation;
+}
+
+export interface LanguageQuestion extends Translations {
+  intent_type: string;
+  en: string;
+  /** Why the next check leaves it out; null when ready. */
+  problem: "missing" | "names_brand" | null;
+}
+
+export interface EntityNames {
+  entity_id: string;
+  names: string[];
+}
+
+export interface LanguageSetup {
+  questions: LanguageQuestion[];
+  names: (EntityNames & { label: string })[];
+  ready_count: number;
+  unapproved_count: number;
+  updated_at: string | null;
+}
+
+export interface LanguageSetupInput {
+  names: EntityNames[];
+  translations: Translations[];
+}
+
+export interface LanguageCount {
+  answers: number;
+  named: number;
+  share: number | null;
+  ci95: [number, number];
+}
+
+export interface LanguageResult {
+  answers: number;
+  questions: number;
+  entities: Record<string, LanguageCount>;
+  in_another_language: number;
+  cut_short: number;
+}
+
+export type LanguageVerdict = "lower" | "higher" | "no_clear_difference" | "not_named" | "insufficient_data" | "not_validated";
+
+export interface LanguageContrast {
+  language: TranslatedLang;
+  level: number;
+  visibility_base: number | null;
+  visibility: number | null;
+  questions: number;
+  /** Visibility in this language minus English, in points. */
+  delta: number | null;
+  ci: [number, number] | null;
+  mde: number | null;
+  verdict: LanguageVerdict;
+}
+
+export interface LanguageCheck {
+  check_id: string;
+  created_at: string;
+  status: "completed" | "partial";
+  data_origin: "live" | "synthetic";
+  provider_label: string;
+  model_versions: string[];
+  samples: number;
+  entities: Record<string, string>;
+  questions: { concept_id: string; texts: Record<AnswerLang, string>; unapproved: TranslatedLang[] }[];
+  counts: { asked: number; answers: number; failed: number; unapproved_translations: number; questions_left_out: number };
+  languages: Record<AnswerLang, LanguageResult>;
+  contrasts: LanguageContrast[];
+}
+
+export interface CheckSummary {
+  check_id: string;
+  created_at: string;
+  data_origin: "live" | "synthetic";
+}
+
+export interface LanguageService {
+  provider_id: string;
+  label: string;
+  configured: boolean;
+  live: boolean;
+}
+
+export interface LanguageGapResponse {
+  setup: LanguageSetup;
+  services: LanguageService[];
+  can_draft: boolean;
+  check: LanguageCheck | null;
+  checks: CheckSummary[];
+}
+
+export interface LanguageAnswer extends Observation {
+  language: AnswerLang;
+  concept_id: string;
+}
+
+export type WebsiteStatus = "ok" | "problem" | "warning" | "info" | "unknown";
+export type WebsiteCheckId =
+  | "reachable"
+  | "https"
+  | "crawlers_search"
+  | "crawlers_user"
+  | "crawlers_grounding"
+  | "crawlers_training"
+  | "indexing"
+  | "text"
+  | "name"
+  | "address"
+  | "hours"
+  | "markup"
+  | "markup_facts"
+  | "faq";
+
+export interface WebsiteFinding {
+  check: WebsiteCheckId;
+  status: WebsiteStatus;
+  detail: { reason?: string; kept_out?: string[]; words?: number; types?: string[]; broken?: number; wrong?: string[]; http_status?: number | null };
+}
+
+export interface CrawlerAccess {
+  token: string;
+  owner: string;
+  purpose: "search" | "user" | "grounding" | "training";
+  allowed: boolean | null;
+}
+
+export interface WebsiteCheck {
+  check_id: string;
+  created_at: string;
+  data_origin: "live" | "synthetic";
+  url: string;
+  final_url: string;
+  crawlers: CrawlerAccess[];
+  pages: { url: string; status: string; http_status: number | null }[];
+  findings: WebsiteFinding[];
+}
+
+export type MissingFact = "address" | "hours" | "closed_days" | "prices" | "services";
+
+export interface SiteCode {
+  business: string | null;
+  faqs: { language: AnswerLang; html: string; json_ld: string; native_checked: boolean }[];
+  missing_facts: MissingFact[];
+}
+
+export interface WebsiteResponse {
+  check: WebsiteCheck | null;
+  checks: CheckSummary[];
+  code: SiteCode;
+  last_url: string | null;
 }

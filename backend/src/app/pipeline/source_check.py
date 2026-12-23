@@ -11,7 +11,6 @@ from __future__ import annotations
 import math
 import uuid
 from collections import Counter
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -32,26 +31,22 @@ from app.analysis.visibility import (
     question_key,
 )
 from app.brands.registry import SELF_ENTITY_ID, BrandConfig, get_brand
-from app.collection.retry import query_with_retry
 from app.collection.sources import web_search
 from app.collection.sources.demo_web import DemoReader, DemoSearch
 from app.collection.sources.page_reader import PageReader, PageResult
 from app.collection.sources.page_text import visible_text
 from app.collection.trace import SOURCE_CHECK, CallContext
-from app.collection.types import QuotaExhausted, SamplingParams
+from app.collection.types import SamplingParams
 from app.orchestration import quota
-from app.pipeline.runner import GIVE_UP_AFTER_CONSECUTIVE_FAILURES, _short_error
+from app.pipeline.asking import MIN_ANSWERED_SHARE, Ask, ProgressFn, ask_in_turn
 from app.querysets import custom as question_sets
 from app.recommendation.engine import recommend_detailed
-from app.tracking import source_store
-
-ProgressFn = Callable[[str, int, int], None]
+from app.tracking.check_store import source_store
 
 MAX_SAMPLES = 3
 MAX_PAGES_READ = 60  # the most-cited ones; the rest are shown as not read
 PAGE_WORKERS = 4
 EXCERPT_CHARS = 160
-MIN_ANSWERED_SHARE = 0.5  # below this the check is saved but marked partial
 
 
 class _Reader(Protocol):
@@ -229,39 +224,24 @@ def _ask_all(
     brand: BrandConfig, provider: web_search.SearchProvider, queries: list, samples: int, check_id: str, progress: ProgressFn
 ) -> tuple[list[dict], int, str | None]:
     """(answers, failed requests, why it stopped before the last question or None)."""
-    alias_table = brand.alias_table()
-    total = len(queries) * samples
-    answers: list[dict] = []
-    failed = in_a_row = done = 0
     # Every question once, then again: a check cut short still covers as many questions as it can.
-    for sample in range(samples):
-        for index, query in enumerate(queries):
-            status = [f"Asking question {index + 1} of {len(queries)}"]
-
-            def should_stop(status: list[str] = status, done: int = done) -> bool:
-                progress(status[0], done, total)  # raises when the check was cancelled
-                return False
-
-            def on_wait(_seconds: float, reason: str, status: list[str] = status) -> None:
-                status[0] = f"{status[0].split(' (')[0]} ({reason})"
-
-            asker = _Asker(provider, CallContext(SOURCE_CHECK, brand.brand_key, check_id, f"q{index}", sample))
-            try:
-                answer = query_with_retry(asker, query.text, SamplingParams(), should_stop=should_stop, on_wait=on_wait)
-            except Exception as exc:
-                if getattr(exc, "discard_answers", False):  # cancelled
-                    raise
-                failed += 1
-                in_a_row += 1
-                done += 1
-                if isinstance(exc, QuotaExhausted) or in_a_row >= GIVE_UP_AFTER_CONSECUTIVE_FAILURES:
-                    return answers, failed, _short_error(exc)
-                continue
-            in_a_row = 0
-            done += 1
-            answers.append(_stored_answer(answer, query, f"q{index}", sample, provider.provider_id, alias_table))
-    progress("Reading cited pages", total, total)
-    return answers, failed, None
+    steps = [(sample, index, query) for sample in range(samples) for index, query in enumerate(queries)]
+    asked, failed, stopped = ask_in_turn(
+        [
+            Ask(f"Asking question {index + 1} of {len(queries)}", query.text,
+                _Asker(provider, CallContext(SOURCE_CHECK, brand.brand_key, check_id, f"q{index}", sample)))
+            for sample, index, query in steps
+        ],
+        progress,
+    )
+    alias_table = brand.alias_table()
+    answers = [
+        _stored_answer(answer, steps[i][2], f"q{steps[i][1]}", steps[i][0], provider.provider_id, alias_table)
+        for i, answer in asked
+    ]
+    if stopped is None:
+        progress("Reading cited pages", len(steps), len(steps))
+    return answers, failed, stopped
 
 
 def _stored_answer(

@@ -110,6 +110,13 @@ smallest change the test could detect. Then: 3 checks, make the fix, wait 14 day
 - To try it without keys, use simulated data: there is no waiting time, so run three analyses, choose **I made this fix**,
   and run three more.
 
+### Comparing languages and checking the website
+Both open from **Gaps & Evidence** and work without keys (simulated answers, a made-up site).
+- **Compare languages**: read the Hindi and Marathi questions first, fix them and tick **Approved**; they are AI drafts. A real check
+  asks every question in three languages, 3 times each by default: 153 requests for Gajanan Vada Pav, more than Groq's 100 a
+  day. The page says when a check doesn't fit; ask once instead, which finds only large differences.
+- **Check your website**: confirm the shop's facts in **Details** first, because the code to paste is made only from them.
+
 ### If the server stops during a run
 Answers are saved as they arrive. A run that had not started yet starts after the restart. A run that was cut off shows
 as interrupted, and about 10 minutes later its saved answers are scored as a `partial` run. A run you cancel saves nothing.

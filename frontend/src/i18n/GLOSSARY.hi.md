@@ -1,7 +1,7 @@
 # Hindi glossary (हिंदी शब्दावली)
 
-This file covers the Hindi UI strings in all 9 namespaces: `src/i18n/hi/common.ts`, `hi/dashboard.ts`,
-`hi/pages.ts`, `hi/hub.ts`, `hi/brandinfo.ts`, `hi/modules.ts`, `hi/board.ts`, `hi/sources.ts` and `hi/experiments.ts`.
+This file covers the Hindi UI strings in all 11 namespaces: `src/i18n/hi/common.ts`, `hi/dashboard.ts`,
+`hi/pages.ts`, `hi/hub.ts`, `hi/brandinfo.ts`, `hi/modules.ts`, `hi/board.ts`, `hi/sources.ts`, `hi/experiments.ts`, `hi/languages.ts` and `hi/website.ts`.
 
 **Register: professional business Hindi.** The tone matches the English copy — an analytics
 product report — and reads like a well-made Indian banking or analytics app. It always uses "आप",

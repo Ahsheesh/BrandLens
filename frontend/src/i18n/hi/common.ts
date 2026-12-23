@@ -61,4 +61,14 @@ export const common: Record<keyof typeof enCommon, string> = {
   "none": "कोई नहीं",
 
   "nav.app": "BrandVisibility ऐप खोलें",
+
+  // Checks other than runs (Source Map, languages, website).
+  "check.progress": "{total} में से {done} चरण",
+  "check.cancel": "रद्द करें",
+  "check.cancelNote": "रद्द करने पर कुछ भी सेव नहीं होगा।",
+  "check.failed": "जाँच पूरी नहीं हुई और कुछ सेव नहीं हुआ। फिर कोशिश करें।",
+  "check.error.start": "जाँच शुरू नहीं हो सकी। फिर कोशिश करें।",
+  "check.error.refused": "जाँच शुरू नहीं हो सकती। सर्वर का बताया कारण: {reason}",
+  "check.error.poll": "सर्वर से संपर्क टूट गया। कोशिश जारी है।",
+  "check.error.cancel": "जाँच रद्द नहीं हो सकी। फिर कोशिश करें।",
 };

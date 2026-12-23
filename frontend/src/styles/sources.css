@@ -1,22 +1,5 @@
 /* Source Map (pages/brand/SourcesPage) and answer replay. The two panes reuse .gaps-layout. */
 
-.source-link {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-5);
-  margin-bottom: var(--space-5);
-}
-
-.source-link > div {
-  flex: 1 1 320px;
-}
-
-.source-link p {
-  margin: var(--space-1) 0 0;
-}
-
 .source-run {
   margin-bottom: var(--space-5);
 }

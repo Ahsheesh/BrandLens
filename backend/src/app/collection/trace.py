@@ -34,6 +34,7 @@ from app.db import tables
 log = logging.getLogger(__name__)
 
 RUN, CAMPAIGN_COPY, CAMPAIGN_IMAGE, SOURCE_CHECK = "run", "campaign_copy", "campaign_image", "source_check"
+LANGUAGE_CHECK, TRANSLATION = "language_check", "translation"
 # Images are priced per image and web searches per search, not per token: no cost is better than a wrong one.
 UNPRICED = frozenset({CAMPAIGN_IMAGE, SOURCE_CHECK})
 OFFLINE = frozenset({"synthetic", "replay", "template"})

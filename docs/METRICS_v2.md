@@ -465,6 +465,8 @@ agrees with an earlier one.
 | rescoring | `tracking/rescore.py` | `tests/unit/tracking/test_rescore.py` |
 | impact ledger | `tracking/impact_ledger.py` | `test_impact_ledger.py` |
 | experiments (§13) | `analysis/experiment.py`, `tracking/experiments.py` | `test_experiment.py` (false alarms, power), `tests/unit/tracking/test_experiments.py` |
+| language gap (§15) | `analysis/language_gap.py`, Devanagari names in `analysis/mention_detector.py` | `test_language_gap.py`, `test_mention_devanagari.py` |
+| website check (§16) | `analysis/website.py`, `collection/sources/page_markup.py`, `distribution/site_code.py` | `test_website.py`, `test_page_markup.py`, `test_site_code.py` |
 | weekly brief (§14) | `analysis/brief.py`, `tracking/brief.py` | `test_brief.py` |
 | bundles | `tracking/bundle.py` | `test_bundle.py` |
 | frontend view model | `frontend/src/components/dashboard/visibility.ts` | `visibility.test.ts` |
@@ -622,3 +624,80 @@ above with fixed rules, and no AI writes any of it.
 - **Next step**, the first that applies: repair the checks; correct a wrong fact; make the fix an experiment waits for; run
   the check an experiment waits for; wait for a running experiment; the best open suggestion; the most used page that leaves
   the brand out; nothing. No new fix is suggested while an experiment runs, because it would blur the result.
+
+---
+
+## 15. Language gap (`backend/src/app/analysis/language_gap.py`, `pipeline/language_check.py`)
+
+The same unprompted questions are asked in English, Hindi and Marathi, and visibility is compared. A check is its own
+record: nothing from it reaches the Visibility Index, the gap rules or a recommendation.
+
+- **Pairing.** Each question has an id that its three versions share. For every question answered in both languages by the
+  same AI and model version, take visibility in that language minus visibility in English (§4 formula, in points). The gap is
+  the mean of these differences, one per question, so asking a question three times does not count as three questions.
+- **Range.** Hindi and Marathi are each compared with English, so each range is **97.5%**; together they hold at least 95% of
+  the time (Bonferroni). It is the wider of a t interval and a seeded bootstrap of 4,000 resamples. The smallest detectable
+  difference uses the same level and 80% power.
+- **No spread.** If every question gives the same difference, including when the brand is never named, the usual range would
+  be zero wide. The range is then the mean ± 100·(−ln 0.025)/n points, about ± 369/n (the rule of three at this level).
+- **Verdict.** "Less visible" or "more visible" only when the whole range is on one side of zero; otherwise "no clear
+  difference". Fewer than 6 matched questions: too little data. Never named in either language: said as such.
+- **Real answers get no verdict yet.** A missed name looks exactly like a language gap. Until detection in a language has been
+  measured on labelled real answers and added to `VALIDATED_LANGUAGES`, a live check shows its counts and range but says that
+  it can't judge. The list is empty today.
+- **Shown beside it:** how many translations nobody has approved, how many answers came back in another language, and how
+  many were cut short. Qwen isn't offered, because its free tier cuts long answers and Devanagari needs more tokens.
+
+**Finding names in Devanagari.** Names typed for Hindi and Marathi use their own match rule, `devanagari1`: vowel signs count
+as part of a word, common Marathi case endings may follow a name (मध्ये, चा, ला and similar), and a space inside a name is
+optional. The rule is stored with the alias table only where used, so runs from before it verify unchanged.
+
+**What the arithmetic gives** (simulation, 1,500 trials per case, 300 resamples each, so the last digit is rough):
+
+| Case | Result |
+|---|---|
+| No real gap | the range holds zero in 97.1 to 99.7% of trials; false "less visible" at most 1.1% |
+| 17 questions, each asked once | a drop of about 25 points is found 45% of the time; smallest detectable 37 to 43 points |
+| 17 questions, each asked 3 times | the same drop is found 91% of the time; smallest detectable 21 to 26 points |
+| 6 questions, each asked 3 times | smallest detectable about 40 points |
+| A rarely named brand (10% of answers falling to 1%) | the range is **too narrow**: it holds the true value 90.5% of the time, not 97.5% |
+
+So the default is three times each, and small gaps stay invisible. A smaller version of these checks runs in
+`test_language_gap.py`.
+
+**Limits.** A gap can come from how a question was translated as well as from its language. The Hindi and Marathi questions of
+the pilot brands were drafted by an AI, and no native speaker has approved them. The practice AI is told to name the brand
+less often in Hindi and Marathi, so its result only shows how the page works.
+
+---
+
+## 16. Website check (`backend/src/app/analysis/website.py`, `pipeline/website_check.py`)
+
+Opens the shop's own page and up to 3 contact or about pages through the guarded page reader (§12). It asks no AI and gives no
+score: a list of findings, each a fact about one reading. It never says that a fix makes an AI recommend the shop.
+
+- **May AI read it?** Whether the page opens, uses https, asks search engines to leave it out (`noindex`, `nosnippet`), and what
+  robots.txt says to each crawler for that page. Keeping out a crawler that collects pages for answers is a problem. Keeping
+  out a training crawler is the owner's choice and is only "good to know".
+- **Can a machine find the details?** Whether the page as sent has text (fewer than 40 words probably means scripts fill it in), and
+  whether the name, the confirmed place and the confirmed hours are on it. Only facts the owner confirmed are compared.
+- **Markup.** Missing business markup is worth adding, not a problem: Google says its AI features need no special
+  schema.org markup. Markup that contradicts a confirmed fact is a problem.
+- **"Not checked" is an answer.** If robots.txt keeps BrandLens out, or the page could only be read in part, the check says so
+  and does not report something as missing.
+
+The code to paste (`distribution/site_code.py`) has business details, visible questions and answers in three languages, and the same
+as FAQ markup. It is filled only from confirmed facts, by fixed rules. Google stopped showing FAQ rich results in May 2026, and the
+page says so.
+
+Crawler roles come from the companies' own pages, read on 2026-12-22:
+[OpenAI](https://developers.openai.com/api/docs/bots.md),
+[Anthropic](https://support.claude.com/en/articles/8896518),
+[Perplexity](https://docs.perplexity.ai/docs/resources/perplexity-crawlers),
+[Google-Extended](https://developers.google.com/crawling/docs/google-extended),
+[Google's AI features](https://developers.google.com/search/docs/appearance/ai-features) and
+[controls](https://developers.google.com/search/docs/fundamentals/gen-ai-controls).
+Bingbot is listed as feeding Copilot's answers, which we have **not** confirmed on an official Microsoft page.
+
+**Limits.** One reading, from our server. It can't see firewall blocks aimed at other crawlers, or settings kept in Google Search
+Console or Bing Webmaster Tools. OpenAI and Perplexity say that a page opened because a user asked may ignore robots.txt.

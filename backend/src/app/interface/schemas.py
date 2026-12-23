@@ -345,10 +345,11 @@ class Job(BaseModel):
     run_id: str | None = None
     error: str | None = None
     providers: list[ProviderProgress] = Field(default_factory=list)
-    kind: Literal["analysis", "campaign", "source_check"] = Field(
+    kind: Literal["analysis", "campaign", "source_check", "language_check", "website_check"] = Field(
         default="analysis",
         description='"analysis" = a tracking run; "campaign" = Campaign Studio drafting (copy + images); '
-        '"source_check" = a Source Map check (questions asked with web search on)',
+        '"source_check" = a Source Map check (questions asked with web search on); "language_check" = the same '
+        'questions in English, Hindi and Marathi; "website_check" = the shop\'s own site',
     )
     campaign_id: str | None = Field(default=None, description='For kind "campaign": the campaign being drafted')
     trigger: Literal["manual", "schedule"] = Field(default="manual", description="What started a tracking run")
@@ -1051,6 +1052,220 @@ class CampaignOut(BaseModel):
     drafted_by: str = Field(default="", examples=["template", "gemini:gemini-3.1-flash-lite"])
     approved_at: str | None = None
     job_id: str | None = None
+
+
+# --------------------------------------------------------------------------- languages and website
+
+
+class TranslationIn(BaseModel):
+    text: str = Field(default="", max_length=1000)
+    source: Literal["ai_draft", "owner"] = "owner"
+    approved: bool = Field(default=False, description="Someone who speaks the language has read it")
+
+
+class TranslationOut(TranslationIn):
+    pass
+
+
+class LanguageQuestionOut(BaseModel):
+    concept_id: str = Field(description="Belongs to this exact English text: edit the English and it changes")
+    intent_type: str
+    en: str
+    hi: TranslationOut
+    mr: TranslationOut
+    problem: Literal["missing", "names_brand"] | None = Field(description="Why it is left out of the next check; null when ready")
+
+
+class EntityNamesOut(BaseModel):
+    entity_id: str
+    label: str
+    names: list[str] = Field(description="Its names in Devanagari letters")
+
+
+class TranslationsIn(BaseModel):
+    concept_id: str
+    hi: TranslationIn
+    mr: TranslationIn
+
+
+class EntityNamesIn(BaseModel):
+    entity_id: str
+    names: list[str] = Field(max_length=20)
+
+
+class LanguageSetupRequest(BaseModel):
+    """Whole lists: what is left out is removed."""
+
+    names: list[EntityNamesIn] = Field(max_length=50)
+    translations: list[TranslationsIn] = Field(max_length=100)
+
+
+class LanguageSetupOut(BaseModel):
+    questions: list[LanguageQuestionOut]
+    names: list[EntityNamesOut]
+    ready_count: int = Field(description="Questions the next check asks, in each of the three languages")
+    unapproved_count: int = Field(description="Hindi and Marathi versions among them that nobody has approved yet")
+    updated_at: str | None
+
+
+class TranslationDraftOut(BaseModel):
+    """Suggestions only; nothing is saved."""
+
+    translations: list[TranslationsIn]
+    names: list[EntityNamesIn]
+
+
+class LanguageServiceOut(BaseModel):
+    provider_id: str
+    label: str
+    configured: bool
+    live: bool
+
+
+class LanguageCountOut(BaseModel):
+    answers: int = Field(description="Answers that could name it (its name was not in the question)")
+    named: int
+    share: float | None
+    ci95: list[float] = Field(description="95% range of `share` (Wilson, n = questions)")
+
+
+class LanguageResultOut(BaseModel):
+    answers: int
+    questions: int
+    entities: dict[str, LanguageCountOut]
+    in_another_language: int = Field(description="Answers written in a different language than the question")
+    cut_short: int
+
+
+class QuestionPairOut(BaseModel):
+    concept_id: str
+    base: float
+    language: float
+
+
+class LanguageContrastOut(BaseModel):
+    language: Literal["hi", "mr"]
+    base: Literal["en"]
+    level: float = Field(description="Confidence level of `ci` in percent: 97.5 each, so both hold together at 95")
+    visibility_base: float | None
+    visibility: float | None
+    questions: int = Field(description="Questions answered in both languages by the same AI model")
+    delta: float | None = Field(description="Visibility in this language minus English, in points")
+    sd: float | None
+    ci: list[float] | None
+    mde: float | None = Field(description="Smallest difference this check could detect 80% of the time")
+    verdict: Literal["lower", "higher", "no_clear_difference", "not_named", "insufficient_data", "not_validated"] = Field(
+        description='"not_validated": real answers in a language where we have not yet measured how well names are found'
+    )
+    per_question: list[QuestionPairOut]
+
+
+class LanguageCheckQuestionOut(BaseModel):
+    concept_id: str
+    texts: dict[str, str]
+    unapproved: list[str]
+
+
+class LanguageCheckOut(_OpenModel):
+    check_id: str
+    brand_key: str
+    created_at: str
+    completed_at: str
+    status: Literal["completed", "partial"]
+    stopped_early: str | None
+    data_origin: Literal["live", "synthetic"]
+    provider_id: str
+    provider_label: str
+    model_versions: list[str]
+    samples: int
+    entities: dict[str, str]
+    questions: list[LanguageCheckQuestionOut]
+    counts: dict[str, int]
+    languages: dict[str, LanguageResultOut]
+    contrasts: list[LanguageContrastOut]
+
+
+class CheckSummary(BaseModel):
+    check_id: str
+    created_at: str
+    data_origin: Literal["live", "synthetic"]
+
+
+class LanguageGapResponse(BaseModel):
+    setup: LanguageSetupOut
+    services: list[LanguageServiceOut]
+    can_draft: bool = Field(description="An AI key for drafting missing translations is set")
+    check: LanguageCheckOut | None = Field(description="The check asked for, else the newest; null before the first one")
+    checks: list[CheckSummary] = Field(description="Every stored check, newest first")
+
+
+class LanguageCheckRequest(BaseModel):
+    provider_id: str = Field(default="synthetic")
+    samples: int = Field(default=1, ge=1, le=3, description="Times each question is asked in each language")
+
+
+class LanguageAnswerOut(Observation):
+    language: Literal["en", "hi", "mr"]
+    concept_id: str
+
+
+class WebsiteFindingOut(BaseModel):
+    check: Literal[
+        "reachable", "https", "crawlers_search", "crawlers_user", "crawlers_grounding", "crawlers_training", "indexing",
+        "text", "name", "address", "hours", "markup", "markup_facts", "faq",
+    ]
+    status: Literal["ok", "problem", "warning", "info", "unknown"]
+    detail: dict[str, Any]
+
+
+class CrawlerOut(BaseModel):
+    token: str = Field(description="Its name in robots.txt")
+    owner: str
+    purpose: Literal["search", "user", "grounding", "training"]
+    allowed: bool | None = Field(description="Whether robots.txt lets it read the page; null when robots.txt could not be read")
+
+
+class WebsitePageOut(BaseModel):
+    url: str
+    status: str
+    http_status: int | None
+
+
+class WebsiteCheckOut(_OpenModel):
+    check_id: str
+    brand_key: str
+    created_at: str
+    data_origin: Literal["live", "synthetic"]
+    url: str = Field(description="The address asked for")
+    final_url: str
+    robots_state: Literal["found", "missing", "unreachable", "blocked"]
+    crawlers: list[CrawlerOut]
+    pages: list[WebsitePageOut]
+    findings: list[WebsiteFindingOut]
+
+
+class FaqCodeOut(BaseModel):
+    language: Literal["en", "hi", "mr"]
+    html: str = Field(description="Ordinary text for the page")
+    json_ld: str = Field(description="The same questions for machines, as a <script> block")
+    native_checked: bool = Field(description="False: nobody who speaks the language has read the wording yet")
+
+
+class SiteCodeOut(BaseModel):
+    business: str | None = Field(description="LocalBusiness JSON-LD; null until a fact is confirmed")
+    faqs: list[FaqCodeOut]
+    missing_facts: list[Literal["address", "hours", "closed_days", "prices", "services"]]
+
+
+class WebsiteResponse(BaseModel):
+    check: WebsiteCheckOut | None
+    checks: list[CheckSummary]
+    code: SiteCodeOut
+    last_url: str | None = Field(description="The address of the last real check")
+
+
+class WebsiteCheckRequest(BaseModel):
+    url: str | None = Field(default=None, max_length=2000, description="Leave out for a made-up practice site")
 
 
 # --------------------------------------------------------------------------- Source Map

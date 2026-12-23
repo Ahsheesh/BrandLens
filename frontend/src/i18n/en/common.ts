@@ -72,4 +72,13 @@ export const common = {
   "serverWaking": "Waking the server up. The first load can take about 30 seconds on free hosting.",
   "none": "None",
 
+  // Checks other than runs (Source Map, languages, website).
+  "check.progress": "{done} of {total} steps",
+  "check.cancel": "Cancel",
+  "check.cancelNote": "Nothing is saved if you cancel.",
+  "check.failed": "The check didn't finish, and nothing was saved. Try again.",
+  "check.error.start": "Couldn't start the check. Try again.",
+  "check.error.refused": "The check can't start. The server's reason: {reason}",
+  "check.error.poll": "Lost contact with the server. Still trying.",
+  "check.error.cancel": "Couldn't cancel the check. Try again.",
 } as const;

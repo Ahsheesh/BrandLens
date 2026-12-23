@@ -27,16 +27,33 @@ class EntityMention:
     char_end: int = -1
 
 
+DEVANAGARI_RULE = "devanagari1"  # see mention_detector; a changed rule gets a new name
+
+
 @dataclass(frozen=True)
 class EntityAlias:
     """One tracked entity's alias set — MentionDetector's input vocabulary (DESIGN §1.6).
     `aliases` should include the canonical name and any known variants; matching handles
     casefolding and possessive/plural suffixes on top of these, so aliases don't need to
-    enumerate those forms themselves."""
+    enumerate those forms themselves.
+
+    `match_rule` is "" (the original rule) or `DEVANAGARI_RULE` for a table that has names in
+    Hindi or Marathi script. It is stored with the table only when set, so runs saved before it
+    existed keep their alias signature and still verify."""
 
     entity_id: str
     entity_kind: EntityKind
     aliases: tuple[str, ...]
+    match_rule: str = ""
+
+    def as_row(self) -> dict:
+        """The stored form (snapshots, bundles, checks)."""
+        row = {"entity_id": self.entity_id, "entity_kind": self.entity_kind, "aliases": list(self.aliases)}
+        return {**row, "match_rule": self.match_rule} if self.match_rule else row
+
+    @classmethod
+    def from_row(cls, row: dict) -> EntityAlias:
+        return cls(row["entity_id"], row["entity_kind"], tuple(row["aliases"]), row.get("match_rule", ""))
 
 
 @dataclass(frozen=True)

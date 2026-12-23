@@ -285,7 +285,7 @@ The frontend's Run panel re-attaches to a brand's active job via `GET /jobs?bran
 
 `GET /brands/{key}/runs` is a hidden alias of `/brands/{key}/snapshots` that the frontend client still uses.
 
-A `Job` has a `kind`: `analysis`, `campaign` or `source_check`.
+A `Job` has a `kind`: `analysis`, `campaign`, `source_check`, `language_check` or `website_check`.
 
 Metrics v2 routes: `GET /brands/{key}/compare?from=&to=` (matched comparison of two runs), `GET /brands/{key}/impact`
 (impact ledger with evaluations and calibrated
@@ -346,6 +346,23 @@ Stored in the `source_checks` table, or `DATA_DIR/source_checks/<brand_key>/<che
 Cited pages are untrusted addresses. `collection/sources/page_reader.py` is the only code that opens them: it obeys
 robots.txt, refuses private and reserved network addresses (checked again on every redirect), connects to the exact address
 it checked, and limits time and size. Use it for any other page the app has to read.
+
+Language gap and website check (METRICS_v2 §15, §16; separate from runs):
+
+| method | path | result |
+|--------|------|--------|
+| GET | `/brands/{key}/languages?check_id=` | the newest or named check, the list of checks, the brand's translations and names, and the AIs that can be asked. Never keys |
+| PUT | `/brands/{key}/languages` | saves the Hindi and Marathi questions, their `approved` marks and the Devanagari names. 422 with the reason |
+| POST | `/brands/{key}/languages/draft` | an AI drafts the missing translations. They are returned as drafts, never approved, and not saved |
+| POST | `/brands/{key}/languages/check` | body `{provider_id, samples: 1 to 3}` → 202 `Job`. Admin token for a real AI when one is set; 422 with the reason (missing key, daily limit, fewer than 6 questions in all three languages) |
+| GET | `/brands/{key}/languages/{check_id}/answers` | the answers, with `language` and `concept_id` |
+| GET | `/brands/{key}/website?check_id=` | the newest or named check, and the code to paste, built from the facts as they are now |
+| POST | `/brands/{key}/website` | body `{url}`, or `url: null` for the practice site → 202 `Job`. 422 when it isn't a web address |
+
+Exact fields are the response models in `interface/schemas.py`. Findings carry no `gap_id` and never become a recommendation: they
+are facts about a site or a comparison, not gaps from a run. All three kinds of check are stored by `tracking/check_store.py`, in a
+table each (`source_checks`, `language_checks`, `website_checks`) or a folder each under `DATA_DIR`. An alias row carries
+`match_rule` only when it has one (`devanagari1`); its absence means the original rule.
 
 CORS is open to `http://localhost:5173` and `http://localhost:8080`. The frontend reads its API base from `VITE_API_BASE`
 (default `/api`); nginx or the Vite proxy forward `/api/*` to the backend with the `/api` prefix stripped.
