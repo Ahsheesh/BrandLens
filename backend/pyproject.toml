@@ -23,6 +23,7 @@ dependencies = [
 dev = [
     "pytest>=8.3",
     "pytest-cov>=5.0",
+    "ruff>=0.16",
 ]
 
 [tool.uv]
@@ -31,3 +32,7 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff.lint]
+# Real mistakes only (undefined or unused names, broken imports, syntax), not style.
+select = ["E4", "E7", "E9", "F"]
