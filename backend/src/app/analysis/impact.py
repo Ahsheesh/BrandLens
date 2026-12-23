@@ -92,6 +92,8 @@ def scopes_overlap(a: Sequence[Mapping], b: Sequence[Mapping]) -> bool:
                 continue
             if sa.get("intent_type") and sb.get("intent_type") and sa["intent_type"] != sb["intent_type"]:
                 continue
+            if sa.get("questions") and sb.get("questions") and not set(sa["questions"]) & set(sb["questions"]):
+                continue
             return True
     return False
 
@@ -114,7 +116,7 @@ def _baseline(entry: Mapping, before: Sequence[Mapping], pre: Mapping) -> str:
     return "fresh" if earlier and wanted & set(earlier[-1]["gap_ids"]) else "reused"
 
 
-def _difference(primary: Mapping, other: Mapping, seed_basis: str, n_bootstrap: int) -> tuple[float | None, list[float] | None]:
+def difference(primary: Mapping, other: Mapping, seed_basis: str, n_bootstrap: int) -> tuple[float | None, list[float] | None]:
     """Targeted minus untargeted change, with its 95% interval. When both cover the same questions
     (an action aimed at one AI) the questions are paired; otherwise they are separate samples."""
     if primary["delta"] is None or other["delta"] is None:
@@ -193,7 +195,7 @@ def evaluate(
     if basis == "targeted" and outside_pre and outside_post:
         u = match(outside_pre, outside_post, self_id, seed_basis=seed_basis + "|untargeted", n_bootstrap=n_bootstrap)
         untargeted = {k: u[k] for k in ("questions", "delta", "ci95", "verdict")}
-        did, did_ci = _difference(primary, u, seed_basis, n_bootstrap)
+        did, did_ci = difference(primary, u, seed_basis, n_bootstrap)
         if did is not None:
             untargeted["difference_in_differences"] = did
             untargeted["difference_ci95"] = did_ci

@@ -501,7 +501,6 @@ export const board: Record<keyof typeof enBoard, string> = {
   // Trend chart markers
   "campaign.trend.legend": "मोहीम प्रकाशित",
   "campaign.trend.marker": "मोहीम प्रकाशित: {headline} ({date})",
-  "campaign.trend.since": "तेव्हापासून {delta} गुण",
 
   // "Your campaigns" strip
   "campaigns.title": "तुमच्या मोहिमा",

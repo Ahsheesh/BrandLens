@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app import paths
+from app.recommendation.opportunity import UPTAKE_PRIOR
 from app.tracking import board, impact_ledger, store
 
 BRAND = "gajanan_vada_pav"
@@ -88,7 +89,8 @@ def test_end_to_end_runs_after_the_action_are_evaluated_and_logged(data_dir):
     }
     assert ev["baseline"] == "reused"  # the action was done straight after the run that found its gap
     assert ev["latest_reading"]["run_id"] == last["run_id"]
-    assert impact_ledger.outcomes([item]) == []  # so it teaches the uptake priors nothing
+    assert item["experiment_id"] is None
+    assert impact_ledger.current_priors(BRAND) == UPTAKE_PRIOR  # an unplanned action teaches the priors nothing
     # synthetic demo data rises by design between rounds 1 and 4
     assert ev["primary"]["delta"] > 0
     logged = [e for e in impact_ledger.load_events(BRAND) if e["type"] == "evaluation"]

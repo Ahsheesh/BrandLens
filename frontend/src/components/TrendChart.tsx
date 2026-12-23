@@ -4,8 +4,10 @@ import type { Snapshot, TrendVerdict, TrendVerdictV2 } from "../api/types";
 import { T, useFormat, useT } from "../i18n";
 import type { Formatter, MessageKey, Vars } from "../i18n";
 import { Details, useDetails } from "../settings/details";
-import { markerIndex, sinceDelta } from "./campaign/trendMarkers";
+import { markerIndex } from "./campaign/trendMarkers";
 import type { PublishMarker } from "./campaign/trendMarkers";
+import type { FixPin } from "./experiments/experimentModel";
+import { useFixTitle } from "./experiments/useFixTitle";
 import { useListFormat, useShortDate, useShortTime } from "./dashboard/helpers";
 import { CHANGE_KEY, headline, isBreak, viDigits } from "./dashboard/visibility";
 import { estimateWidth, nearestIndex, pickAxisLabels } from "./trendAxis";
@@ -51,6 +53,12 @@ const ORIGIN_KEY: Record<string, MessageKey> = {
   synthetic: "dashboard.origin.synthetic",
   replay: "dashboard.origin.replay",
 };
+
+const WINDOW_KEY = {
+  before: "experiments.chart.legendBefore",
+  wait: "experiments.chart.legendWait",
+  after: "experiments.chart.legendAfter",
+} as const;
 
 // AC-8 (PRD §11.6): which plain-language sentence the backend's verdict maps to. Slopes and
 // deltas are already in points (0–100); the backend decides significance, the UI only words it.
@@ -192,17 +200,22 @@ function TrendVerdictLine({ verdict }: { verdict: TrendVerdict }) {
 // checks share too few questions × AIs × models (metrics v2 overlap < 70%; v1: a different
 // comparability_key), points on either side aren't comparable: the line breaks and a dashed marker shows it.
 // `events` (Campaign Studio): small "Published" flags on the x-axis where a campaign went out,
-// placed between the checks around it, with a "since then" delta in the tooltip.
+// placed between the checks around it.
+// `fixes`: every finished fix pinned at its date, with what was measured after it and its range; a
+// planned experiment also shades its before / wait / after periods. With fixes on the chart the
+// range band always shows, so nobody reads a jump between two points as a result.
 export function TrendChart({
   snapshots,
   currentRunId,
   labelOf = (id: string) => id,
   events,
+  fixes = [],
 }: {
   snapshots: Snapshot[];
   currentRunId?: string;
   labelOf?: (id: string) => string;
   events?: PublishMarker[];
+  fixes?: FixPin[];
 }) {
   const t = useT();
   const fmt = useFormat();
@@ -210,6 +223,8 @@ export function TrendChart({
   const shortTime = useShortTime();
   const list = useListFormat();
   const { showDetails } = useDetails();
+  const fixTitle = useFixTitle(snapshots[snapshots.length - 1]?.entities);
+  const showBand = showDetails || fixes.length > 0;
   const [active, setActive] = useState<number | null>(null);
   const [activeMarker, setActiveMarker] = useState<number | null>(null);
   // Draw at the container's real width, 1:1, so the labels keep their size at every width (a fixed
@@ -262,6 +277,7 @@ export function TrendChart({
     );
   }
 
+  const signed = (v: number) => `${v > 0 ? "+" : ""}${fmt.number(v, 1)}`;
   const n = snapshots.length;
   const W = Math.max(MIN_W, width);
   const pad = { top: PAD.top * z, right: PAD.right * z, bottom: PAD.bottom * z, left: PAD.left * z };
@@ -286,7 +302,7 @@ export function TrendChart({
   const innerH = H - pad.top - padBottom;
   // Scores are 0-100 points: fit the axis to the highest score (or, in the Analytical view where the
   // range band shows, the highest CI bound), at least 25, plus headroom, rounded up to the next 10.
-  const top = (s: Snapshot) => (showDetails ? headline(s).hi : headline(s).value);
+  const top = (s: Snapshot) => (showBand ? headline(s).hi : headline(s).value);
   const maxVal = Math.min(100, Math.max(25, ...snapshots.map(top)) + 5);
   const yMax = Math.ceil(maxVal / 10) * 10;
   const y = (v: number) => pad.top + innerH - (Math.max(0, Math.min(yMax, v ?? 0)) / yMax) * innerH;
@@ -316,11 +332,33 @@ export function TrendChart({
 
   const ap = active !== null ? pts[active] : null;
   const times = snapshots.map((s) => Date.parse(when(s)));
-  const markers = (events ?? []).flatMap((ev) => {
-    const at = markerIndex(times, Date.parse(ev.at));
-    if (!at) return [];
-    const mx = at.after ? x(n - 1) + Math.min(pad.right - 8, 14 * z) : pad.left + (at.index / (n - 1)) * innerW;
-    return [{ ev, x: mx, delta: sinceDelta(snapshots, ev.at) }];
+  const placeAt = (ms: number): number | null => {
+    const at = markerIndex(times, ms);
+    if (!at) return null;
+    return at.after ? x(n - 1) + Math.min(pad.right - 8, 14 * z) : pad.left + (at.index / (n - 1)) * innerW;
+  };
+  const markers: { id: string; x: number; label: string; note: string | null; fix: FixPin | null }[] = [
+    ...(events ?? []).map((ev) => ({
+      id: ev.campaignId, at: ev.at, fix: null, note: null,
+      label: t("board.campaign.trend.marker", { headline: ev.headline, date: fmt.date(ev.at) }),
+    })),
+    ...fixes.map((f) => ({
+      id: f.id, at: f.at, fix: f,
+      label: t("experiments.chart.pin", { title: fixTitle({ action: f.action, competitor_id: f.competitorId }), date: fmt.date(f.at) }),
+      note: f.change
+        ? t("experiments.chart.change", { status: t(f.status), delta: signed(f.change.delta), lo: signed(f.change.lo), hi: signed(f.change.hi) })
+        : t(f.status),
+    })),
+  ].flatMap(({ at, ...m }) => {
+    const mx = placeAt(Date.parse(at));
+    return mx === null ? [] : [{ ...m, x: mx }];
+  });
+  // The periods of one experiment at a time: the picked one, else the newest.
+  const shown = (activeMarker !== null && markers[activeMarker]?.fix?.windows.length ? markers[activeMarker] : markers.filter((m) => m.fix?.windows.length).at(-1))?.fix;
+  const windows = (shown?.windows ?? []).flatMap((w) => {
+    const from = w.from <= times[0] ? x(0) : placeAt(w.from);
+    const to = placeAt(w.to);
+    return from !== null && to !== null && to > from ? [{ kind: w.kind, from, to }] : [];
   });
   const am = activeMarker !== null ? (markers[activeMarker] ?? null) : null;
   const first = snapshots[0];
@@ -396,11 +434,15 @@ export function TrendChart({
           </g>
         ))}
 
+        {windows.map((w) => (
+          <rect key={w.kind} x={w.from} width={w.to - w.from} y={pad.top} height={innerH} className={`trend-window-${w.kind}`} />
+        ))}
+
         {segments.map((seg, si) => (
           <g key={si}>
             {seg.length > 1 && (
               <>
-                {showDetails && (
+                {showBand && (
                   <path
                     className="trend-band"
                     d={`M${seg.map((p) => `${p.x},${p.hi}`).join(" L")} L${[...seg]
@@ -412,7 +454,7 @@ export function TrendChart({
                 <path className="trend-line" d={`M${seg.map((p) => `${p.x},${p.y}`).join(" L")}`} />
               </>
             )}
-            {seg.length === 1 && showDetails && (
+            {seg.length === 1 && showBand && (
               <line className="trend-ci-whisker" x1={seg[0].x} x2={seg[0].x} y1={seg[0].hi} y2={seg[0].lo} />
             )}
           </g>
@@ -430,7 +472,7 @@ export function TrendChart({
         {ap && <line x1={ap.x} x2={ap.x} y1={pad.top} y2={pad.top + innerH} className="trend-crosshair" />}
 
         {markers.map((m, i) => (
-          <line key={`ml${i}`} x1={m.x} x2={m.x} y1={pad.top} y2={pad.top + innerH} className={`trend-pub-line${activeMarker === i ? " is-active" : ""}`} />
+          <line key={`ml${i}`} x1={m.x} x2={m.x} y1={pad.top} y2={pad.top + innerH} className={m.fix ? "trend-fix-line" : `trend-pub-line${activeMarker === i ? " is-active" : ""}`} />
         ))}
 
         {pts.map((p, i) => (
@@ -460,7 +502,6 @@ export function TrendChart({
           const by = pad.top + innerH;
           const hit = FLAG_HIT * z;
           const w = 5 * z;
-          const label = t("board.campaign.trend.marker", { headline: m.ev.headline, date: fmt.date(m.ev.at) });
           return (
             <g
               key={`m${i}`}
@@ -469,9 +510,13 @@ export function TrendChart({
               onMouseLeave={() => setActiveMarker(null)}
               onClick={() => setActiveMarker(i)}
             >
-              <title>{label}</title>
+              <title>{m.label}</title>
               <rect x={m.x - hit / 2} y={by + w - hit / 2} width={hit} height={hit} fill="transparent" />
-              <path d={`M${m.x},${by + z} L${m.x + w},${by + 9 * z} L${m.x - w},${by + 9 * z} Z`} className="trend-pub-flag" />
+              {m.fix ? (
+                <circle cx={m.x} cy={by} r={(activeMarker === i ? 6.5 : 5) * z} className="trend-fix-pin" />
+              ) : (
+                <path d={`M${m.x},${by + z} L${m.x + w},${by + 9 * z} L${m.x - w},${by + 9 * z} Z`} className="trend-pub-flag" />
+              )}
             </g>
           );
         })}
@@ -480,20 +525,18 @@ export function TrendChart({
       <p className="trend-tooltip-row" aria-live="polite">
         {am ? (
           <>
-            {t("board.campaign.trend.marker", { headline: am.ev.headline, date: fmt.date(am.ev.at) })}
-            {am.delta !== null && (
+            {am.label}
+            {am.note && (
               <span className="muted">
                 {" · "}
-                {t("board.campaign.trend.since", {
-                  delta: `${am.delta > 0 ? "+" : ""}${fmt.number(am.delta, 1)}`,
-                })}
+                {am.note}
               </span>
             )}
           </>
         ) : ap ? (
           <>
             <T
-              k={showDetails ? "dashboard.trend.pointRange" : "dashboard.trend.point"}
+              k={showBand ? "dashboard.trend.pointRange" : "dashboard.trend.point"}
               vars={{
                 date: fmt.date(ap.s.collection_completed_at),
                 score: fmtVi(ap.s),
@@ -522,7 +565,7 @@ export function TrendChart({
           <span>
             <i className="swatch swatch-line" /> {t("dashboard.trend.legendScore")}
           </span>
-          {showDetails && (
+          {showBand && (
             <span>
               <i className="swatch swatch-band" /> {t("dashboard.trend.legendBand")}
             </span>
@@ -532,11 +575,21 @@ export function TrendChart({
               <i className="swatch swatch-break" /> {t("dashboard.trend.legendBreak")}
             </span>
           )}
-          {markers.length > 0 && (
+          {markers.some((m) => !m.fix) && (
             <span>
               <i className="swatch swatch-pub" /> {t("board.campaign.trend.legend")}
             </span>
           )}
+          {markers.some((m) => m.fix) && (
+            <span>
+              <i className="swatch swatch-fix" /> {t("experiments.chart.legendFix")}
+            </span>
+          )}
+          {windows.map((w) => (
+            <span key={w.kind}>
+              <i className={`swatch is-${w.kind}`} /> {t(WINDOW_KEY[w.kind])}
+            </span>
+          ))}
         </div>
       )}
     </div>

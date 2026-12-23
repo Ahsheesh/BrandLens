@@ -1,7 +1,6 @@
 // Pure helpers for the "Published" markers on the trend chart. The chart's x-axis is by check
 // (index), not by time, so an event is placed between the two checks around it, proportionally.
-import type { Campaign, Snapshot } from "../../api/types";
-import { headline, isBreak } from "../dashboard/visibility";
+import type { Campaign } from "../../api/types";
 import { eventsNewestFirst } from "./campaignModel";
 
 /** One published campaign, as the trend chart draws it. */
@@ -37,23 +36,4 @@ export function markerIndex(times: number[], at: number): { index: number; after
     if (at >= a && at < b) return { index: i + (b > a ? (at - a) / (b - a) : 0), after: false };
   }
   return null;
-}
-
-/**
- * "Since this campaign" (chart flag tooltip): newest headline score (Visibility Index, or v1 composite)
- * minus the last one at or before the event, when no trend-line break separates them. The proper,
- * noise-aware answer is the impact ledger (ImpactCard); this is only the point difference on the chart.
- */
-export function sinceDelta(snapshots: Snapshot[], at: string): number | null {
-  const t = Date.parse(at);
-  if (!Number.isFinite(t) || snapshots.length < 2) return null;
-  const time = (s: Snapshot) => Date.parse(s.collection_completed_at || s.collection_started_at);
-  let from = -1;
-  snapshots.forEach((s, i) => {
-    if (time(s) <= t) from = i;
-  });
-  const last = snapshots.length - 1;
-  if (from < 0 || from === last || time(snapshots[last]) <= t) return null;
-  for (let i = from + 1; i <= last; i++) if (isBreak(snapshots[i - 1], snapshots[i])) return null;
-  return headline(snapshots[last]).value - headline(snapshots[from]).value;
 }

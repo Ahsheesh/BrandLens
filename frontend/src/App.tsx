@@ -17,6 +17,7 @@ import { BoardModule } from "./pages/brand/BoardModule";
 import { CampaignStudio } from "./pages/brand/CampaignStudio";
 import { BrandLayout, LegacyEvidenceRedirect, LegacyQuestionsRedirect } from "./pages/brand/BrandLayout";
 import { DetailsModule } from "./pages/brand/DetailsModule";
+import { ExperimentsPage } from "./pages/brand/ExperimentsPage";
 import { GapsModule } from "./pages/brand/GapsModule";
 import { HubPage } from "./pages/brand/HubPage";
 import { SourcesPage } from "./pages/brand/SourcesPage";
@@ -97,6 +98,7 @@ export default function App() {
                   <Route path="analysis" element={<AnalysisModule />} />
                   <Route path="gaps" element={<GapsModule />} />
                   <Route path="sources" element={<SourcesPage />} />
+                  <Route path="experiments" element={<ExperimentsPage />} />
                   <Route path="recommendations" element={<BoardModule />} />
                   <Route path="recommendations/:campaignId" element={<CampaignStudio />} />
                   <Route path="questions" element={<LegacyQuestionsRedirect />} />

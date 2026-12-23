@@ -1,7 +1,7 @@
 # Marathi glossary (मराठी शब्दसूची)
 
-Used by `src/i18n/mr/*.ts` — all 8 namespaces: `common`, `dashboard`, `pages`, `hub`, `brandinfo`,
-`modules`, `board`, `sources`.
+Used by `src/i18n/mr/*.ts` — all 9 namespaces: `common`, `dashboard`, `pages`, `hub`, `brandinfo`,
+`modules`, `board`, `sources`, `experiments`.
 
 **Register: professional written Marathi (प्रमाण मराठी).** The tone matches the English copy — an
 analytics product report. We use **तुम्ही**, the written `-े` endings (झाले, केले, ब्रँडचे) rather
@@ -99,6 +99,9 @@ Postpositions after a `{var}` are written as a separate word (`{ais} ला`, `{
 | hashtag / image | हॅशटॅग / इमेज | |
 | claim (unbacked) | दावा | |
 | characters (limit) | अक्षरे | |
+| experiment / test this fix | प्रयोग / ही सुधारणा तपासून पाहा | |
+| fix (noun) | सुधारणा (fem.) | the suggestion itself stays सूचना |
+| weekly brief ("This week") | या आठवड्यात | |
 | coverage matrix (questions × city) | प्रश्नांची व्याप्ती | not the Coverage metric |
 
 ## Please review before the demo (native speaker)

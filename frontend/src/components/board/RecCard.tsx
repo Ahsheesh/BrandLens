@@ -13,7 +13,7 @@ import { actionCopy } from "../dashboard/actions";
 import { campaignHref, useCampaignIndex } from "../campaign/CampaignIndex";
 import { statusView } from "../campaign/campaignModel";
 import { effortLevel, gapFinding, gapTypeText, humanizeId } from "../dashboard/helpers";
-import { gapsHref } from "../module/modules";
+import { gapsHref, planHref } from "../module/modules";
 import { TransitionLink } from "../module/transition";
 import type { BoardCard } from "./boardModel";
 import { CLASS_LABEL, STATUS_LABEL } from "./columns";
@@ -342,6 +342,12 @@ function LiveCardBody({ card, title, brandKey, runId, entities, labelOf, observa
             {creating ? t("board.campaign.creating") : t(exportOnly ? "board.card.copyText" : "board.campaign.create")}
           </button>
         )
+      )}
+
+      {card.column !== "done" && card.column !== "rejected" && (
+        <TransitionLink to={planHref(brandKey, "answers", rec.recommendation_id)} className="link-quiet rec-test" aria-label={t("experiments.testAria", { title })}>
+          {t("experiments.test")}
+        </TransitionLink>
       )}
 
       {hasMore && (

@@ -1,4 +1,5 @@
 /* oxlint-disable react/only-export-components -- the module registry and its icon belong together */
+import type { ExperimentSurface } from "../../api/types";
 import type { MessageKey } from "../../i18n";
 
 /** The four modules around the brand hub, in hub reading order (TL, TR, BL, BR). */
@@ -40,6 +41,16 @@ export function gapsHref(brandKey: string, opts: { runId?: string; refs?: string
 /** The Source Map: a page of the Gaps module, optionally on one check. */
 export function sourcesHref(brandKey: string): string {
   return `${brandHref(brandKey)}/sources`;
+}
+
+/** Planned experiments: a page of the recommendations module, optionally at one of them. */
+export function experimentsHref(brandKey: string, experimentId?: string): string {
+  return `${brandHref(brandKey)}/experiments${experimentId ? `?show=${encodeURIComponent(experimentId)}` : ""}`;
+}
+
+/** The form that plans a test of one suggestion. */
+export function planHref(brandKey: string, surface: ExperimentSurface, recommendationId: string): string {
+  return `${brandHref(brandKey)}/experiments?${new URLSearchParams({ surface, plan: recommendationId })}`;
 }
 
 const cssIdent = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, "_");

@@ -11,6 +11,7 @@ import "./styles/hub.css";
 import "./styles/brandinfo.css";
 import "./styles/analysis.css";
 import "./styles/sources.css";
+import "./styles/experiments.css";
 import "./styles/board.css";
 import "./styles/primitives.css";
 import "./styles/campaign.css";

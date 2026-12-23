@@ -510,6 +510,151 @@ export interface TrendVerdictV2 {
   slope: { x_unit: "day" | "run" | null; value: number | null; ci_low: number | null; ci_high: number | null; per_week: number | null } | null;
 }
 
+/** answers: normal runs, so the Visibility Index. web: source checks, a separate number. */
+export type ExperimentSurface = "answers" | "web";
+
+export interface ExperimentRequest {
+  surface: ExperimentSurface;
+  recommendation_id: string;
+  /** Question keys; left out for the proposed ones. */
+  targets?: string[];
+  baseline_checks?: number;
+  followup_checks?: number;
+  wait_days?: number;
+  check_every_days?: number;
+}
+
+export interface ExperimentPlan {
+  surface: ExperimentSurface;
+  action: string;
+  competitor_id: string | null;
+  recommendation_id: string;
+  gap_id: string;
+  page: { page_id: string; url: string } | null;
+  targets: string[];
+  comparison: string[];
+  questions: { key: string; text: string; intent_type: string; in_gap: boolean; target: boolean }[];
+  providers: string[];
+  live: boolean;
+  samples: number;
+  baseline_checks: number;
+  followup_checks: number;
+  wait_days: number;
+  check_every_days: number;
+  followup_days: number;
+  /** VI points. within_check: estimated from one check, so it ignores drift. */
+  planned_mde: { value: number | null; method: "history" | "within_check" | null };
+  requests: number;
+}
+
+export interface ExperimentResult {
+  verdict: MatchedVerdict | "confounded";
+  reason: "no_checks" | "model_changed" | "too_few_matches" | null;
+  /** The change and its difference from the comparison questions both exclude 0. */
+  clear: boolean;
+  everything_moved: boolean;
+  primary: MatchedComparison | null;
+  comparison: { questions: number; delta: number | null; ci95: [number, number] | null; verdict: MatchedVerdict } | null;
+  difference: number | null;
+  difference_ci95: [number, number] | null;
+  confounded_by: string[];
+  dropped_providers: string[];
+  decided_at: string;
+}
+
+export type ExperimentPhase = "baseline" | "ready" | "waiting" | "followup" | "decided" | "stopped";
+
+export interface Experiment extends ExperimentPlan {
+  experiment_id: string;
+  locked_at: string;
+  stopped_at: string | null;
+  /** Locked questions the next check would not ask (edited or turned off). */
+  questions_missing: number;
+  state: {
+    phase: ExperimentPhase;
+    reason: "owner" | "fix_undone" | "no_baseline" | null;
+    baseline_ids: string[];
+    followup_ids: string[];
+    done_at: string | null;
+    wait_until: string | null;
+    deadline: string | null;
+    result: ExperimentResult | null;
+  };
+}
+
+interface BriefExperiment {
+  experiment_id: string;
+  surface: ExperimentSurface;
+  action: string;
+  competitor_id: string | null;
+  gap_id: string;
+  page_url: string | null;
+  phase: ExperimentPhase;
+  deadline: string | null;
+}
+
+interface BriefSuggestion {
+  recommendation_id: string;
+  gap_id: string;
+  action: string;
+  competitor_id: string | null;
+  expected_gain_vi: number | null;
+  mde: number | null;
+  below_mde: boolean | null;
+  gap: Gap;
+}
+
+export interface BriefPage {
+  page_id: string;
+  recommendation_id: string;
+  url: string;
+  title: string;
+  influence: number;
+  ci95: [number, number];
+  questions_cited: number;
+  question_count: number;
+  data_origin: "live" | "synthetic";
+}
+
+export type BriefChange =
+  | {
+      kind: "visibility";
+      verdict: MatchedVerdict;
+      delta: number | null;
+      ci95: [number, number] | null;
+      from_at: string;
+      to_at: string;
+    }
+  | { kind: "first_check" | "no_recent_check"; at: string }
+  | (BriefExperiment & { kind: "experiment_decided"; result: ExperimentResult });
+
+export type BriefProblem =
+  | { kind: "check_failed" | "check_incomplete"; at: string }
+  | { kind: "check_skipped"; outcome: string; at: string }
+  | { kind: "wrong_fact" | "gap"; gap: Gap }
+  | { kind: "page"; page: BriefPage };
+
+export type BriefStep =
+  | { kind: "first_run" }
+  | { kind: "repair_checks"; problem: "check_failed" | "check_incomplete" | "check_skipped" }
+  | (BriefSuggestion & { kind: "correct_fact" })
+  | (BriefSuggestion & { kind: "suggestion"; page: BriefPage | null })
+  | (BriefExperiment & { kind: "experiment_fix" | "experiment_check" })
+  | (BriefExperiment & { kind: "wait_experiment"; next_check_at: string | null })
+  | { kind: "page"; page: BriefPage; gap_id: string }
+  | { kind: "wait"; next_check_at: string | null };
+
+/** GET /brands/{key}/brief. `next` is always exactly one step. */
+export interface WeeklyBrief {
+  brand_key: string;
+  generated_at: string;
+  run_id: string | null;
+  data_origin: string | null;
+  changed: BriefChange[];
+  wrong: BriefProblem[];
+  next: BriefStep;
+}
+
 export type ImpactStatus = MatchedVerdict | "waiting" | "no_baseline" | "confounded" | "baseline_reused";
 
 /** GET /brands/{key}/impact — one completed action and what was measured after it. */
@@ -524,6 +669,8 @@ export interface ImpactEntry {
   closed_at: string | null;
   source: "board" | "campaign" | string;
   campaign_id: string | null;
+  /** The planned experiment this action is the fix of: its result replaces this evaluation. */
+  experiment_id?: string | null;
   pre_run_id: string | null;
   prediction: { expected_gain_vi?: number | null; opportunity_vi?: number | null; confidence?: number | null; mde?: number | null };
   evaluation: {

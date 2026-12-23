@@ -167,7 +167,20 @@ def build_provider(provider_id: str, *, brand: BrandConfig | Any | None = None, 
     if provider_id == "synthetic":
         from app.brands import facts  # practice answers about the brand echo its confirmed facts, some wrongly
 
-        return SyntheticProvider(brand, round=round, facts=facts.for_check(brand) if brand is not None else None)
+        if brand is None:
+            return SyntheticProvider(None, round=round)
+        from app.tracking import experiments, store
+
+        lift = experiments.practice_lift(brand.brand_key, experiments.ANSWERS)
+        drift_round = None
+        if lift is not None:
+            drift_round = 1 + sum(
+                r.get("data_origin") == "synthetic" and r["collection_completed_at"] <= lift["since"]
+                for r in store.load_snapshots(brand.brand_key)
+            )
+        return SyntheticProvider(
+            brand, round=round, facts=facts.for_check(brand), drift_round=drift_round, boosted=lift["targets"] if lift else frozenset()
+        )
     if provider_id == "replay":
         if brand is None:
             raise ValueError("replay provider needs a brand (the cache is per brand)")

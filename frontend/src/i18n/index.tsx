@@ -5,6 +5,7 @@ import { board as enBoard } from "./en/board";
 import { brandinfo as enBrandinfo } from "./en/brandinfo";
 import { common as enCommon } from "./en/common";
 import { dashboard as enDashboard } from "./en/dashboard";
+import { experiments as enExperiments } from "./en/experiments";
 import { hub as enHub } from "./en/hub";
 import { modules as enModules } from "./en/modules";
 import { pages as enPages } from "./en/pages";
@@ -13,6 +14,7 @@ import { board as hiBoard } from "./hi/board";
 import { brandinfo as hiBrandinfo } from "./hi/brandinfo";
 import { common as hiCommon } from "./hi/common";
 import { dashboard as hiDashboard } from "./hi/dashboard";
+import { experiments as hiExperiments } from "./hi/experiments";
 import { hub as hiHub } from "./hi/hub";
 import { modules as hiModules } from "./hi/modules";
 import { pages as hiPages } from "./hi/pages";
@@ -21,6 +23,7 @@ import { board as mrBoard } from "./mr/board";
 import { brandinfo as mrBrandinfo } from "./mr/brandinfo";
 import { common as mrCommon } from "./mr/common";
 import { dashboard as mrDashboard } from "./mr/dashboard";
+import { experiments as mrExperiments } from "./mr/experiments";
 import { hub as mrHub } from "./mr/hub";
 import { modules as mrModules } from "./mr/modules";
 import { pages as mrPages } from "./mr/pages";
@@ -49,7 +52,8 @@ export type MessageKey =
   | NsKeys<"brandinfo", typeof enBrandinfo>
   | NsKeys<"modules", typeof enModules>
   | NsKeys<"board", typeof enBoard>
-  | NsKeys<"sources", typeof enSources>;
+  | NsKeys<"sources", typeof enSources>
+  | NsKeys<"experiments", typeof enExperiments>;
 
 /** Base of a plural pair: "common.count.questions" when both "..._one" and "..._other" exist. */
 export type PluralKey = {
@@ -89,6 +93,7 @@ const DICTS: Record<Lang, Map<string, string>> = {
     modules: enModules,
     board: enBoard,
     sources: enSources,
+    experiments: enExperiments,
   }),
   hi: merge({
     common: hiCommon,
@@ -99,6 +104,7 @@ const DICTS: Record<Lang, Map<string, string>> = {
     modules: hiModules,
     board: hiBoard,
     sources: hiSources,
+    experiments: hiExperiments,
   }),
   mr: merge({
     common: mrCommon,
@@ -109,6 +115,7 @@ const DICTS: Record<Lang, Map<string, string>> = {
     modules: mrModules,
     board: mrBoard,
     sources: mrSources,
+    experiments: mrExperiments,
   }),
 };
 

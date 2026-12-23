@@ -310,6 +310,21 @@ against as `confirmed_facts` (absent on older runs), and the bundle verifier rec
 A `representation` gap's `detail` carries `fact` (`location`, `hours`, `closed_days`, `price:<item>`, `service:<name>`),
 `wrong_count` and `stated_count`. `detect_gaps` takes the comparison as `fact_checks=`.
 
+Experiments and the weekly brief (METRICS_v2 §13, §14). They are events in the impact ledger's log, so they need no storage of
+their own:
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/brands/{key}/brief` | `{changed[], wrong[], next, run_id, data_origin}`; each item is `{kind, ...facts}` and the UI words it. `next` is always one step |
+| GET | `/brands/{key}/experiments` | every experiment, oldest first: its plan, `questions_missing` and `state {phase, reason, baseline_ids, followup_ids, done_at, wait_until, deadline, result}` |
+| POST | `/brands/{key}/experiments/plan` | body `{surface: "answers" or "web", recommendation_id, targets?, baseline_checks?, followup_checks?, wait_days?, check_every_days?}` → the full plan with `planned_mde`, not saved. 422 `{code, message}` when the fix can't be tested; the codes are in `tracking/experiments.py` |
+| POST | `/brands/{key}/experiments` | same body → 201, locked. Admin token for a live web experiment when one is set, because it starts paid checks |
+| POST | `/brands/{key}/experiments/{id}/fix` | the owner made the fix; also moves the suggestion's card to Done. 409 when there is no check before it |
+| POST | `/brands/{key}/experiments/{id}/stop` | ends it without a result; 409 when it has ended |
+
+An `ImpactEntry` that is an experiment's fix carries `experiment_id`. The scheduler thread starts the source checks a web
+experiment is due; "answers" experiments count the brand's normal runs.
+
 Source Map (METRICS_v2 §12; separate from runs):
 
 | method | path | result |

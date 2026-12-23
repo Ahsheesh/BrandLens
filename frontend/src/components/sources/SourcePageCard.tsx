@@ -3,6 +3,8 @@ import type { Campaign, SourcePage } from "../../api/types";
 import { T, useFormat, useT } from "../../i18n";
 import { campaignHref } from "../campaign/CampaignIndex";
 import { useListFormat } from "../dashboard/helpers";
+import { planHref } from "../module/modules";
+import { TransitionLink } from "../module/transition";
 import { hostOf, isLinkable } from "./sourceModel";
 
 const BADGE: Record<SourcePage["status"], string> = {
@@ -114,6 +116,11 @@ export function SourcePageCard({
               {t(fixing === page.page_id ? "sources.page.fixing" : "sources.page.fix")}
             </button>
           )
+        )}
+        {page.recommendation_id && (
+          <TransitionLink to={planHref(brandKey, "web", page.recommendation_id)} className="link-quiet" aria-label={t("experiments.testAria", { title })}>
+            {t("experiments.test")}
+          </TransitionLink>
         )}
         <button type="button" className="link-quiet" aria-pressed={selected} aria-controls={controlsId} onClick={onSelect}>
           {selected ? t("sources.page.showAll") : t.n("sources.page.seeAnswers", page.observation_ids.length)}

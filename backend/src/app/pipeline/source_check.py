@@ -114,7 +114,7 @@ def run_source_check(
     demo = provider_id == web_search.DEMO
     if provider is None:
         city = next(iter(brand.params.cities), None)
-        provider = DemoSearch(brand) if demo else web_search.build(provider_id, city=city)
+        provider = _demo_search(brand) if demo else web_search.build(provider_id, city=city)
     reader = reader or (DemoReader(brand) if demo else PageReader())
     progress = on_progress or (lambda *_: None)
     check_id = f"src-{uuid.uuid4().hex[:12]}"
@@ -214,6 +214,15 @@ def run_source_check(
     }
     source_store.save(record, answers)
     return record
+
+
+def _demo_search(brand: BrandConfig) -> DemoSearch:
+    from app.tracking import experiments
+
+    lift = experiments.practice_lift(brand.brand_key, experiments.WEB)
+    if lift is None:
+        return DemoSearch(brand)
+    return DemoSearch(brand, listed_on=lift["page"]["page_id"], listed_for=lift["targets"])
 
 
 def _ask_all(
