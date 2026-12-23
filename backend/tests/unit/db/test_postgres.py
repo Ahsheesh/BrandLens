@@ -246,7 +246,7 @@ def test_url_forms_and_password_safety():
 
 def test_source_checks_read_back_the_same_from_files_and_from_the_database(pg):
     from app.pipeline.source_check import run_source_check
-    from app.tracking import source_store
+    from app.tracking.check_store import source_store
     from tests.unit.db.conftest import URL
 
     db.configure(None)
@@ -262,6 +262,28 @@ def test_source_checks_read_back_the_same_from_files_and_from_the_database(pg):
     assert source_store.load_answers(BRAND, "src-none") is None
     store.delete_brand_data(BRAND)
     assert source_store.load_all(BRAND) == []
+
+
+def test_language_and_website_checks_read_back_the_same_from_files_and_from_the_database(pg):
+    from app.pipeline.language_check import run_language_check
+    from app.pipeline.website_check import run_website_check
+    from app.tracking.check_store import language_store, website_store
+    from tests.unit.db.conftest import URL
+
+    db.configure(None)
+    check = run_language_check(BRAND)
+    run_website_check(BRAND)
+
+    def everything():
+        return language_store.load_all(BRAND), language_store.load_answers(BRAND, check["check_id"]), website_store.load_all(BRAND)
+
+    in_files = everything()
+    db.configure(URL)
+    copied = import_files().copied
+    assert (copied["language checks"], copied["website checks"]) == (1, 1)
+    assert everything() == in_files
+    store.delete_brand_data(BRAND)
+    assert everything() == ([], None, [])
 
 
 def test_an_experiment_lives_in_the_database(pg):

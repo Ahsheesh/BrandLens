@@ -43,6 +43,20 @@ export function sourcesHref(brandKey: string): string {
   return `${brandHref(brandKey)}/sources`;
 }
 
+/** The language gap and the website check: pages of the Gaps module. */
+export function languagesHref(brandKey: string): string {
+  return `${brandHref(brandKey)}/languages`;
+}
+
+export function websiteHref(brandKey: string): string {
+  return `${brandHref(brandKey)}/website`;
+}
+
+/** Where the owner confirms the shop's facts. */
+export function factsHref(brandKey: string): string {
+  return `${brandHref(brandKey, "details")}#facts`;
+}
+
 /** Planned experiments: a page of the recommendations module, optionally at one of them. */
 export function experimentsHref(brandKey: string, experimentId?: string): string {
   return `${brandHref(brandKey)}/experiments${experimentId ? `?show=${encodeURIComponent(experimentId)}` : ""}`;

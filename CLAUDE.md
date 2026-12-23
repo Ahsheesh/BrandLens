@@ -50,7 +50,7 @@ All docs go in lowercase `docs/`.
 
 Python 3.11 + FastAPI backend, React 19 + Vite + TypeScript frontend. **With `DATABASE_URL` set, brands (with their
 questions, boards, facts and rival choices), runs, answers, jobs, schedules, impact events and the AI request log are in
-PostgreSQL, as are source checks; without it they are files under
+PostgreSQL, as are source, language and website checks; without it they are files under
 `DATA_DIR`** (`backend/data` locally, `/data` in Docker). Campaigns and accounts are always files. Both
 modes must keep working: the offline demo has no database. **Jobs and the scheduler are threads inside the API process**,
 with no message broker.
@@ -84,12 +84,18 @@ Backend packages, in `backend/src/app/`:
 the cited pages. Nothing from them may reach the Visibility Index or a run's gaps. `collection/sources/` holds the search
 services, the page reader and the made-up web for the offline demo.
 
+**Language checks** (`pipeline/language_check.py`) ask the same questions in English, Hindi and Marathi. **Website checks**
+(`pipeline/website_check.py`) read the shop's own site and ask no AI. Both are separate from runs too, and their findings never
+become gaps or recommendations. All three kinds of check are stored by `tracking/check_store.py`. A real language check gives no
+verdict until its language is in `VALIDATED_LANGUAGES`. The pilots' translations (`querysets/translations.py`) are AI drafts that no
+native speaker has approved; never mark them approved.
+
 **Experiments** (`analysis/experiment.py`, `tracking/experiments.py`) are planned tests of one fix. A locked plan and a stored
 result are never edited or recalculated. They live in the impact ledger's event log. The **weekly brief**
 (`analysis/brief.py`) only picks and orders figures that other modules made.
 
 Frontend, in `frontend/src/`: `pages/brand/` holds the brand hub, its four modules (Details, Analysis, Gaps, Board) and
-Campaign Studio, plus the Source Map and Experiments pages inside them. `components/` is grouped by surface, `api/` has the client and types, `styles/tokens.css` is the design
+Campaign Studio, plus the Source Map, Languages, Website and Experiments pages inside them. `components/` is grouped by surface, `api/` has the client and types, `styles/tokens.css` is the design
 system. Charts are inline SVG; there is no UI kit or chart library.
 
 Easy to get wrong:

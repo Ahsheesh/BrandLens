@@ -83,11 +83,11 @@ def code_sha() -> str | None:
 
 
 def _alias_rows(table: tuple[EntityAlias, ...]) -> list[dict]:
-    return [{"entity_id": a.entity_id, "entity_kind": a.entity_kind, "aliases": list(a.aliases)} for a in table]
+    return [a.as_row() for a in table]
 
 
 def _alias_table(rows: list[dict]) -> tuple[EntityAlias, ...]:
-    return tuple(EntityAlias(r["entity_id"], r["entity_kind"], tuple(r["aliases"])) for r in rows)
+    return tuple(EntityAlias.from_row(r) for r in rows)
 
 
 def build_bundle(snapshot: dict, observations: list[dict], *, current_alias_table: tuple[EntityAlias, ...] = ()) -> bytes:

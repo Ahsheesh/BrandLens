@@ -51,8 +51,8 @@ RunFn = Callable[..., dict]
 ProgressFn = Callable[[str, int, int], None]
 TaskFn = Callable[[ProgressFn], dict]
 
-JOB_KINDS = ("analysis", "campaign", "source_check")
-CANCELLABLE_KINDS = frozenset({"analysis", "source_check"})
+JOB_KINDS = ("analysis", "campaign", "source_check", "language_check", "website_check")
+CANCELLABLE_KINDS = frozenset(JOB_KINDS) - {"campaign"}
 
 TERMINAL_STATUSES = frozenset({"completed", "partial", "failed", "cancelled", "interrupted"})
 MAX_FINISHED_JOBS = 100

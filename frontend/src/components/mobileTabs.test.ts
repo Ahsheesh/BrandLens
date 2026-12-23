@@ -8,7 +8,7 @@ describe("tabForPath", () => {
     expect(tabForPath("/brands/vada-pav/details")).toBe("details");
     expect(tabForPath("/brands/vada-pav/analysis")).toBe("analysis");
     expect(tabForPath("/brands/vada-pav/gaps")).toBe("gaps");
-    expect(tabForPath("/brands/vada-pav/sources")).toBe("gaps");
+    for (const page of ["sources", "languages", "website"]) expect(tabForPath(`/brands/vada-pav/${page}`)).toBe("gaps");
     expect(tabForPath("/brands/vada-pav/recommendations")).toBe("recommendations");
     expect(tabForPath("/brands/vada-pav/experiments")).toBe("recommendations");
   });

@@ -4,7 +4,7 @@ import type { BrandFacts, FactCheck, Gap } from "../../api/types";
 import { useAsync } from "../../api/useAsync";
 import { evidenceHref } from "../../format";
 import { T, useFormat, useT } from "../../i18n";
-import { brandHref } from "../module/modules";
+import { brandHref, factsHref } from "../module/modules";
 import { TransitionLink } from "../module/transition";
 import { TopN } from "../ui/TopN";
 import { confirmedValue, factName, factState, sortChecks } from "./factsModel";
@@ -16,7 +16,6 @@ const TOP_FACTS = 3;
 export function TruthCheckCard({ brandKey, runId, gaps, labelOf }: { brandKey: string; runId: string; gaps: Gap[]; labelOf: (id: string) => string }) {
   const t = useT();
   const state = useAsync(() => Promise.all([getTruthCheck(brandKey, runId), getFacts(brandKey)]), [brandKey, runId]);
-  const factsHref = `${brandHref(brandKey, "details")}#facts`;
   if (state.status === "loading") return null;
 
   let body;
@@ -28,7 +27,7 @@ export function TruthCheckCard({ brandKey, runId, gaps, labelOf }: { brandKey: s
       body = (
         <>
           <p>{t("modules.truth.confirmFirst")}</p>
-          <TransitionLink to={factsHref} className="btn btn-primary">
+          <TransitionLink to={factsHref(brandKey)} className="btn btn-primary">
             {t("modules.truth.confirmCta")}
           </TransitionLink>
         </>
@@ -51,7 +50,7 @@ export function TruthCheckCard({ brandKey, runId, gaps, labelOf }: { brandKey: s
               render={(c) => <FactRow key={c.fact} check={c} facts={facts} brandKey={brandKey} runId={runId} hasGap={gaps.some((g) => g.detail?.fact === c.fact)} labelOf={labelOf} />}
             />
           </div>
-          <Link to={factsHref} className="link-quiet">
+          <Link to={factsHref(brandKey)} className="link-quiet">
             {t("modules.truth.editFacts")}
           </Link>
         </>

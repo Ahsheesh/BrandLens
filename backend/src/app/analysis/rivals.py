@@ -243,7 +243,8 @@ def discover_rivals(
         if spelling_of is None and (core in skip or len(listing[core]) < MIN_ANSWERS):
             continue
         name = min(names, key=lambda n: (-names[n], -len(n), n))
-        table = (*alias_table, EntityAlias(_CANDIDATE, "discovered", (name,)))
+        rule = alias_table[0].match_rule if alias_table else ""
+        table = (*alias_table, EntityAlias(_CANDIDATE, "discovered", (name,), rule))
         hits = [
             o for o in scored
             if _CANDIDATE in find_spans(o["response_text"], table)

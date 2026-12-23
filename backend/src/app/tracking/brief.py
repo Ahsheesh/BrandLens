@@ -9,7 +9,8 @@ from app.analysis.brief import build_brief, comparison_base
 from app.analysis.matching import match
 from app.brands.registry import SELF_ENTITY_ID
 from app.orchestration import schedules
-from app.tracking import board, experiments, impact_ledger, source_store, store
+from app.tracking import board, experiments, impact_ledger, store
+from app.tracking.check_store import source_store
 
 CLOSED_COLUMNS = ("done", "rejected")
 

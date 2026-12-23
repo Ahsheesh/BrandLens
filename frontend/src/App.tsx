@@ -20,7 +20,9 @@ import { DetailsModule } from "./pages/brand/DetailsModule";
 import { ExperimentsPage } from "./pages/brand/ExperimentsPage";
 import { GapsModule } from "./pages/brand/GapsModule";
 import { HubPage } from "./pages/brand/HubPage";
+import { LanguagesPage } from "./pages/brand/LanguagesPage";
 import { SourcesPage } from "./pages/brand/SourcesPage";
+import { WebsitePage } from "./pages/brand/WebsitePage";
 
 // The landing and providers pages load on demand. The brand list, hub and modules are eager on
 // purpose: they navigate inside View Transitions (flushSync), and a lazy route would suspend
@@ -98,6 +100,8 @@ export default function App() {
                   <Route path="analysis" element={<AnalysisModule />} />
                   <Route path="gaps" element={<GapsModule />} />
                   <Route path="sources" element={<SourcesPage />} />
+                  <Route path="languages" element={<LanguagesPage />} />
+                  <Route path="website" element={<WebsitePage />} />
                   <Route path="experiments" element={<ExperimentsPage />} />
                   <Route path="recommendations" element={<BoardModule />} />
                   <Route path="recommendations/:campaignId" element={<CampaignStudio />} />

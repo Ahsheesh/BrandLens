@@ -296,12 +296,13 @@ def delete_brand_data(brand_key: str) -> None:
     delete_brand_accounts(brand_key)
     from app.collection.trace import forget_brand
     from app.orchestration.schedules import delete_schedule
+    from app.tracking.check_store import STORES
     from app.tracking.journal import delete_brand as delete_brand_journal
-    from app.tracking.source_store import delete_brand as delete_brand_source_checks
 
     delete_schedule(brand_key)
     delete_brand_journal(brand_key)
-    delete_brand_source_checks(brand_key)
+    for checks in STORES:
+        checks.delete_brand(brand_key)
     forget_brand(brand_key)
 
 

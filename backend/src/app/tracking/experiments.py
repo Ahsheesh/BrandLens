@@ -22,7 +22,8 @@ from typing import Any
 from app.analysis import experiment as method
 from app.analysis.visibility import MetricConfig, question_key
 from app.brands.registry import SELF_ENTITY_ID, BrandConfig, get_brand
-from app.tracking import impact_ledger, source_store, store
+from app.tracking import impact_ledger, store
+from app.tracking.check_store import source_store
 
 ANSWERS, WEB = "answers", "web"
 DEFAULT_CHECK_EVERY_DAYS = 7

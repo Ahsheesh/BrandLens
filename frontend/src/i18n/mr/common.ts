@@ -61,4 +61,14 @@ export const common: Record<keyof typeof enCommon, string> = {
   "none": "काहीही नाही",
 
   "nav.app": "BrandVisibility ॲप उघडा",
+
+  // Checks other than runs (Source Map, languages, website).
+  "check.progress": "{total} पैकी {done} टप्पे",
+  "check.cancel": "रद्द करा",
+  "check.cancelNote": "रद्द केल्यास काहीही सेव्ह होणार नाही.",
+  "check.failed": "तपासणी पूर्ण झाली नाही आणि काहीही सेव्ह झाले नाही. पुन्हा प्रयत्न करा.",
+  "check.error.start": "तपासणी सुरू झाली नाही. पुन्हा प्रयत्न करा.",
+  "check.error.refused": "तपासणी सुरू होऊ शकत नाही. सर्व्हरने दिलेले कारण: {reason}",
+  "check.error.poll": "सर्व्हरशी संपर्क तुटला. प्रयत्न सुरू आहे.",
+  "check.error.cancel": "तपासणी रद्द झाली नाही. पुन्हा प्रयत्न करा.",
 };

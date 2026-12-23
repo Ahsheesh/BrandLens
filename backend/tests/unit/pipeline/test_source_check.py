@@ -12,7 +12,8 @@ from app.orchestration import quota
 from app.pipeline import source_check
 from app.pipeline.source_check import run_source_check
 from app.querysets import custom
-from app.tracking import board, source_store, store
+from app.tracking import board, store
+from app.tracking.check_store import source_store
 
 BRAND = "gajanan_vada_pav"
 LIST = "https://www.guide.example/best?utm_source=x"

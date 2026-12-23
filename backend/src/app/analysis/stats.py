@@ -55,6 +55,13 @@ _T90 = {
     18: 1.330, 19: 1.328, 20: 1.325, 21: 1.323, 22: 1.321, 23: 1.319, 24: 1.318, 25: 1.316,
     26: 1.315, 27: 1.314, 28: 1.313, 29: 1.311, 30: 1.310, 40: 1.303, 60: 1.296, 120: 1.289,
 }
+# Two-sided 97.5% -> 0.9875: two comparisons made together, 95% sure of both (Bonferroni).
+_T9875 = {
+    1: 25.452, 2: 6.205, 3: 4.177, 4: 3.495, 5: 3.163, 6: 2.969, 7: 2.841, 8: 2.752, 9: 2.685,
+    10: 2.634, 11: 2.593, 12: 2.560, 13: 2.533, 14: 2.510, 15: 2.490, 16: 2.473, 17: 2.458,
+    18: 2.445, 19: 2.433, 20: 2.423, 21: 2.414, 22: 2.405, 23: 2.398, 24: 2.391, 25: 2.385,
+    26: 2.379, 27: 2.373, 28: 2.368, 29: 2.364, 30: 2.360, 40: 2.329, 60: 2.299, 120: 2.270,
+}
 # One-sided 80% quantile: the power term of the MDE.
 _T80_POWER = {
     1: 1.376, 2: 1.061, 3: 0.978, 4: 0.941, 5: 0.920, 6: 0.906, 7: 0.896, 8: 0.889, 9: 0.883,
@@ -64,8 +71,11 @@ _T80_POWER = {
 }
 
 
-def t_quantile(df: int, level: Literal[95, 80]) -> float:
-    table = _T975 if level == 95 else _T90
+Level = Literal[97.5, 95, 80]
+
+
+def t_quantile(df: int, level: Level) -> float:
+    table = {97.5: _T9875, 95: _T975, 80: _T90}[level]
     if df < 1:
         return math.inf
     usable = [d for d in table if d <= df]
@@ -94,18 +104,18 @@ def rng_for(base_seed: int, basis: str, stat: str) -> random.Random:
     return random.Random(derived_seed(base_seed, basis, stat))
 
 
-def mde_factor(n: int) -> float | None:
+def mde_factor(n: int, level: Level = 95) -> float | None:
     """MDE in standard errors for a paired comparison of n questions (3.6 at 17, 4.2 at 6)."""
     if n < 2:
         return None
     df = n - 1
-    return MDE_INFLATION * (t_quantile(df, 95) + _T80_POWER[max(d for d in _T80_POWER if d <= df)])
+    return MDE_INFLATION * (t_quantile(df, level) + _T80_POWER[max(d for d in _T80_POWER if d <= df)])
 
 
-def mde(sd: float, n: int) -> float | None:
+def mde(sd: float, n: int, level: Level = 95) -> float | None:
     """Smallest true change a paired comparison of n questions detects 80% of the time. None
     when the differences show no spread at all: nothing to estimate it from, not "0 points"."""
-    factor = mde_factor(n)
+    factor = mde_factor(n, level)
     return None if factor is None or sd <= 0 else factor * sd / math.sqrt(n)
 
 
