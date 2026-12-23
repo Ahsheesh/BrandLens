@@ -7,7 +7,7 @@ How well BrandLens measures what it claims to measure, as of December 2026. The 
 
 | Question | Answer | Status |
 |---|---|---|
-| Does the software do what the code intends? | 1,090 automated backend tests pass | Measured |
+| Does the software do what the code intends? | 1,198 automated backend tests pass | Measured |
 | Can a run's numbers be reproduced? | Yes. No check failed on 14 stored runs and a new one | Measured |
 | How often does it report a change that did not happen? | 3.5% to 5.1% of the time, against a 5% target | Measured on simulated runs |
 | Does it detect real changes as small as it says? | Yes. It detects 83% to 85% of them, against a stated 80% | Measured on simulated runs |
