@@ -48,18 +48,25 @@ wakes it, so on this plan schedules run late, and only while someone uses the ap
 ## 2. Frontend — Vercel
 
 The frontend calls the API at the relative path `/api/*` (the default `API_BASE` in
-`frontend/src/api/client.ts`). On Vercel, [`frontend/vercel.json`](frontend/vercel.json) rewrites
-`/api/(.*)` to the Render service, so the browser only ever talks to the Vercel origin:
+`frontend/src/api/client.ts`). On Vercel, a rewrite in [`frontend/vercel.json`](frontend/vercel.json)
+sends `/api/(.*)` to the Render service, so the browser only ever talks to the Vercel origin:
 **no CORS setup and no `VITE_API_BASE` needed.** The rewrite sits before the SPA fallback, which
 serves `index.html` for deep links like `/app`, `/brands/:key/analysis` or `/providers`.
 
-1. Put your Render URL in the `/api` rewrite's `destination` in `frontend/vercel.json`
-   (e.g. `https://brand-visibility-backend.onrender.com/$1`, no trailing slash before `$1`).
-2. Deploy, either:
-   - **CLI** (from the repo root): `npx vercel login` once, then
-     `npx vercel link --cwd frontend --yes` and `npx vercel deploy --cwd frontend --prod`; or
-   - **Dashboard**: Add New → Project → import this repo, **Root Directory** `frontend`
-     (the Vite preset, build `npm run build` and output `dist` come from `vercel.json`).
+**The live site is https://brandlens-ten.vercel.app.** Every push to `feat/shopkeeper-ui` that changes `frontend/` updates
+it: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs the Vercel CLI with the `VERCEL_TOKEN` repository
+secret. When the token expires, make a new one on Vercel and run `gh secret set VERCEL_TOKEN`. To follow another branch,
+change its name in that file (twice).
+
+**The API is not connected yet.** Until it is, `/api/*` answers 404 and only the landing page works. To connect it, add
+this as the first entry of `rewrites` in `frontend/vercel.json`, with your own Render URL:
+
+```json
+{ "source": "/api/(.*)", "destination": "https://<your-service>.onrender.com/$1" }
+```
+
+To deploy to a project of your own instead, set its **Root Directory** to `frontend` (the build command and output folder
+come from `vercel.json`) and put its IDs and address in `deploy.yml`.
 
 ## 3. CORS (only if you skip the rewrite)
 

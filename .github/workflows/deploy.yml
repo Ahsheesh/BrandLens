@@ -1,0 +1,45 @@
+# Puts the frontend on Vercel after every push to the live branch (DEPLOY.md, step 2).
+# Vercel builds it with frontend/vercel.json; a build that fails there leaves the live site as it was.
+name: Deploy frontend
+
+on:
+  push:
+    branches: [feat/shopkeeper-ui]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: false
+
+jobs:
+  vercel:
+    name: Vercel
+    # A manual run from another branch must not replace the live site.
+    if: github.ref == 'refs/heads/feat/shopkeeper-ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Which project, not a password. The password is the VERCEL_TOKEN secret.
+      VERCEL_ORG_ID: team_sLkkpu3tHNmojXqf5X0j6xAp
+      VERCEL_PROJECT_ID: prj_TjgGjtES14WVoj2eejToztwqF8NF
+      SITE: https://brandlens-ten.vercel.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Run from the repository root: the project's Root Directory on Vercel is "frontend".
+      - name: Build and publish
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@69.10.0 deploy --prod --yes --token="$VERCEL_TOKEN"
+      - name: The live site answers
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --output /dev/null "$SITE"
