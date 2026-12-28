@@ -1,7 +1,7 @@
 // The same tree, small and still: lists, cards, past checks, waiting pages.
 import { useMemo } from "react";
 import type { ReactNode } from "react";
-import { FlatTree } from "./FlatTree";
+import { FlatTree } from "./FlatTreeLater";
 import type { FlatSize } from "./FlatTree";
 import { branchLooks, isAsleep, lightLooks, seatsOf } from "./looks";
 import type { TreeModel } from "./model";

@@ -1,7 +1,7 @@
 // Somebody else's tree: the same kind, in cold light. The more answers name them, the further their light has climbed.
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { CSSProperties } from "react";
-import { FlatTree } from "./FlatTree";
+import { FlatTree } from "./FlatTreeLater";
 import { climb, seatsFor } from "./looks";
 import { standing } from "./plant";
 import { stage, useDrawing } from "./stage";

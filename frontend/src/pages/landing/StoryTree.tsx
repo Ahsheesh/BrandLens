@@ -2,7 +2,7 @@
 // flies ahead of it. Without 3D each chapter shows its own flat one instead (Spot, below).
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { onTick, STORY } from "../../tree/clock";
-import { FlatTree } from "../../tree/FlatTree";
+import { FlatTree } from "../../tree/FlatTreeLater";
 import { climb } from "../../tree/looks";
 import { aroundOf, grow, plantOf, shapeFor } from "../../tree/plant";
 import { stage, useDrawing } from "../../tree/stage";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FlatTree } from "../tree/FlatTree";
+import { FlatTree } from "../tree/FlatTreeLater";
 import { blankTree } from "../tree/model";
 import { Portrait } from "../tree/Portrait";
 import type { BranchLook } from "../tree/stage";

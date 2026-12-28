@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { CSSProperties } from "react";
 import { useReducedMotion } from "../settings/motion";
 import { onTick } from "./clock";
-import { FlatTree } from "./FlatTree";
+import { FlatTree } from "./FlatTreeLater";
 import { branchLooks, isAsleep, lightLooks, POSES, seatsOf } from "./looks";
 import type { TreeModel } from "./model";
 import { useDrawing } from "./stage";

@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useReducedMotion } from "../settings/motion";
-import { FlatTree } from "./FlatTree";
+import { FlatTree, flatBranchAt } from "./FlatTreeLater";
 import { branchLooks, isAsleep, lightLooks, POSES, seatsOf } from "./looks";
 import type { TreeModel } from "./model";
 import { FOOT, FULL } from "./plant";
-import { branchAt } from "./shape";
 import { stage, useDrawing } from "./stage";
 import type { Point, Pose, Spot } from "./stage";
 
@@ -132,7 +131,7 @@ export function Tree({ model, label, valueText, onOpen, onChoose, current = null
     const p = { x: e.clientX, y: e.clientY };
     if (stage.drawing) return stage.drawing.pick(name, p);
     const spot = spotOf(box.current);
-    return spot && branchAt(((p.x - spot.x) / spot.size) * 2 * FULL, ((spot.y - p.y) / spot.size) * 2 * FULL, n);
+    return spot && flatBranchAt(((p.x - spot.x) / spot.size) * 2 * FULL, ((spot.y - p.y) / spot.size) * 2 * FULL, n);
   };
 
   const leave = () => {
