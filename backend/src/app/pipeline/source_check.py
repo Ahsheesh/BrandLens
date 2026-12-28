@@ -16,6 +16,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from app import tracing
 from app.analysis.gap_detector import MIN_SOURCE_QUESTIONS, source_gaps
 from app.analysis.mention_detector import detect_mentions
 from app.analysis.source_map import (
@@ -91,6 +92,7 @@ def why_not(brand: BrandConfig, provider_id: str, samples: int) -> str | None:
     return None
 
 
+@tracing.traced("check.source")
 def run_source_check(
     brand_key: str,
     *,
@@ -147,16 +149,17 @@ def run_source_check(
     for pid in urls:
         details.setdefault(pid, {"read_status": "not_read"})
 
-    rows, source_pages = build_source_map(
-        [CitedAnswer(a["observation_id"], question_key(a["query_text"]), frozenset(c["page_id"] for c in a["citations"]))
-         for a in answers],
-        {pid: PageFacts(pid, urls[pid], d["read_status"] == "ok", not d.get("truncated"),
-                        SELF_ENTITY_ID in d.get("entities", ()),
-                        tuple(e for e in d.get("entities", ()) if e != SELF_ENTITY_ID)) for pid, d in details.items()},
-        alias_table,
-        MIN_SOURCE_QUESTIONS,
-    )
-    gaps = source_gaps(source_pages)
+    with tracing.span("analysis.source_map", {"check.id": check_id}):
+        rows, source_pages = build_source_map(
+            [CitedAnswer(a["observation_id"], question_key(a["query_text"]), frozenset(c["page_id"] for c in a["citations"]))
+             for a in answers],
+            {pid: PageFacts(pid, urls[pid], d["read_status"] == "ok", not d.get("truncated"),
+                            SELF_ENTITY_ID in d.get("entities", ()),
+                            tuple(e for e in d.get("entities", ()) if e != SELF_ENTITY_ID)) for pid, d in details.items()},
+            alias_table,
+            MIN_SOURCE_QUESTIONS,
+        )
+        gaps = source_gaps(source_pages)
     names = brand.entity_names()
     recommendations = recommend_detailed(
         gaps, [], SELF_ENTITY_ID, brand.competitor_ids(), entity_names=names, max_recommendations=len(gaps),

@@ -1,45 +1,94 @@
-import type { WebsiteCheckId, WebsiteFinding } from "../../api/types";
+import type { WebsiteCheck, WebsiteFinding, WebsiteStatus } from "../../api/types";
 import type { MessageKey, TFunction, Vars } from "../../i18n";
 
-const ACCESS: readonly WebsiteCheckId[] = ["reachable", "https", "crawlers_search", "crawlers_user", "crawlers_grounding", "crawlers_training", "indexing"];
-const URGENCY: Record<WebsiteFinding["status"], number> = { problem: 0, warning: 1, unknown: 2, info: 3, ok: 4 };
+const URGENCY: Record<WebsiteStatus, number> = { problem: 0, warning: 1, unknown: 2, info: 3, ok: 4 };
 
-/** Findings in the two groups the page shows, the ones that need work first. */
-export function grouped(findings: WebsiteFinding[]): { access: WebsiteFinding[]; details: WebsiteFinding[] } {
-  const sorted = findings
-    .map((f, i) => ({ f, i }))
-    .sort((a, b) => URGENCY[a.f.status] - URGENCY[b.f.status] || a.i - b.i)
-    .map(({ f }) => f);
-  return { access: sorted.filter((f) => ACCESS.includes(f.check)), details: sorted.filter((f) => !ACCESS.includes(f.check)) };
+/** The findings that ask for work (worst first), those that passed, and the rest. */
+export function sorted(findings: WebsiteFinding[]): { toFix: WebsiteFinding[]; passed: WebsiteFinding[]; other: WebsiteFinding[] } {
+  return {
+    toFix: findings.filter((f) => f.status === "problem" || f.status === "warning").sort((a, b) => URGENCY[a.status] - URGENCY[b.status]),
+    passed: findings.filter((f) => f.status === "ok"),
+    other: findings.filter((f) => f.status === "unknown" || f.status === "info"),
+  };
 }
 
-const UNKNOWN: Record<string, MessageKey> = {
-  not_read: "website.unknown.not_read",
-  robots_unreadable: "website.unknown.robots_unreadable",
-  partly_read: "website.unknown.partly_read",
-  nothing_to_compare: "website.unknown.nothing_to_compare",
-  no_markup: "website.unknown.no_markup",
-  robots: "website.reachable.robots",
-};
-const REACHABLE: Record<string, MessageKey> = {
-  blocked: "website.reachable.blocked",
-  unsupported: "website.reachable.unsupported",
-};
+export type Headline = "shut" | "fix" | "clear" | "unread";
 
-/** The sentence for one finding. */
-export function sentence(f: WebsiteFinding, t: TFunction): string {
-  const { reason, kept_out, words, types, broken, wrong } = f.detail;
+/** Which sentence heads the result. "shut": the page, or the crawlers behind AI answers, are kept out. */
+export function headline(check: Pick<WebsiteCheck, "findings">): Headline {
+  const is = (id: WebsiteFinding["check"], status: WebsiteStatus) => check.findings.some((f) => f.check === id && f.status === status);
+  if (is("reachable", "problem") || is("crawlers_search", "problem")) return "shut";
+  if (check.findings.some((f) => f.status === "problem" || f.status === "warning")) return "fix";
+  return is("reachable", "ok") ? "clear" : "unread";
+}
+
+const SEEN = ["reachable", "name", "address", "hours", "markup"] as const;
+export type Seen = (typeof SEEN)[number];
+
+/** The few things an AI would take from the page, each found, missing or not checked. */
+export function seen(findings: WebsiteFinding[]): { check: Seen; state: "yes" | "no" | "unknown" }[] {
+  return SEEN.map((check) => {
+    const f = findings.find((x) => x.check === check);
+    // A broken second block does not take away details that were found.
+    const found = f?.status === "ok" || (check === "markup" && f?.status === "warning" && f.detail.reason !== "not_found");
+    return { check, state: found ? "yes" : !f || f.status === "unknown" ? "unknown" : "no" };
+  });
+}
+
+export interface Words {
+  title: string;
+  /** What it means for the shop. */
+  means: string | null;
+  /** What to change, said so it can be sent to whoever looks after the site. */
+  fix: string | null;
+}
+
+/** Which set of words one finding gets. */
+function stem(f: WebsiteFinding): string {
+  const { reason, broken } = f.detail;
   if (f.status === "unknown") {
-    if (reason === "not_confirmed") return t(f.check === "hours" ? "website.unknown.hours" : "website.unknown.address");
-    return t(UNKNOWN[reason ?? ""] ?? "website.unknown.not_read");
+    if (reason === "not_confirmed") return f.check === "hours" ? "unknown.hours" : "unknown.address";
+    return `unknown.${reason ?? "not_read"}`;
   }
-  if (f.check === "reachable" && f.status === "problem") return t(REACHABLE[reason ?? ""] ?? "website.reachable.failed");
-  if (f.check === "markup" && reason === "not_found") return t(broken ? "website.markup.broken" : "website.markup.missing");
+  if (f.check === "reachable" && f.status === "problem") return `reachable.${reason === "blocked" || reason === "unsupported" ? reason : "failed"}`;
+  if (f.check === "markup" && reason === "not_found") return broken ? "markup.broken" : "markup.missing";
+  return `${f.check}.${f.status}`;
+}
+
+export function words(f: WebsiteFinding, t: TFunction): Words {
+  const { kept_out, words: count, types, wrong } = f.detail;
   const vars: Vars = {
     names: kept_out?.join(", ") ?? "",
-    n: words ?? 0,
+    n: count ?? 0,
     types: types?.join(", ") ?? "",
     what: wrong?.map((w) => t(`website.what.${w}` as MessageKey)).join(", ") ?? "",
   };
-  return t(`website.${f.check}.${f.status}` as MessageKey, vars);
+  const base = `website.finding.${stem(f)}`;
+  const part = (name: string) => t(`${base}.${name}` as MessageKey, vars);
+  // What passed, or couldn't be checked, is one sentence; a note has no fix.
+  const asks = f.status === "problem" || f.status === "warning";
+  return { title: part("title"), means: asks || f.status === "info" ? part("means") : null, fix: asks ? part("fix") : null };
+}
+
+export type Address = { url: string; host: string } | { problem: "empty" | "email" | "social" | "listing" | "invalid" };
+
+const SOCIAL = /(^|\.)(instagram\.com|facebook\.com|fb\.com|wa\.me|whatsapp\.com|youtube\.com|youtu\.be|x\.com|twitter\.com|linkedin\.com|linktr\.ee)$/;
+const LISTING = /(^|\.)(zomato\.com|swiggy\.com|justdial\.com|g\.page|goo\.gl|g\.co)$|^(www\.)?google\.[a-z.]+$|^maps\.google\./;
+
+/** What the owner typed, as a web address to read, or why it isn't one. */
+export function readAddress(typed: string): Address {
+  const text = typed.trim();
+  if (!text) return { problem: "empty" };
+  if (/^[^/\s]+@[^/\s]+$/.test(text)) return { problem: "email" };
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    return { problem: "invalid" };
+  }
+  const host = url.hostname;
+  if (/\s/.test(text) || url.username || !/^[^.]+(\.[^.]+)*\.([a-z]{2,}|xn--[a-z0-9-]+)$/.test(host)) return { problem: "invalid" };
+  if (SOCIAL.test(host)) return { problem: "social" };
+  if (LISTING.test(host)) return { problem: "listing" };
+  return { url: url.href, host: host.replace(/^www\./, "") };
 }

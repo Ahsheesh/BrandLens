@@ -1,13 +1,13 @@
 {
   "id": "/app",
-  "name": "BrandVisibility",
-  "short_name": "BrandVisibility",
-  "description": "How visible is your brand in AI answers, and what to do about it.",
+  "name": "BrandLens",
+  "short_name": "BrandLens",
+  "description": "See whether AI assistants recommend you, and what to do about it.",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#20201f",
-  "theme_color": "#20201f",
+  "background_color": "#060504",
+  "theme_color": "#060504",
   "icons": [
     { "src": "/icon.svg", "type": "image/svg+xml", "sizes": "any" },
     { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },

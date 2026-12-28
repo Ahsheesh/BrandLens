@@ -11,22 +11,20 @@ export function CheckCard({ check, runningText, titleId, children }: { check: Ch
   const fraction = job && job.total > 0 ? Math.min(1, job.done / job.total) : 0;
 
   return (
-    <section className="card dash-run source-run" aria-labelledby={titleId}>
+    <section className="card check-card" aria-labelledby={titleId}>
       {running && job ? (
         <>
-          <p className="run-live-line">
-            <strong id={titleId}>{runningText}</strong>
-            {job.total > 0 && <span className="run-live-count">{t("common.check.progress", { done: fmt.number(job.done), total: fmt.number(job.total) })}</span>}
-          </p>
+          <h2 id={titleId}>{runningText}</h2>
           <div className="progress" role="progressbar" aria-label={runningText} aria-valuenow={Math.round(fraction * 100)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="progress-bar" style={{ transform: `scaleX(${fraction})` }} />
+            <i style={{ width: `${fraction * 100}%` }} />
           </div>
-          <p className="source-run-foot">
-            <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={check.cancel}>
+          {job.total > 0 && <p className="num">{t("common.check.progress", { done: fmt.number(job.done), total: fmt.number(job.total) })}</p>}
+          <p className="small">{t("common.check.cancelNote")}</p>
+          <div className="check-buttons">
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={check.cancel}>
               {t("common.check.cancel")}
             </button>
-            <span className="muted small">{t("common.check.cancelNote")}</span>
-          </p>
+          </div>
         </>
       ) : (
         children
@@ -77,8 +75,8 @@ export function ServicePicker({
   const fmt = useFormat();
   return (
     <>
-      <label className="run-field">
-        <span className="eyebrow">{labels.service}</span>
+      <label className="field">
+        <span className="field-label">{labels.service}</span>
         <select value={value} onChange={(e) => onChange(e.target.value)}>
           {services.map((s) => (
             <option key={s.provider_id} value={s.provider_id} disabled={!s.configured}>
@@ -87,13 +85,13 @@ export function ServicePicker({
           ))}
         </select>
       </label>
-      <div className="run-field">
-        <span className="eyebrow" aria-hidden="true">
+      <div className="field">
+        <span className="field-label" aria-hidden="true">
           {labels.samples}
         </span>
-        <div className="segmented" role="radiogroup" aria-label={labels.samples}>
+        <div className="pick" role="radiogroup" aria-label={labels.samples}>
           {[1, 2, 3].map((n) => (
-            <button key={n} type="button" role="radio" aria-checked={samples === n} className={samples === n ? "is-active" : ""} onClick={() => onSamples(n)}>
+            <button key={n} type="button" role="radio" aria-checked={samples === n} onClick={() => onSamples(n)}>
               {fmt.number(n)}
             </button>
           ))}
@@ -108,7 +106,7 @@ export function CheckChooser({ label, value, checks, onChange }: { label: string
   const fmt = useFormat();
   if (checks.length < 2) return null;
   return (
-    <label className="source-checks">
+    <label className="chooser">
       <span className="sr-only">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {checks.map((c) => (

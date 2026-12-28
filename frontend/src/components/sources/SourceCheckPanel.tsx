@@ -32,8 +32,8 @@ export function SourceCheckPanel({
   return (
     <CheckCard check={check} runningText={t("sources.run.running")} titleId="source-run-title">
       <h2 id="source-run-title">{t(hasCheck ? "sources.run.titleAgain" : "sources.run.titleFirst")}</h2>
-      <p className="muted">{t("sources.run.intro")}</p>
-      <div className="source-run-grid">
+      <p>{t("sources.run.intro")}</p>
+      <div className="check-options">
         <ServicePicker
           services={services}
           value={service?.provider_id ?? ""}
@@ -47,16 +47,18 @@ export function SourceCheckPanel({
             samples: t("sources.run.samples"),
           }}
         />
+      </div>
+      <div className="check-buttons">
         <button
           type="button"
-          className="btn btn-primary"
+          className={`btn ${hasCheck ? "btn-secondary" : "btn-primary"}`}
           disabled={check.busy || !service || questionCount === 0}
           onClick={() => service && check.start(() => startSourceCheck(brandKey, { provider_id: service.provider_id, samples }))}
         >
           {t(service?.live ? "sources.run.start" : "sources.run.startPractice")}
         </button>
       </div>
-      <p className="muted small">
+      <p className="small">
         {questionCount === 0
           ? t("sources.run.noQuestions")
           : service?.live

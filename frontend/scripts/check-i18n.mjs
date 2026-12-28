@@ -1,20 +1,26 @@
 #!/usr/bin/env node
-// Translation drift guard: every hi/mr dictionary must have exactly the English keys, and each
-// translated value must keep the English {placeholders} and the same number of ** bold markers.
-// It also fails on English keys that nothing references any more (orphans left behind when a
-// component is rewritten) — a key counts as used when its full string appears in the code, when a
-// template literal such as `dashboard.gaps.type.${k}` covers its prefix, or when it is a plural
-// variant (_one/_other) of a used key.
+// Translation guard. It fails on English strings nothing references, on jargon in the everyday
+// screens, on an English string that Hindi or Marathi is missing (or keeps after English dropped it), and on a
+// translation whose {placeholders} or ** bold markers differ from the English.
+// A key counts as used when its full string appears in the code, when a template literal such as
+// `dashboard.gaps.type.${k}` covers its prefix, or when it is a plural variant of a used key.
 // Run by `npm run lint`. Exits 1 on any problem.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const I18N = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "i18n");
 const SRC = join(I18N, "..");
-const NAMESPACES = ["common", "dashboard", "pages", "hub", "brandinfo", "modules", "board", "sources", "experiments", "languages", "website"];
-const ALL_NAMESPACES = ["common", "dashboard", "pages", "hub", "brandinfo", "modules", "board", "sources", "experiments", "languages", "website"];
+// Every namespace is a file in i18n/en.
+const NAMESPACES = readdirSync(join(I18N, "en"))
+  .filter((f) => f.endsWith(".ts"))
+  .map((f) => f.slice(0, -3))
+  .sort();
 const TRANSLATIONS = ["hi", "mr"];
+
+// Screens a shop owner reads first use everyday words. "proof." keys explain the method and may not.
+const EVERYDAY = ["app", "answers", "fixes", "rivals", "analysis", "live", "setup", "brands", "settings", "story", "landing"];
+const HARD_WORDS = /visibility index|\bgaps?\b|recommendation|competitor|share of voice|\bprovider|snapshot|observation|\bprompts?\b|confidence interval/i;
 
 /** Evaluates the object literal of `export const <ns> ... = { ... }` (comments and trailing commas are fine). */
 function loadDict(lang, ns) {
@@ -38,11 +44,22 @@ const boldCount = (s) => s.split("**").length - 1;
 const problems = [];
 for (const ns of NAMESPACES) {
   const en = loadDict("en", ns).dict;
+  if (EVERYDAY.includes(ns)) {
+    for (const [key, value] of Object.entries(en)) {
+      const hard = !key.startsWith("proof.") && value.match(HARD_WORDS);
+      if (hard) problems.push(`src/i18n/en/${ns}.ts: "${key}" says "${hard[0]}"; use an everyday word`);
+    }
+  }
   for (const lang of TRANSLATIONS) {
+    if (!existsSync(join(I18N, lang, `${ns}.ts`))) {
+      problems.push(`src/i18n/${lang}/${ns}.ts: missing; every English namespace needs one`);
+      continue;
+    }
     const { file, dict } = loadDict(lang, ns);
-    for (const key of Object.keys(en)) {
-      if (!(key in dict)) {
-        problems.push(`${file}: missing key "${key}"`);
+    for (const key of Object.keys(en)) if (!(key in dict)) problems.push(`${file}: missing "${key}"`);
+    for (const key of Object.keys(dict)) {
+      if (!(key in en)) {
+        problems.push(`${file}: "${key}" is not in English any more`);
         continue;
       }
       const want = placeholders(en[key]);
@@ -51,9 +68,6 @@ for (const ns of NAMESPACES) {
       if (boldCount(en[key]) !== boldCount(dict[key])) {
         problems.push(`${file}: "${key}" has ${boldCount(dict[key])} ** markers, English has ${boldCount(en[key])}`);
       }
-    }
-    for (const key of Object.keys(dict)) {
-      if (!(key in en)) problems.push(`${file}: extra key "${key}" (not in English)`);
     }
   }
 }
@@ -76,7 +90,7 @@ const used = (full) => {
   const base = full.replace(/_(one|other|few|many|zero|two)$/, "");
   return code.includes(`"${full}"`) || code.includes(`"${base}"`) || code.includes(`'${base}'`) || code.includes(`\`${base}\``) || prefixes.some((p) => full.startsWith(p));
 };
-for (const ns of ALL_NAMESPACES) {
+for (const ns of NAMESPACES) {
   const { file, dict } = loadDict("en", ns);
   for (const key of Object.keys(dict)) {
     if (!used(`${ns}.${key}`)) problems.push(`${file}: unused key "${key}" (nothing references ${ns}.${key})`);
@@ -88,4 +102,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  ${p}`);
   process.exit(1);
 }
-console.log(`i18n check passed (${NAMESPACES.length} namespaces × ${TRANSLATIONS.length} languages).`);
+console.log(`i18n check passed (${NAMESPACES.length} namespaces).`);

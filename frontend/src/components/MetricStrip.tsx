@@ -25,7 +25,7 @@ export function MetricStrip({ analysis, compact = false }: { analysis: AnalysisR
     <dl className={`metric-strip${compact ? " metric-strip-compact" : ""}`}>
       {items.map(([label, value, info]) => (
         <div key={label}>
-          <dt className="eyebrow">
+          <dt>
             {label}
             {/* Info tips only on a brand's own page; benchmark cards stay clean. */}
             {!compact && <InfoTip text={info} label={label} />}

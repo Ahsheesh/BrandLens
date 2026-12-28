@@ -1,0 +1,929 @@
+/* Everything you can press, type in or open. Ink is for pressing; nothing else is solid ink. */
+
+/* ---- buttons ---- */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: var(--round-btn);
+  background: var(--fill-2);
+  color: var(--text-h);
+  font-weight: 620;
+  font-stretch: 104%;
+  letter-spacing: -0.008em;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    transform var(--dur-slow) var(--spring),
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.btn:active {
+  transform: scale(0.965, 0.93);
+  transition-duration: var(--dur-press);
+}
+
+.btn > svg {
+  transition: transform var(--dur-slow) var(--spring);
+}
+
+.btn-primary {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.btn-secondary {
+  background: var(--fill-2);
+  color: var(--text-h);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-h);
+}
+
+.btn-danger {
+  background: var(--err);
+  color: var(--sheet);
+}
+
+.btn-paper {
+  background: var(--sheet);
+  color: var(--text-h);
+}
+
+.btn-big {
+  min-height: 58px;
+  padding: 0 28px;
+  font-size: var(--fs-lg);
+}
+
+.btn-small {
+  min-height: 40px;
+  padding: 0 17px;
+  font-size: var(--fs-sm);
+}
+
+/* A short button still has a full-size target. */
+.btn-small::after,
+.btn-tiny::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+.btn-tiny {
+  min-height: 32px;
+  padding: 0 13px;
+  font-size: var(--fs-xs);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn[data-busy] {
+  opacity: 0.7;
+}
+
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--fill-3);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--ink-hover);
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--fill);
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--err) 86%, var(--ink));
+  }
+
+  .btn-paper:hover:not(:disabled) {
+    background: var(--sheet-2);
+  }
+
+  .btn:hover > svg:last-child:not(:first-child) {
+    transform: translateX(3px);
+  }
+}
+
+/* A round button that holds one icon. */
+.icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: var(--pill);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    transform var(--dur-slow) var(--spring),
+    background-color var(--dur) var(--ease);
+}
+
+.icon-btn:active {
+  transform: scale(0.88);
+  transition-duration: var(--dur-press);
+}
+
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--fill-2);
+  }
+}
+
+.icon-swap {
+  display: grid;
+  place-items: center;
+  animation: swap var(--dur-slow) var(--spring);
+}
+
+@keyframes swap {
+  from {
+    transform: rotate(-70deg) scale(0.4);
+    opacity: 0;
+  }
+}
+
+/* ---- hold to publish: it can't be undone, so the glow has to run all the way across ---- */
+.hold {
+  display: inline-grid;
+  justify-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.hold button {
+  overflow: hidden;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: var(--you);
+  color: var(--on-you);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path var(--dur-med) var(--ease);
+}
+
+.hold .is-holding .hold-fill {
+  clip-path: inset(0);
+  transition: clip-path var(--dur-hold) linear;
+}
+
+.hold-hint {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* Words with an arrow. */
+.link-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  font-weight: 620;
+  text-decoration: none;
+}
+
+.link-arrow > span {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1.5px no-repeat;
+  transition: background-size var(--dur-med) var(--ease);
+}
+
+.link-arrow > svg {
+  transition: transform var(--dur-slow) var(--spring);
+}
+
+@media (hover: hover) {
+  .link-arrow:hover > span {
+    background-size: 0 1.5px;
+    background-position: 100% 100%;
+  }
+
+  .link-arrow:hover > svg {
+    transform: translateX(5px);
+  }
+}
+
+/* ---- fields ---- */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+select,
+textarea {
+  width: 100%;
+  min-height: 50px;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--fill);
+  color: var(--text-h);
+  box-shadow: inset 0 0 0 1.5px var(--field-line);
+  transition:
+    box-shadow var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+textarea {
+  min-height: 112px;
+  padding: 14px 18px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+select {
+  padding-right: 44px;
+  appearance: none;
+  background-image: var(--caret);
+  background-repeat: no-repeat;
+  background-position: right 18px center;
+}
+
+select option {
+  background: var(--sheet);
+  color: var(--text-h);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 2.5px var(--ink);
+}
+
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--err);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--ink);
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--ink);
+}
+
+/* One with a magnifying glass in it. */
+.search {
+  position: relative;
+  display: block;
+  flex: 1 1 200px;
+}
+
+.search > svg {
+  position: absolute;
+  top: 50%;
+  left: 18px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.search input:not([type="checkbox"]) {
+  padding-left: 46px;
+}
+
+/* A tick box and the words beside it. */
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+}
+
+.field > label,
+.field-label {
+  font-weight: 620;
+  color: var(--text-h);
+}
+
+.field-hint,
+.field .hint {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.field-error,
+.form-error {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: var(--fs-sm);
+  font-weight: 560;
+  color: var(--err);
+}
+
+/* A name and a button, in one pill. */
+/* A line to write a name on, in the hand of the headline. */
+.name-form {
+  display: flex;
+  align-items: stretch;
+  width: min(100%, 480px);
+  color: var(--text-h);
+  box-shadow: inset 0 -1px 0 var(--field-line);
+  transition: box-shadow var(--dur-med) var(--ease);
+}
+
+.name-form input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+  min-height: 54px;
+  padding: 0 16px 0 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--title);
+  font-size: 23px;
+  letter-spacing: -0.02em;
+}
+
+.name-form input:not([type="checkbox"]):focus {
+  box-shadow: none;
+}
+
+.name-form:focus-within {
+  box-shadow: inset 0 -3px 0 var(--focus);
+}
+
+.name-form .btn {
+  min-height: 54px;
+  padding: 0 24px;
+}
+
+.name-form.is-flat {
+  width: 100%;
+}
+
+@media (max-width: 480px) {
+  .name-form .btn {
+    padding: 0 18px;
+  }
+}
+
+/* ---- a switch: the knob is the tree's heart ---- */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 54px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--pill);
+  background: var(--fill-3);
+  box-shadow: inset 0 0 0 1.5px var(--field-line);
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1.5px var(--field-line);
+  transition:
+    transform var(--dur-slow) var(--spring),
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(22px);
+  background: var(--you);
+  box-shadow: none;
+}
+
+/* ---- pills you pick from ---- */
+.pick {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  border-radius: var(--round);
+  background: var(--fill);
+}
+
+.pick > :is(button, a, label) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--round-btn);
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease),
+    transform var(--dur-slow) var(--spring);
+}
+
+.pick > :is(button, a, label):active {
+  transform: scale(0.96);
+  transition-duration: var(--dur-press);
+}
+
+.pick > :is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"], [aria-checked="true"], :has(:checked), .is-on) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.pick-count {
+  font-weight: 480;
+  opacity: 0.8;
+}
+
+/* Made from radio buttons: the pill is the button, the real one only holds the focus. */
+.pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.pick > label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .pick > :is(button, a, label):not([aria-pressed="true"], [aria-selected="true"], [aria-current="page"], [aria-checked="true"], :has(:checked), .is-on):hover {
+    background: var(--fill-2);
+    color: var(--text-h);
+  }
+}
+
+/* ---- chips: small facts, not buttons ---- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 1px 11px;
+  border-radius: var(--round-btn);
+  background: var(--fill-2);
+  color: var(--text-h);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.chip-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.chip-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.chip-err {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.chip-you {
+  background: var(--you);
+  color: var(--on-you);
+}
+
+.chip-rival {
+  background: var(--rival-soft);
+  color: var(--rival-ink);
+}
+
+.chip:is([data-tone="ok"], [data-tone="live"]) {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.chip[data-tone="warn"] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.chip[data-tone="err"] {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+/* Practice data is always marked: stitched, like a sample sewn on. */
+.chip-practice {
+  background: transparent;
+  color: inherit;
+  outline: 1.5px dashed currentColor;
+  outline-offset: -2px;
+}
+
+/* ---- the three things a dot can mean ---- */
+.key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.key-you {
+  background: var(--you);
+  box-shadow: inset 0 0 0 1.5px var(--on-you);
+}
+
+.key-rival {
+  background: var(--rival);
+}
+
+.key-nobody {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--nobody);
+}
+
+/* ---- menus ---- */
+.menu-positioner {
+  z-index: 60;
+}
+
+.menu {
+  min-width: 250px;
+  max-width: min(360px, calc(100vw - 24px));
+  max-height: min(460px, 72vh);
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--round);
+  background: var(--sheet);
+  color: var(--text-h);
+  box-shadow: var(--pop);
+  transform-origin: var(--transform-origin);
+  transition:
+    transform var(--dur-med) var(--spring-soft),
+    opacity var(--dur) var(--ease);
+}
+
+.menu[data-starting-style],
+.menu[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.92) translateY(-6px);
+}
+
+.menu[data-ending-style] {
+  transition-duration: var(--dur-fast);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 8px 16px;
+  border-radius: var(--round-btn);
+  font-weight: 580;
+  cursor: pointer;
+  outline: none;
+}
+
+.menu-item > span:first-child {
+  flex: 1;
+}
+
+.menu-item[data-highlighted] {
+  background: var(--fill-2);
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 7px 14px;
+  background: var(--line);
+}
+
+/* ---- a small note that opens from a "?" ---- */
+.tip {
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 14px 18px;
+  border-radius: var(--round);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  box-shadow: var(--lift);
+}
+
+/* ---- toasts ---- */
+.toaster {
+  position: fixed;
+  z-index: 90;
+  left: 50%;
+  bottom: calc(22px + var(--tabbar-room) + env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 50px;
+  padding: 9px 12px 9px 22px;
+  border-radius: var(--round);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 560;
+  line-height: 1.3;
+  box-shadow: var(--lift);
+  pointer-events: auto;
+  animation: toast-in var(--dur-slow) var(--spring);
+}
+
+.toast:not(:has(button)) {
+  padding-right: 22px;
+}
+
+.toast .btn {
+  background: color-mix(in srgb, var(--on-ink) 16%, transparent);
+  color: inherit;
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(26px) scale(0.86);
+    opacity: 0;
+  }
+}
+
+/* ---- a sheet of paper on top of the page: a card in the middle, or a drawer you can pull down on a phone ---- */
+.sheet {
+  width: min(560px, calc(100vw - 40px));
+  max-width: none;
+  max-height: min(86vh, 860px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--round-sheet);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--pop);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  animation: sheet-open var(--dur-slow) var(--spring-soft);
+}
+
+.sheet-wide {
+  width: min(720px, calc(100vw - 40px));
+}
+
+.sheet::backdrop {
+  background: var(--veil);
+  animation: fade-in var(--dur) var(--ease);
+}
+
+.sheet[data-closing] {
+  animation: sheet-close var(--dur) var(--ease) forwards;
+}
+
+.sheet[data-closing]::backdrop {
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.sheet-body {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  padding: 34px clamp(22px, 4vw, 40px) 38px;
+}
+
+.sheet-title,
+.dialog h2 {
+  max-width: 15em;
+  padding-right: 48px;
+  font-size: var(--fs-2xl);
+  color: var(--text-h);
+}
+
+.sheet-close {
+  position: absolute;
+  top: 24px;
+  right: 22px;
+  background: var(--fill);
+}
+
+.sheet-grab {
+  display: none;
+}
+
+@keyframes sheet-open {
+  from {
+    opacity: 0;
+    transform: translateY(60px) scale(0.94);
+  }
+}
+
+@keyframes sheet-close {
+  to {
+    opacity: 0;
+    transform: translateY(26px) scale(0.97);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.scrim {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background: var(--veil);
+  transition: opacity var(--dur) var(--ease);
+}
+
+.scrim[data-starting-style],
+.scrim[data-ending-style] {
+  opacity: 0;
+}
+
+/* Asks before something that can't be undone. */
+.dialog {
+  position: fixed;
+  z-index: 71;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 14px;
+  width: min(500px, calc(100vw - 40px));
+  padding: 34px clamp(22px, 4vw, 40px);
+  border-radius: var(--round-sheet);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--pop);
+  transform: translate(-50%, -50%);
+  transition:
+    transform var(--dur-slow) var(--spring-soft),
+    opacity var(--dur) var(--ease);
+}
+
+.dialog h2 {
+  padding: 0;
+}
+
+.dialog[data-starting-style],
+.dialog[data-ending-style] {
+  opacity: 0;
+  transform: translate(-50%, -44%) scale(0.94);
+}
+
+.sheet-actions,
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (max-width: 640px) {
+  .sheet,
+  .sheet-wide {
+    width: 100%;
+    max-height: 90dvh;
+    margin: auto 0 0;
+    border-radius: var(--round-sheet) var(--round-sheet) 0 0;
+    animation-name: drawer-open;
+  }
+
+  .sheet[data-closing] {
+    animation-name: drawer-close;
+  }
+
+  .sheet[data-dragging] {
+    animation: none;
+  }
+
+  .sheet-body {
+    padding: 10px var(--gutter) calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .sheet-close {
+    top: 4px;
+    right: 14px;
+  }
+
+  .sheet-grab {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    display: grid;
+    place-items: center;
+    height: 28px;
+    background: var(--sheet);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .sheet-handle {
+    width: 46px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--fill-3);
+  }
+
+  :is(.sheet-actions, .dialog-actions) .btn {
+    flex: 1 1 40%;
+    min-height: 52px;
+  }
+}
+
+@keyframes drawer-open {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes drawer-close {
+  from {
+    transform: translateY(var(--sheet-from, 0));
+  }
+
+  to {
+    transform: translateY(100%);
+  }
+}

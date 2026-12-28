@@ -1,0 +1,224 @@
+/* Languages: three trees with the same branches in the same places. */
+
+.tongues {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tongues > button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 10px 22px;
+  border-radius: var(--round-l);
+  background: var(--sheet-2);
+  color: var(--text);
+  transition:
+    background-color var(--dur) var(--ease),
+    transform var(--dur-slow) var(--spring);
+}
+
+.tongues > button:active {
+  transform: scale(0.97);
+  transition-duration: var(--dur-press);
+}
+
+.tongue-tree {
+  position: relative;
+  width: 100%;
+  height: 172px;
+  opacity: 0.72;
+  transition: opacity var(--dur-med) var(--ease);
+}
+
+.tongues > [aria-pressed="true"] .tongue-tree {
+  opacity: 1;
+}
+
+.tongues b {
+  font-size: var(--fs-xl);
+  font-weight: 720;
+  line-height: 1.25;
+  color: var(--text-h);
+}
+
+/* The one on the wall: its card is cut from the wall's own paper. */
+.tongues > [aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--on-paper);
+}
+
+.tongues > [aria-pressed="true"] b {
+  color: var(--on-paper);
+}
+
+@media (hover: hover) {
+  .tongues > [aria-pressed="false"]:hover {
+    background: var(--fill-2);
+  }
+}
+
+.lang-verdict {
+  font-size: var(--fs-lg);
+  font-weight: 640;
+  color: var(--text-h);
+}
+
+/* ---- question by question ---- */
+.lang-cols,
+.lang-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 72px);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.lang-cols {
+  padding-bottom: 6px;
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.lang-list .lines > li {
+  padding: 0;
+}
+
+.lang-row {
+  min-height: 62px;
+  padding: 10px 0;
+  text-align: left;
+}
+
+.lang-q {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--fs-lg);
+  line-height: 1.3;
+  color: var(--text-h);
+}
+
+.lang-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 580;
+}
+
+.lang-said {
+  display: grid;
+  gap: 26px;
+  padding: 10px 0 30px 32px;
+}
+
+.lang-said[hidden] {
+  display: none;
+}
+
+.lang-said h3 {
+  margin-bottom: 8px;
+  font-size: var(--fs-lg);
+  color: var(--text-h);
+}
+
+.lang-words {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---- before the first check ---- */
+.tongues-example {
+  display: grid;
+  gap: 30px;
+  margin: 0;
+  padding: clamp(24px, 3vw, 44px);
+  border-radius: var(--round-sheet);
+}
+
+.tongues-example figcaption {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.tongues-example > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tongues-example > div > span {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+.tongues-example .tongue-tree {
+  opacity: 1;
+}
+
+/* ---- reading the translations ---- */
+.talk-line {
+  font-family: var(--title);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: -0.026em;
+  line-height: 1.12;
+  color: var(--text-h);
+}
+
+.lang-input {
+  min-height: 84px;
+  font-size: 21px;
+}
+
+.lang-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 32px;
+  font-size: var(--fs-sm);
+}
+
+.lang-state .link-quiet {
+  min-height: 32px;
+}
+
+@media (max-width: 640px) {
+  .tongues {
+    gap: 5px;
+    margin: 0 -8px;
+  }
+
+  .tongues > button {
+    padding: 18px 4px 16px;
+    border-radius: var(--round);
+    font-size: var(--fs-sm);
+  }
+
+  .tongues b {
+    font-size: var(--fs-lg);
+  }
+
+  .lang-cols,
+  .lang-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .lang-cols > :first-child {
+    display: none;
+  }
+
+  .lang-q {
+    grid-column: 1 / -1;
+  }
+
+  .lang-said {
+    padding-left: 0;
+  }
+}

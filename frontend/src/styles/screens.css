@@ -1,0 +1,106 @@
+/* The pages: businesses, analysis, answers, rivals, fixes, a running check, setup, details, settings, story. */
+
+/* ---------- businesses ---------- */
+
+.brands { display: flex; flex-direction: column; gap: var(--space-9); padding-top: var(--space-5); }
+.brands .page-titles { margin-bottom: var(--space-6); }
+.brands .page-titles h2 { margin: 0; font-size: clamp(28px, 3.6vw, 44px); font-weight: 720; font-stretch: 104%; line-height: 1.05; letter-spacing: -0.032em; text-wrap: balance; }
+.brand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--card-gap); }
+.sample-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--card-gap); }
+/* The samples have the screen to themselves. */
+.samples { min-height: calc(100svh - var(--header-h)); display: flex; flex-direction: column; justify-content: center; }
+.sample-grid .brand-card { min-height: clamp(420px, 62svh, 620px); }
+
+.brand-card { display: flex; flex-direction: column; justify-content: flex-end; min-height: 380px; padding: var(--space-5); border-radius: var(--radius-lg); overflow: hidden; isolation: isolate; }
+/* The better it does, the warmer its card. */
+.brand-card::after { content: ""; position: absolute; inset: 0; z-index: -2; background: radial-gradient(circle at 72% 22%, var(--heat-halo), transparent 58%); opacity: calc(0.16 + var(--warm) * 0.84); pointer-events: none; }
+.brand-dial { position: absolute; z-index: -1; top: -13%; right: -21%; width: min(98%, 440px); transition: transform var(--dur-scene) var(--ease-spring); }
+.brand-dial .mini-dial { width: 100%; }
+.brand-words { display: flex; flex-direction: column; align-items: flex-start; }
+.brand-words p { margin: 0; }
+.brand-score { display: flex; align-items: baseline; gap: var(--space-2); color: var(--muted); font-size: var(--fs-sm); font-weight: 560; }
+.brand-score b { font-size: 64px; font-weight: 720; font-stretch: 104%; line-height: 1; letter-spacing: -0.05em; }
+.brand-words h3 { margin: var(--space-3) 0 0; font-size: clamp(22px, 2.1vw, 28px); font-weight: 700; line-height: 1.1; letter-spacing: -0.028em; }
+.brand-link { color: var(--text-h); text-decoration: none; }
+.brand-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
+.brand-link:focus-visible { outline: none; }
+.brand-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -4px; }
+.brand-where { margin-top: var(--space-1); color: var(--muted); font-size: var(--fs-sm); }
+.brand-words .brand-foot { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); }
+.brand-go { margin-left: auto; color: var(--text-h); transition: transform var(--dur-med) var(--ease-spring); }
+.brand-chip { position: absolute; top: var(--space-4); left: var(--space-4); }
+.brand-delete { position: absolute; z-index: 2; top: var(--space-3); left: var(--space-3); opacity: 0.7; }
+/* The label steps aside for the delete button, which sits in the same corner. */
+.brand-chip:has(~ .brand-delete) { left: calc(var(--space-3) + var(--hit) + var(--space-2)); }
+@media (hover: hover) and (pointer: fine) {
+  .brand-card:hover .brand-dial { transform: rotate(10deg) scale(1.03); }
+  .brand-card:hover .brand-go { transform: translate(3px, -3px); }
+  .brand-delete:hover:not(:disabled) { color: var(--err); opacity: 1; }
+}
+
+.add-card { display: grid; align-content: end; gap: var(--space-5); min-height: 380px; padding: var(--space-5); border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); transition: border-color var(--dur-med) var(--ease), background-color var(--dur-med) var(--ease); }
+.add-card > .mini-dial { width: 88px; }
+.add-card h3 { margin: 0; font-size: clamp(22px, 2.1vw, 28px); font-weight: 700; letter-spacing: -0.028em; }
+.add-card p { margin: var(--space-2) 0 var(--space-5); color: var(--muted); }
+.add-card:focus-within, .add-card:hover { border-color: var(--heat-2); background: var(--heat-wash); }
+.brand-grid.is-empty { grid-template-columns: minmax(0, 640px); }
+
+.name-form { display: flex; align-items: center; gap: var(--space-2); padding: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--field-bg); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.name-form:focus-within { border-color: var(--heat-2); box-shadow: 0 0 0 4px var(--heat-wash); }
+.name-form input { flex: 1; min-width: 0; min-height: 46px; padding: 0 var(--space-4); border: 0; background: transparent; }
+.name-form input:focus-visible { outline: none; }
+.name-form .btn { min-height: 46px; }
+
+/* ---------- settings ---------- */
+
+.settings { display: flex; flex-direction: column; gap: var(--space-7); padding-top: var(--space-4); }
+.set-row { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--space-5) var(--space-7); padding-top: var(--space-6); border-top: 1px solid var(--border); }
+.set-row h2 { margin: 0 0 var(--space-1); font-size: var(--fs-xl); }
+.set-row > header p { color: var(--muted); }
+.looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin: 0; padding: 0; border: 0; }
+.look { position: relative; display: grid; gap: var(--space-3); cursor: pointer; font-weight: 620; }
+.look input { position: absolute; opacity: 0; }
+.look-picture { position: relative; display: grid; place-items: center; height: 116px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: border-color var(--dur) var(--ease), transform var(--dur-press) var(--ease); }
+.look:active .look-picture { transform: scale(0.98); }
+.look-picture .mini-dial { width: 62px; }
+.look-picture i { position: absolute; inset: 0; background: var(--look-light); }
+.look-picture i[data-look="dark"] { background: var(--look-dark); }
+.set-note { margin-top: var(--space-3); }
+.look-picture i::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 120% at 10% 0, var(--aura-1), transparent 60%), radial-gradient(120% 120% at 100% 100%, var(--aura-3), transparent 60%); }
+.look-picture i + i { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.look input:checked + .look-picture { border-color: var(--heat-2); box-shadow: 0 0 0 3px var(--heat-wash); }
+.look input:focus-visible + .look-picture { outline: 2px solid var(--focus); outline-offset: 3px; }
+.look > span:last-child { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
+.look input:checked ~ span:last-child { color: var(--text-h); }
+.set-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-4) 0; }
+.set-switch + .set-switch { border-top: 1px solid var(--border); }
+.set-switch p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.set-switch b { display: block; }
+.toggle { position: relative; flex: none; width: 52px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--border-strong); cursor: pointer; transition: background-color var(--dur-med) var(--ease); }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-solid); box-shadow: var(--shadow-1); transition: transform var(--dur-med) var(--ease-spring); }
+:root[data-theme="dark"] .toggle::after { background: var(--text-h); }
+.toggle[aria-checked="true"] { background: var(--heat-2); }
+.toggle[aria-checked="true"]::after { transform: translateX(20px); }
+
+/* ---------- small screens ---------- */
+
+@media (max-width: 1100px) {
+  .sample-grid .brand-card { min-height: 440px; }
+  .brand-score b { font-size: 52px; }
+}
+
+@media (max-width: 900px) {
+  .brands { gap: var(--space-8); padding-top: var(--space-3); }
+  .samples { min-height: 0; }
+  /* A deck to swipe through; the next card peeks in from the edge. */
+  .sample-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(78vw, 360px); margin: 0 calc(var(--gutter) * -1); padding: 6px var(--gutter) var(--space-5); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gutter); scrollbar-width: none; }
+  .sample-grid .brand-card { min-height: 430px; scroll-snap-align: start; }
+  .set-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .looks { gap: var(--space-3); }
+  .look-picture { height: 92px; }
+  .look-picture .mini-dial { width: 48px; }
+  .brand-card, .add-card { min-height: 340px; }
+}

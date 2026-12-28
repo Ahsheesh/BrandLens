@@ -1,0 +1,24 @@
+# Laid over docker-compose.yml on the server (user_data.sh.tftpl): only HTTPS in front, nothing else published.
+# Caddy gets and renews the certificate for DOMAIN itself, once its DNS record points at the server.
+services:
+  backend:
+    ports: !reset []
+
+  frontend:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN:?set DOMAIN}", "--to", "frontend:80"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy-data:

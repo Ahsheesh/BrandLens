@@ -1,0 +1,268 @@
+/* Settings (pages/settings): four short parts on the sheet, and an AI for every branch on the wall. */
+
+.module > .panel > header {
+  display: grid;
+  gap: 5px;
+}
+
+.module > .panel > header h2 {
+  color: var(--text-h);
+}
+
+.module > .panel > header p {
+  max-width: 38em;
+}
+
+/* ---- day, night, or whatever the device says: three pictures of the same wall ---- */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.look {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.look input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.look-picture {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--round-l);
+  background: var(--by-day);
+  transition: transform var(--dur-slow) var(--spring);
+}
+
+.look-dark {
+  background: radial-gradient(circle at 50% 40%, var(--forest), var(--by-night) 74%);
+}
+
+.look-picture .flat {
+  position: absolute;
+  top: 8%;
+  left: 21%;
+  width: 58%;
+  height: auto;
+}
+
+.look:has(:disabled) {
+  cursor: default;
+}
+
+.look:has(:disabled) .look-picture {
+  opacity: 0.5;
+}
+
+.look-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.look-name svg {
+  width: 0;
+  opacity: 0;
+  transition:
+    width var(--dur-med) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.look:has(:checked) .look-name svg {
+  width: 17px;
+  opacity: 1;
+}
+
+.look:has(:checked) .look-picture {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.look:has(:focus-visible) .look-picture {
+  outline: 3px dashed var(--focus);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .look:hover .look-picture {
+    transform: translateY(-4px);
+  }
+}
+
+/* ---- the AIs: a bud each, open once it is connected ---- */
+.plugs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.plugs > .btn {
+  justify-self: start;
+}
+
+.plugs-now {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.plug {
+  border-top: 1px solid var(--line);
+}
+
+.plugs > ul > .plug:first-child {
+  border-top: 0;
+}
+
+.plug-head {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 78px;
+  padding: 10px 4px 10px 0;
+  text-align: left;
+}
+
+.plug-head .flat {
+  width: 54px;
+  height: 54px;
+}
+
+
+
+
+.plug-name {
+  font-size: var(--fs-lg);
+  font-weight: 660;
+  letter-spacing: -0.012em;
+  line-height: 1.25;
+  color: var(--text-h);
+}
+
+.plug-name > span {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 480;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.plug.is-on .plug-name > span {
+  font-weight: 580;
+  color: var(--ok);
+}
+
+.plug-body,
+.plug-today,
+.plug > .alert {
+  margin-left: 70px;
+}
+
+.plug-body {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 22px;
+}
+
+.plug-body .numbered > li:first-child {
+  padding-top: 4px;
+}
+
+.plug-body .numbered > li:first-child::before {
+  top: 5px;
+}
+
+/* One line to paste into a file. */
+.key-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 460px);
+  padding: 3px 4px 3px 20px;
+  border-radius: var(--round);
+  background: var(--sheet-2);
+}
+
+.key-line code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-h);
+}
+
+.plug-today {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 16px;
+  font-size: var(--fs-sm);
+}
+
+.plug-bar {
+  display: block;
+  width: min(100%, 320px);
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--fill-2);
+}
+
+.plug-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--you);
+  transform-origin: 0 50%;
+}
+
+.plug-today.is-high {
+  font-weight: 580;
+  color: var(--warn);
+}
+
+.plug-usage {
+  display: grid;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .looks {
+    gap: 8px;
+  }
+
+  .look-picture {
+    border-radius: var(--round);
+  }
+
+  .look-name {
+    font-size: var(--fs-sm);
+  }
+
+  .plug-head {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+
+  .plug-head .flat {
+    width: 44px;
+    height: 44px;
+  }
+
+  .plug-body,
+  .plug-today,
+  .plug > .alert {
+    margin-left: 0;
+  }
+}

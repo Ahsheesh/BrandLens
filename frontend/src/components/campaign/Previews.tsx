@@ -5,9 +5,9 @@ import type { Asset, ImageFormat, Variant } from "../../api/types";
 import { useT } from "../../i18n";
 import { ReadMore } from "../ui/ReadMore";
 import { composePost, latestAssetByFormat } from "./campaignModel";
+import "../../styles/previews.css";
 
-// Lightweight look-alike mockups of each app, drawn from tokens (they follow the dark/light theme)
-// with our own generic line icons — no platform logos. Text is rendered as plain React text:
+// Look-alikes of each app in our own colours and line icons, with no platform logos. Text is rendered as plain React text:
 // hashtags and links are only coloured, never turned into HTML.
 
 const RICH_RE = /(#[\p{L}\p{N}_]+|https?:\/\/[^\s]+|www\.[^\s]+)/gu;
@@ -176,7 +176,7 @@ function InstagramPreview({ variant, asset, assets, brandName, handle, onPickAss
   const caption = composePost(variant);
   return (
     <div className="pv-stack">
-      <div className="segmented pv-toggle" role="group" aria-label={t("board.campaign.preview.igFormat")}>
+      <div className="pick pv-toggle" role="group" aria-label={t("board.campaign.preview.igFormat")}>
         {(["square", "portrait"] as const).map((f) => {
           const a = byFormat.get(f);
           return (
@@ -184,7 +184,6 @@ function InstagramPreview({ variant, asset, assets, brandName, handle, onPickAss
               key={f}
               type="button"
               aria-pressed={format === f}
-              className={format === f ? "is-active" : ""}
               disabled={!a || !onPickAsset}
               onClick={() => a && onPickAsset?.(a.asset_id)}
             >

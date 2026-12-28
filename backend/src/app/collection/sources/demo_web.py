@@ -43,7 +43,7 @@ def demo_pages(brand: BrandConfig) -> tuple[DemoPage, ...]:
     first = rivals[0] if rivals else ""
     site = "".join(ch for ch in first.lower() if ch.isalnum() and ch.isascii()) or "rival"
     pages = [
-        DemoPage(f"https://city-guide.example/{place}/best-{topic}", f"The best {category}s in {city}", tuple(rivals[:3]), 1.0),
+        DemoPage(f"https://city-guide.example/{place}/best-{topic}", f"Where to find the best {category} in {city}", tuple(rivals[:3]), 1.0),
         DemoPage(f"https://weekend-blog.example/{topic}-worth-the-trip", f"{_title(category)}s worth the trip", tuple(rivals[1:4]), 0.7),
         DemoPage(f"https://local-reviews.example/{place}/{topic}", f"{_title(category)} reviews in {city}", (*rivals[:4], me), 0.6),
         DemoPage(f"https://daily-news.example/life/{topic}-roundup", f"Where {city} goes for its favourite {category}", tuple(rivals[2:5]), 0.45),

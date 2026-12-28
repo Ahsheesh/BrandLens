@@ -22,6 +22,14 @@ _BACKEND_DIR = Path(__file__).resolve().parents[2]  # backend/src/app/paths.py -
 DATA_DIR = Path(os.environ.get("DATA_DIR", _BACKEND_DIR / "data"))
 
 
+def writable() -> bool:
+    """DATA_DIR, or the folder it would be made in, can be written to. Used by /health."""
+    path = DATA_DIR
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    return path.is_dir() and os.access(path, os.W_OK | os.X_OK)
+
+
 class DamagedFileError(RuntimeError):
     """A saved file exists but can't be read, so rewriting it would erase what it holds. The
     message names the file and is safe to show."""

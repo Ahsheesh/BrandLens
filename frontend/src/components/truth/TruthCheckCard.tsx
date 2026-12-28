@@ -27,7 +27,7 @@ export function TruthCheckCard({ brandKey, runId, gaps, labelOf }: { brandKey: s
       body = (
         <>
           <p>{t("modules.truth.confirmFirst")}</p>
-          <TransitionLink to={factsHref(brandKey)} className="btn btn-primary">
+          <TransitionLink to={factsHref(brandKey)} className="btn btn-secondary">
             {t("modules.truth.confirmCta")}
           </TransitionLink>
         </>
@@ -38,12 +38,12 @@ export function TruthCheckCard({ brandKey, runId, gaps, labelOf }: { brandKey: s
       const settled = rows.some((c) => c.stated > 0);
       body = (
         <>
-          <p className="truth-lead">
+          <p>
             {wrongCount > 0 ? <T k={wrongCount === 1 ? "modules.truth.lead_one" : "modules.truth.lead_other"} vars={{ n: wrongCount, total: rows.length }} /> : t(settled ? "modules.truth.allRight" : "modules.truth.nothingStated")}
           </p>
-          {check.data_origin === "synthetic" && <p className="muted small">{t("modules.truth.practice")}</p>}
-          {check.by_name_answers === 0 && <p className="muted small">{t(facts.ask_in_checks ? "modules.truth.notAskedYet" : "modules.truth.askingOff")}</p>}
-          <div className="truth-list">
+          {check.data_origin === "synthetic" && <p className="small muted">{t("modules.truth.practice")}</p>}
+          {check.by_name_answers === 0 && <p className="small muted">{t(facts.ask_in_checks ? "modules.truth.notAskedYet" : "modules.truth.askingOff")}</p>}
+          <div className="lines">
             <TopN
               items={rows}
               n={TOP_FACTS}
@@ -58,8 +58,7 @@ export function TruthCheckCard({ brandKey, runId, gaps, labelOf }: { brandKey: s
     }
   }
   return (
-    <section className="card truth-card" aria-labelledby="truth-title">
-      <p className="eyebrow">{t("modules.truth.eyebrow")}</p>
+    <section className="panel" aria-labelledby="truth-title">
       <h2 id="truth-title">{t("modules.truth.title")}</h2>
       {body}
     </section>
@@ -72,12 +71,14 @@ function FactRow({ check: c, facts, brandKey, runId, hasGap, labelOf }: { check:
   const state = factState(c);
   const example = c.examples[0];
   return (
-    <div className="truth-row">
-      <div className="truth-row-head">
-        <span className="truth-fact">{factName(c.fact, t)}</span>
-        <span className={`badge ${state === "wrong" ? "badge-warn" : state === "right" ? "badge-ok" : "badge-muted"}`}>{t(`modules.truth.state.${state}`)}</span>
-      </div>
-      <p className="truth-confirmed">{t("modules.truth.youSaid", { value: confirmedValue(c.fact, facts, t, fmt) })}</p>
+    <div className="line">
+      <h3>
+        {factName(c.fact, t)}
+        <span className="chip" data-tone={state === "wrong" ? "warn" : state === "right" ? "ok" : undefined}>
+          {t(`modules.truth.state.${state}`)}
+        </span>
+      </h3>
+      <p>{t("modules.truth.youSaid", { value: confirmedValue(c.fact, facts, t, fmt) })}</p>
       {c.wrong > 0 && c.ci && (
         <p>
           <T k="modules.truth.count" vars={{ wrong: fmt.number(c.wrong), stated: fmt.number(c.stated) }} />{" "}
@@ -86,12 +87,15 @@ function FactRow({ check: c, facts, brandKey, runId, hasGap, labelOf }: { check:
       )}
       {c.wrong === 0 && c.right > 0 && <p>{t("modules.truth.countRight", { right: fmt.number(c.right) })}</p>}
       {example && state !== "right" && (
-        <blockquote className="truth-quote">
-          <span lang="en">“{example.quote}”</span> <cite>{labelOf(example.provider_id)}</cite>
+        <blockquote>
+          <span className="ai-words" lang="en">
+            “{example.quote}”
+          </span>
+          <cite>{labelOf(example.provider_id)}</cite>
         </blockquote>
       )}
       {c.wrong > 0 && (
-        <p className="truth-actions">
+        <p className="line-links">
           <Link to={evidenceHref(brandKey, runId, c.evidence_refs)} className="link-quiet">
             {t("modules.truth.seeAnswers")}
           </Link>

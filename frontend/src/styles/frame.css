@@ -1,0 +1,621 @@
+/* What is around every page: the menu, written straight on the wall; the stage, where the tree stands; and the sheet the
+   words are on. */
+
+/* ---- a card on another part's ground ---- */
+:is(.paper-forest, .paper-umber, .paper-slate, .paper-coal, .paper-moss, .paper-night) {
+  background: var(--paper);
+  color: var(--on-paper);
+}
+
+.paper-forest {
+  --paper: var(--forest);
+}
+
+.paper-umber {
+  --paper: var(--umber);
+}
+
+.paper-slate {
+  --paper: var(--slate);
+}
+
+.paper-coal {
+  --paper: var(--coal);
+}
+
+.paper-moss {
+  --paper: var(--moss);
+}
+
+.paper-night {
+  --paper: var(--night);
+}
+
+/* ---- the bar ---- */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px 18px;
+  height: var(--bar-h);
+  padding: 0 var(--gutter);
+  color: var(--on-paper);
+}
+
+.bar-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 20px;
+  font-weight: 760;
+  font-stretch: 110%;
+  letter-spacing: -0.035em;
+  text-decoration: none;
+}
+
+.bar-landing .parts {
+  margin: 0 auto;
+}
+
+.bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tools-full {
+  display: flex;
+}
+
+@media (hover: hover) {
+  .bar .icon-btn:hover {
+    background: var(--paper-fill);
+  }
+}
+
+.bar .icon-btn:is([aria-checked="true"], .is-on) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.lang-btn {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.more-btn {
+  display: none;
+}
+
+/* Analytical view opens into a pill with its name on while it is on. */
+.analytical-btn {
+  display: inline-flex;
+  justify-content: center;
+  width: auto;
+  min-width: 44px;
+  padding: 0 12px;
+}
+
+.analytical-word {
+  display: grid;
+  grid-template-columns: 0fr;
+  transition: grid-template-columns var(--dur-med) var(--ease);
+}
+
+.analytical-word > span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 620;
+  white-space: nowrap;
+}
+
+/* ---- the parts of a page or a business, with a line that fills as you read ---- */
+.parts {
+  display: flex;
+  gap: 4px;
+}
+
+.parts a {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--on-paper-2);
+  font-weight: 580;
+  text-decoration: none;
+  transition: color var(--dur) var(--ease);
+}
+
+.parts a[aria-current] {
+  color: var(--on-paper);
+}
+
+.parts i,
+.parts a::after {
+  content: "";
+  position: absolute;
+  inset: auto 14px 6px;
+  height: 2.5px;
+  border-radius: 2px;
+}
+
+.parts a::after {
+  background: var(--paper-fill-2);
+}
+
+.parts i {
+  z-index: 1;
+  background: var(--on-paper);
+  transform-origin: 0 50%;
+}
+
+@media (hover: hover) {
+  .parts a:hover {
+    color: var(--on-paper);
+  }
+}
+
+/* ---- the app's bar: always in the same place, whatever the page ---- */
+.bar-app {
+  position: fixed;
+  z-index: 30;
+  inset: 0 auto auto 0;
+  display: grid;
+  grid-template: "where tools" 60px "parts parts" 44px / minmax(0, 1fr) auto;
+  gap: 0 12px;
+  width: var(--stage-w);
+  height: auto;
+  padding: 12px var(--gutter) 0;
+}
+
+.bar-app .bar-where {
+  grid-area: where;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bar-app .bar-tools {
+  grid-area: tools;
+}
+
+.bar-app .parts {
+  grid-area: parts;
+  margin-left: -14px;
+}
+
+.bar-app .parts a[aria-current] {
+  font-weight: 720;
+}
+
+.bar-app .parts i {
+  transform: scaleX(1);
+}
+
+.bar-app .parts i.is-native {
+  animation: read-on linear both;
+  animation-timeline: scroll(root);
+}
+
+@keyframes read-on {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.is-wide .bar-app {
+  width: 100%;
+}
+
+/* Scrolled down a full-width page, the wall behind the menu stays put and the sheet goes under it. */
+.is-wide .bar-app::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--paper);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.is-wide .bar-app.is-scrolled {
+  grid-template: "where parts tools" 60px / auto minmax(0, 1fr) auto;
+  padding: 4px var(--gutter);
+}
+
+.is-wide .bar-app.is-scrolled .parts {
+  margin: 0;
+  align-self: center;
+}
+
+.is-wide .bar-app.is-scrolled::before {
+  opacity: 1;
+}
+
+.brand-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px 0 10px;
+  margin-left: -6px;
+  border-radius: var(--round-btn);
+  font-size: 19px;
+  font-weight: 720;
+  font-stretch: 106%;
+  letter-spacing: -0.025em;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.brand-menu-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-menu > svg {
+  transition: transform var(--dur-slow) var(--spring);
+}
+
+.brand-menu[data-popup-open] > svg {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) {
+  .brand-menu:hover {
+    background: var(--paper-fill);
+  }
+}
+
+.offline p {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  top: 10px;
+  padding: 9px 20px;
+  border-radius: var(--round-btn);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+/* ---- a page in two halves ---- */
+.frame {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.frame-main:focus {
+  outline: none;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: var(--stage-w) minmax(0, 1fr);
+}
+
+.stage {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  padding: 128px var(--gutter) 28px;
+  color: var(--on-paper);
+}
+
+.sheet-paper {
+  position: relative;
+  z-index: 2;
+  min-height: calc(100vh - 2 * var(--edge));
+  min-height: calc(100dvh - 2 * var(--edge));
+  margin: var(--edge) var(--edge) var(--edge) 0;
+  padding: clamp(24px, 2.7vw, 44px) clamp(28px, 4.6vw, 80px) 110px;
+  border-radius: var(--round-sheet);
+  background: var(--sheet);
+  color: var(--text);
+}
+
+.is-arriving .sheet-paper {
+  animation: sheet-in var(--dur-page) var(--ease);
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateX(38%);
+  }
+}
+
+/* The tree stands in the middle of its half, with the words in the ground under it. */
+.stage .tree {
+  --size: min(37vw, 62vh);
+  align-self: center;
+  justify-self: center;
+  width: var(--size);
+}
+
+.label {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  width: fit-content;
+  max-width: min(100%, 380px);
+  color: var(--on-paper-2);
+}
+
+/* Darker right behind the words, so roots never run through them. */
+.label::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -34px -76px -30px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--paper) 34%, var(--focus-gap)), transparent);
+  opacity: 0.86;
+}
+
+.label-score {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.label-score b {
+  --number-flow-mask-height: 0.08em;
+  font-family: var(--title);
+  font-size: 60px;
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: -0.025em;
+  line-height: 0.92;
+  color: var(--on-paper);
+}
+
+.label-score > span {
+  display: grid;
+  line-height: 1.3;
+}
+
+.label-score > span > :first-child {
+  font-weight: 660;
+  color: var(--on-paper);
+}
+
+.label p + .btn {
+  margin-top: 16px;
+}
+
+.label p + p {
+  margin-top: 6px;
+}
+
+.label-where {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.label-question {
+  text-wrap: balance;
+  font-size: var(--fs-lg);
+  font-weight: 660;
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+  color: var(--text-h);
+}
+
+.label-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.label-verdict {
+  font-weight: 580;
+  color: var(--text-h);
+}
+
+.label .link-arrow {
+  min-height: 38px;
+  margin-top: 2px;
+  color: var(--text-h);
+}
+
+/* ---- tabs along the bottom of a phone ---- */
+.tabbar {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .bar-app .parts a {
+    padding: 0 10px;
+  }
+
+  .bar-app .parts {
+    margin-left: -10px;
+  }
+
+  .bar-app .parts :is(i, a::after) {
+    inset-inline: 10px;
+  }
+
+  .bar-landing .bar-tools {
+    margin-left: auto;
+  }
+}
+
+@media (min-width: 901px) {
+  .analytical-btn[aria-checked="true"] {
+    gap: 8px;
+    padding: 0 16px 0 13px;
+  }
+
+  .analytical-btn[aria-checked="true"] .analytical-word {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  :root[data-tabbar] {
+    --tabbar-room: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  }
+
+  .bar-app,
+  .is-wide .bar-app,
+  .is-wide .bar-app.is-scrolled {
+    position: absolute;
+    grid-template: "where tools" 56px / minmax(0, 1fr) auto;
+    width: 100%;
+    padding: calc(4px + env(safe-area-inset-top)) var(--gutter) 0;
+  }
+
+  .is-wide .bar-app::before {
+    content: none;
+  }
+
+  .bar-app .parts,
+  .tools-full {
+    display: none;
+  }
+
+  .more-btn {
+    display: inline-grid;
+    margin-right: -10px;
+  }
+
+  .bar-landing .tools-full {
+    display: flex;
+  }
+
+  .split {
+    display: block;
+  }
+
+  .stage {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    height: 46vh;
+    height: 46svh;
+    padding: 60px var(--gutter) 34px;
+    overflow-x: clip;
+  }
+
+  .stage .tree {
+    --size: min(92vw, 44svh);
+    position: absolute;
+    top: 46px;
+    right: -11vw;
+  }
+
+  /* On the left of the trunk, in the roots. */
+  .label {
+    align-self: end;
+    justify-self: start;
+    max-width: min(54%, 280px);
+    font-size: var(--fs-sm);
+  }
+
+  .label-score {
+    gap: 10px;
+  }
+
+  .label-score b {
+    font-size: 46px;
+  }
+
+  .label-question {
+    font-size: var(--fs-md);
+  }
+
+  .sheet-paper {
+    min-height: 60vh;
+    margin: 0;
+    padding: 26px var(--gutter) calc(48px + var(--tabbar-room));
+    border-radius: var(--round-sheet) var(--round-sheet) 0 0;
+  }
+
+  .is-arriving .sheet-paper {
+    animation-name: sheet-up;
+  }
+
+  /* The wall shows again at the very bottom: the menu is always on the wall, words always on the sheet. */
+  .tabbar {
+    position: fixed;
+    z-index: 40;
+    inset: auto 0 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+    padding: 6px 8px env(safe-area-inset-bottom);
+    border-radius: var(--round) var(--round) 0 0;
+    background: var(--paper);
+    color: var(--on-paper-2);
+  }
+
+  .tabbar a {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    border-radius: var(--round);
+    font-size: var(--fs-2xs);
+    font-weight: 620;
+    text-decoration: none;
+    transition: transform var(--dur-slow) var(--spring);
+  }
+
+  .tabbar a:active {
+    transform: scale(0.92);
+  }
+
+  .tabbar svg {
+    box-sizing: content-box;
+    padding: 4px 15px;
+    border-radius: var(--pill);
+    transition:
+      background-color var(--dur) var(--ease),
+      padding var(--dur-slow) var(--spring);
+  }
+
+  .tabbar a[aria-current] {
+    color: var(--on-paper);
+  }
+
+  .tabbar a[aria-current] svg {
+    padding: 4px 19px;
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(30vh);
+  }
+}
+
+@media (max-width: 480px) {
+  .bar-landing .bar-logo span {
+    display: none;
+  }
+}
+
+/* A short window has no room for a big tree and a label. */
+@media (max-height: 700px) and (min-width: 901px) {
+  .stage .tree {
+    --size: min(34vw, 54vh);
+  }
+}

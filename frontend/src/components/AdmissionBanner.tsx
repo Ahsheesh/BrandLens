@@ -24,38 +24,28 @@ export function AdmissionBanner({
   const pct = (x: number | undefined) => (typeof x === "number" ? fmt.percent(x) : "—");
 
   return (
-    <div className={`alert ${admissible ? "alert-ok" : "alert-warn"} admission-banner`}>
-      <div className="admission-headline">
-        <span>
-          <strong>{admissible ? t("dashboard.admission.ok") : t("dashboard.admission.no")}</strong>
-          {admission.status && admission.status !== "admissible" && <code className="badge-inline small">{admission.status}</code>}
-          {runStatus === "partial" && (
-            <span className="badge badge-job-partial badge-inline">{t("dashboard.admission.partial")}</span>
-          )}
-        </span>
-        <span className="small">
-          {t("dashboard.admission.stats", {
-            q: pct(admission.query_coverage),
-            s: pct(admission.sample_completeness),
-            policy: admission.policy_version ?? "—",
-          })}
-        </span>
-      </div>
+    <div className={`alert ${admissible ? "" : "alert-warn"}`}>
+      <p>
+        <b>{admissible ? t("dashboard.admission.ok") : t("dashboard.admission.no")}</b>{" "}
+        {admission.status && admission.status !== "admissible" && <code>{admission.status}</code>}{" "}
+        {runStatus === "partial" && <span className="chip">{t("dashboard.admission.partial")}</span>}
+      </p>
+      <p className="small">
+        {t("dashboard.admission.stats", {
+          q: pct(admission.query_coverage),
+          s: pct(admission.sample_completeness),
+          policy: admission.policy_version ?? "—",
+        })}
+      </p>
       {reasons.length > 0 && (
-        <ul className="admission-reasons" lang="en">
+        <ul className="small" lang="en">
           {reasons.map((r, i) => (
             <li key={i}>{r}</li>
           ))}
         </ul>
       )}
-      {missingProviders.length > 0 && (
-        <p className="admission-missing">
-          {t("dashboard.admission.missingAis", { ais: list(missingProviders.map(labelOf)) })}
-        </p>
-      )}
-      {missingQueries.length > 0 && (
-        <p className="admission-missing">{t.n("dashboard.admission.missingQuestions", missingQueries.length)}</p>
-      )}
+      {missingProviders.length > 0 && <p className="small">{t("dashboard.admission.missingAis", { ais: list(missingProviders.map(labelOf)) })}</p>}
+      {missingQueries.length > 0 && <p className="small">{t.n("dashboard.admission.missingQuestions", missingQueries.length)}</p>}
     </div>
   );
 }

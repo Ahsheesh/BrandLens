@@ -70,6 +70,74 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  screens:
+    name: Screen, accessibility and picture checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # A throwaway practice backend: files in a temporary folder, no database, no keys.
+      DATA_DIR: ${{ github.workspace }}/.ci-data
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.18"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Make practice data and start the backend
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run --no-sync python scripts/run_tracking_loop.py --brand all --providers synthetic
+          uv run --no-sync python scripts/run_tracking_loop.py --brand all --providers synthetic
+          nohup uv run --no-sync uvicorn app.interface.main:app --app-dir src --port 8000 > ../api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:8000/brands > /dev/null && exit 0; sleep 1; done
+          cat ../api.log; exit 1
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          # The saved pictures were drawn on another system, whose fonts render differently, so CI
+          # opens every screen but doesn't compare pictures. Compare them locally: npm run e2e
+          npm run e2e -- --ignore-snapshots
+
+  detector:
+    name: Detector accuracy (private dataset)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.18"
+      - run: uv sync --locked
+      - name: The baseline may only go up
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA" || exit 0  # a new branch has nothing to compare with
+          git cat-file -e "$BASE_SHA:backend/eval/detector_baseline.json" 2>/dev/null || exit 0
+          git show "$BASE_SHA:backend/eval/detector_baseline.json" > "$RUNNER_TEMP/base.json"
+          uv run --no-sync python scripts/detector_gate.py ratchet --old "$RUNNER_TEMP/base.json"
+      # Skips with a notice when the secrets are absent (as on a pull request from a fork). Prints only
+      # counts and rates: the answers are real AI answers and this log is public.
+      - name: Check the detector
+        env:
+          DETECTOR_DATASET_URL: ${{ secrets.DETECTOR_DATASET_URL }}
+          DETECTOR_DATASET_TOKEN: ${{ secrets.DETECTOR_DATASET_TOKEN }}
+        run: uv run --no-sync python scripts/detector_gate.py check
+
   docker:
     name: Docker images build
     runs-on: ubuntu-latest

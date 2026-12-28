@@ -1,33 +1,23 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import "@fontsource-variable/anek-latin/standard.css";
+import "@fontsource-variable/anek-devanagari/wght.css";
+import "@fontsource-variable/newsreader/opsz.css";
+import "@fontsource-variable/geist-mono/wght.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
-import "./styles/components.css";
-import "./styles/dashboard.css";
-import "./styles/pages.css";
-import "./styles/modules.css";
-import "./styles/hub.css";
-import "./styles/brandinfo.css";
-import "./styles/analysis.css";
-import "./styles/sources.css";
-import "./styles/checks.css";
-import "./styles/experiments.css";
-import "./styles/board.css";
-import "./styles/primitives.css";
-import "./styles/campaign.css";
-import "./styles/sheet.css";
-import "./styles/tabbar.css";
-import "./styles/ui.css";
-import "./styles/scale.css";
+import "./styles/controls.css";
+import "./styles/tree.css";
+import "./styles/frame.css";
 import App from "./App.tsx";
-import { LanguageProvider } from "./i18n";
+import { LanguageProvider, loadLanguage, savedLang } from "./i18n";
 import { DetailsProvider } from "./settings/details";
-import { ThemeProvider } from "./settings/theme";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ThemeProvider>
+const root = createRoot(document.getElementById("root")!);
+const show = () =>
+  root.render(
+    <StrictMode>
       <LanguageProvider>
         <DetailsProvider>
           <BrowserRouter>
@@ -35,6 +25,10 @@ createRoot(document.getElementById("root")!).render(
           </BrowserRouter>
         </DetailsProvider>
       </LanguageProvider>
-    </ThemeProvider>
-  </StrictMode>,
-);
+    </StrictMode>,
+  );
+
+// The chosen language's words come before the first paint; without them the page is simply in English.
+const lang = savedLang();
+if (lang === "en") show();
+else void loadLanguage(lang).then(show, show);

@@ -1,14 +1,16 @@
+import { RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
+import type { FormEvent } from "react";
 import { mediaUrl } from "../../api/client";
 import { IMAGE_SIZES } from "../../api/types";
 import type { Asset, ImageFormat, RegenerateImageRequest } from "../../api/types";
 import { useT } from "../../i18n";
 import type { MessageKey } from "../../i18n";
 import { useDetails } from "../../settings/details";
-import { Collapse } from "../ui/Collapse";
-import { FORMAT_LABEL } from "./campaignModel";
+import { Fold } from "../ui/Fold";
+import { FORMAT_LABEL, latestAssetByFormat } from "./campaignModel";
 
-/** Style chips: the value sent as `style` to regenerate-image. */
+/** Looks: the value sent as `style` to regenerate-image. */
 const STYLES: { id: string; key: MessageKey }[] = [
   { id: "warm", key: "board.campaign.image.style.warm" },
   { id: "minimal", key: "board.campaign.image.style.minimal" },
@@ -16,140 +18,135 @@ const STYLES: { id: string; key: MessageKey }[] = [
   { id: "photo", key: "board.campaign.image.style.photo" },
 ];
 
+/** The server's limit for words drawn on a picture. */
+const WORDS_MAX = 48;
+
 export interface ImageStripProps {
   assets: Asset[];
-  /** The image the active channel posts (marked "In use"). */
-  activeAssetId: string | null;
+  /** The picture this post carries. */
+  active: Asset | null;
   channelName: string;
-  /** Shapes this channel posts, most natural first (the first is the default for a new image). */
+  /** Shapes this app posts, most natural first. */
   formats: ImageFormat[];
   busy: boolean;
   disabled: boolean;
+  /** Why the last try failed, in words. */
+  error: string | null;
   onRegenerate: (req: RegenerateImageRequest) => void;
   onUse: (assetId: string) => void;
 }
 
 /**
- * The campaign's images as a compact strip — pick one for this channel — and "New image": a shape,
- * a style chip and an optional prompt tweak. Every request gets a fresh seed, so it's a new take.
- * The overlay text is drawn by our compositor, never by the model (imagegen/compositor.py).
+ * The picture: pick its shape, draw another with one press, or change the words on it. The words are
+ * drawn by our compositor, never by the image model, and go through the claim check.
  */
-export function ImageStrip({ assets, activeAssetId, channelName, formats, busy, disabled, onRegenerate, onUse }: ImageStripProps) {
+export function ImageStrip({ assets, active, channelName, formats, busy, disabled, error, onRegenerate, onUse }: ImageStripProps) {
   const t = useT();
   const { showDetails } = useDetails();
-  const [open, setOpen] = useState(false);
-  const [format, setFormat] = useState<ImageFormat>(formats[0] ?? "square");
+  const [words, setWords] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const [style, setStyle] = useState<string | null>(null);
   const headingId = useId();
-  const formId = useId();
+  const wordsId = useId();
 
   const sorted = [...assets].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
-  const basePrompt = sorted.find((a) => a.format === format)?.prompt ?? sorted[0]?.prompt ?? "";
+  const byFormat = latestAssetByFormat(assets);
+  const shape = active?.format ?? formats[0] ?? "square";
+  const shownWords = words ?? active?.overlay_text ?? "";
 
-  const submit = () => {
+  const draw = (format: ImageFormat) => {
     const req: RegenerateImageRequest = { format, seed: Math.floor(Math.random() * 1_000_000) };
     if (prompt.trim()) req.prompt = prompt.trim();
     if (style) req.style = style;
+    // Unchanged words are left to the server, which keeps them.
+    if (words !== null && words.trim()) req.overlay_text = words.trim();
     onRegenerate(req);
   };
 
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    draw(shape);
+  };
+
   return (
-    <section className="cs-images" aria-labelledby={headingId}>
-      <div className="field-head">
-        <h3 id={headingId} className="cs-subhead">
-          {t("board.campaign.image.title")}
-        </h3>
-        <button
-          type="button"
-          className="btn btn-ghost btn-small"
-          aria-expanded={open}
-          aria-controls={formId}
-          disabled={disabled}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {busy && <span className="cs-spinner" aria-hidden="true" />}
+    <section className="panel" aria-labelledby={headingId}>
+      <div className="panel-head">
+        <h2 id={headingId}>{t("board.campaign.image.title")}</h2>
+        <button type="button" className="btn btn-secondary" disabled={disabled || busy} onClick={() => draw(shape)}>
+          <RefreshCw size={18} aria-hidden="true" />
           {busy ? t("board.campaign.image.working") : t("board.campaign.image.regenerate")}
         </button>
       </div>
 
-      {sorted.length > 0 ? (
-        <ul className="cs-strip">
+      {sorted.length > 1 && (
+        <ul className="thumbs">
           {sorted.map((a) => {
-            const active = a.asset_id === activeAssetId;
-            // Which engine drew it is Analytical-view detail.
-            const label = showDetails
-              ? `${t(FORMAT_LABEL[a.format])} · ${a.provider === "template" ? t("board.campaign.image.template") : a.provider}`
-              : t(FORMAT_LABEL[a.format]);
+            const label = `${t(FORMAT_LABEL[a.format])}${a.overlay_text ? `: ${a.overlay_text}` : ""}${showDetails ? ` (${a.provider}, ${IMAGE_SIZES[a.format].join("×")})` : ""}`;
             return (
               <li key={a.asset_id}>
-                <button
-                  type="button"
-                  className={`cs-thumb${active ? " is-active" : ""}`}
-                  aria-pressed={active}
-                  aria-label={`${t("board.campaign.image.use", { channel: channelName })}: ${label}`}
-                  title={label}
-                  disabled={disabled}
-                  onClick={() => onUse(a.asset_id)}
-                >
-                  <img
-                    src={mediaUrl(a.path, a.created_at)}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    style={{ aspectRatio: `${IMAGE_SIZES[a.format][0]} / ${IMAGE_SIZES[a.format][1]}` }}
-                  />
-                  <span className="cs-thumb-label">{active ? t("board.campaign.image.inUse") : t(FORMAT_LABEL[a.format])}</span>
+                <button type="button" aria-pressed={a.asset_id === active?.asset_id} aria-label={t("board.campaign.image.usePicture", { picture: label, channel: channelName })} title={label} disabled={disabled} onClick={() => onUse(a.asset_id)}>
+                  <img src={mediaUrl(a.path, a.created_at)} alt="" loading="lazy" decoding="async" width={IMAGE_SIZES[a.format][0]} height={IMAGE_SIZES[a.format][1]} />
                 </button>
               </li>
             );
           })}
         </ul>
-      ) : (
-        <p className="muted small">{t("board.campaign.image.none")}</p>
       )}
 
-      <Collapse open={open} id={formId}>
-        <fieldset className="cs-regen field-group" disabled={disabled || busy || !open}>
-          <legend className="sr-only">{t("board.campaign.image.regenerate")}</legend>
-          <div className="field-pair">
-            <label className="field">
-              {t("board.campaign.image.format")}
-              <select value={format} onChange={(e) => setFormat(e.target.value as ImageFormat)}>
-                {formats.map((f) => (
-                  <option key={f} value={f}>
-                    {showDetails ? `${t(FORMAT_LABEL[f])} · ${IMAGE_SIZES[f].join("×")}` : t(FORMAT_LABEL[f])}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              {t("board.campaign.image.prompt")}
-              <input value={prompt} placeholder={basePrompt || t("board.campaign.image.promptPlaceholder")} onChange={(e) => setPrompt(e.target.value)} />
-            </label>
-          </div>
-          <div className="chip-row" role="group" aria-label={t("board.campaign.image.style")}>
+      {formats.length > 1 && (
+        <div className="pick" role="group" aria-label={t("board.campaign.image.format")}>
+          {formats.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={shape === f}
+              disabled={disabled || busy}
+              onClick={() => {
+                const have = byFormat.get(f);
+                if (have) onUse(have.asset_id);
+                else draw(f);
+              }}
+            >
+              {t(FORMAT_LABEL[f])}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={submit} className="field">
+        <span className="field-top">
+          <label htmlFor={wordsId}>{t("board.campaign.image.words")}</label>
+          <span className="count num">{t("board.campaign.editor.count", { n: shownWords.length, limit: WORDS_MAX })}</span>
+        </span>
+        <span className="name-form is-flat">
+          <input id={wordsId} maxLength={WORDS_MAX} value={shownWords} disabled={disabled} aria-invalid={error ? true : undefined} onChange={(e) => setWords(e.target.value)} />
+          <button type="submit" className="btn btn-secondary" disabled={disabled || busy || words === null || !words.trim()}>
+            {t("board.campaign.image.putWords")}
+          </button>
+        </span>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+
+      <Fold small title={t("board.campaign.image.look")}>
+        <label className="field">
+          <span className="field-label">{t("board.campaign.image.prompt")}</span>
+          <input value={prompt} disabled={disabled} placeholder={t("board.campaign.image.promptPlaceholder")} onChange={(e) => setPrompt(e.target.value)} />
+        </label>
+        <div className="panel">
+          <div className="pick" role="group" aria-label={t("board.campaign.image.style")}>
             {STYLES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`rec-filter${style === s.id ? " is-active" : ""}`}
-                aria-pressed={style === s.id}
-                onClick={() => setStyle((cur) => (cur === s.id ? null : s.id))}
-              >
+              <button key={s.id} type="button" aria-pressed={style === s.id} disabled={disabled} onClick={() => setStyle((cur) => (cur === s.id ? null : s.id))}>
                 {t(s.key)}
               </button>
             ))}
           </div>
-          <p className="field-hint">{t("board.campaign.image.note")}</p>
-          <div>
-            <button type="button" className="btn btn-secondary btn-small" onClick={submit}>
-              {busy && <span className="cs-spinner" aria-hidden="true" />}
-              {busy ? t("board.campaign.image.working") : t("board.campaign.image.go", { format: t(FORMAT_LABEL[format]) })}
-            </button>
-          </div>
-        </fieldset>
-      </Collapse>
+          <p className="small">{t("board.campaign.image.note")}</p>
+        </div>
+      </Fold>
     </section>
   );
 }

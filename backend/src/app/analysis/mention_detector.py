@@ -125,6 +125,42 @@ def is_passing_mention(text: str, start: int, end: int) -> bool:
     return _is_passing_mention(text, start, end)
 
 
+# The no-break and narrow spaces AI answers put inside names.
+_SPACES = ("\u00a0", "\u202f", "\u2007", "\u2009")
+_ASCII_WORD = re.compile(r"[A-Za-z0-9]+")
+# Letters that IGNORECASE matches to an ASCII letter although `str.lower` doesn't turn them into it.
+_ODD_CASE = ("\u0130", "\u0131", "\u017f")
+
+
+@lru_cache(maxsize=4096)
+def _needle(alias: str) -> str:
+    """Plain text that every match of a name contains, once both are `_fold`ed: the whole name,
+    or its longest English-letter word. "" (which every text contains) when there is neither, or
+    the name is matched loosely."""
+    if has_devanagari(alias):
+        return ""
+    plain = _plain_spaces(alias)
+    return plain.lower() if plain.isascii() else max(_ASCII_WORD.findall(alias), key=len, default="").lower()
+
+
+@lru_cache(maxsize=1024)
+def _fold(text: str) -> str | None:
+    """`text` as `_needle` is searched in it, or None where that shortcut isn't safe."""
+    return None if any(c in text for c in _ODD_CASE) else _plain_spaces(text.lower())
+
+
+def _plain_spaces(text: str) -> str:
+    for space in _SPACES:
+        text = text.replace(space, " ")
+    return text
+
+
+def may_name(text: str, names: tuple[str, ...]) -> bool:
+    """False only when none of `names` can be found in `text`. Much cheaper than looking."""
+    folded = _fold(text)
+    return folded is None or any(_needle(n) in folded for n in names)
+
+
 def _matches(text: str, alias_table: tuple[EntityAlias, ...]) -> list[tuple[int, int, str, str]]:
     """Every non-shadowed alias match as (start, end, entity_id, entity_kind), in alias-table
     order so ties stay deterministic.
@@ -134,11 +170,16 @@ def _matches(text: str, alias_table: tuple[EntityAlias, ...]) -> list[tuple[int,
     aliased "Nova" is not credited for "Nova Cafe" when "Nova Cafe" is a tracked competitor.
     """
     matches: list[tuple[int, int, str, str]] = []
+    folded = _fold(text)
     for entry in alias_table:
         for alias in entry.aliases:
             if not alias:
                 continue
-            for match in _pattern(alias, entry.match_rule).finditer(text):
+            pattern = _pattern(alias, entry.match_rule)
+            # Speed only: scanning with the pattern is slow, and most names aren't in most texts.
+            if folded is not None and _needle(alias) not in folded:
+                continue
+            for match in pattern.finditer(text):
                 matches.append((match.start(), match.end(), entry.entity_id, entry.entity_kind))
 
     def _shadowed(m: tuple[int, int, str, str]) -> bool:

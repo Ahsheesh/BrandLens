@@ -1,28 +1,36 @@
-import { useCallback, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { getWebsite, startWebsiteCheck } from "../../api/client";
-import type { CheckSummary, WebsiteCheck, WebsiteFinding, WebsiteStatus } from "../../api/types";
 import { useAsync } from "../../api/useAsync";
 import { CheckCard, CheckChooser } from "../../components/checks/CheckCard";
 import { useCheckJob } from "../../components/checks/useCheckJob";
 import { ModuleShell } from "../../components/module/ModuleShell";
 import { SiteCodePanel } from "../../components/website/SiteCodePanel";
-import { grouped, sentence } from "../../components/website/websiteModel";
-import { T, useFormat, useT } from "../../i18n";
+import { SiteResult } from "../../components/website/SiteResult";
+import { SiteWall } from "../../components/website/SiteWall";
+import { headline, readAddress, seen, sorted } from "../../components/website/websiteModel";
+import { useFormat, useT } from "../../i18n";
+import { brandPath } from "../../shell/paths";
+import { PageLoading } from "../PageState";
 import { useBrandData } from "./BrandContext";
+import "../../styles/website.css";
 
-const TONE: Record<WebsiteStatus, string> = { ok: "badge-ok", problem: "badge-job-failed", warning: "badge-warn", info: "badge-muted", unknown: "badge-muted" };
-
-/** The website check: may AI crawlers read the shop's own site, and are its details there to be read?
- * Plus code to paste in, built from the confirmed facts. ?check=<id> picks an older check. */
+/** Can AI read the shop's own site, and what to change. It asks no AI. ?check=<id> picks an older check. */
 export function WebsitePage() {
   const t = useT();
+  const fmt = useFormat();
   const { brandKey } = useBrandData();
   const [params, setParams] = useSearchParams();
   const checkId = params.get("check");
   const [version, setVersion] = useState(0);
   const state = useAsync(() => getWebsite(brandKey, checkId), [brandKey, checkId, version]);
-  const data = state.status === "ready" ? state.data : null;
+  const [data, setData] = useState(state.status === "ready" ? state.data : null);
+  // The last answer stays on screen while a newer one loads, so nothing jumps.
+  if (state.status === "ready" && state.data !== data) setData(state.data);
+  const check = data?.check ?? null;
+  const rows = useMemo(() => seen(check?.findings ?? []), [check]);
+  const head = check && headline(check);
+  const toFix = check ? sorted(check.findings).toFix.length : 0;
 
   const onDone = useCallback(() => {
     setParams(new URLSearchParams(), { replace: true });
@@ -30,117 +38,43 @@ export function WebsitePage() {
   }, [setParams]);
 
   return (
-    <ModuleShell id="gaps" sub={{ title: t("website.title"), blurb: t("website.blurb") }}>
-      {state.status === "loading" && <p className="status">{t("website.loading")}</p>}
+    <ModuleShell
+      section="fixes"
+      title={!head ? t("website.title") : head === "fix" ? t.n("website.head.fix", toFix, { n: fmt.number(toFix) }) : t(`website.head.${head}`)}
+      blurb={check ? (check.data_origin === "synthetic" ? t("website.note.practice") : undefined) : t("website.blurb")}
+      actions={
+        check && (
+          <>
+            {check.data_origin === "synthetic" ? <span className="chip chip-practice">{t("app.chip.practice")}</span> : <span className="chip">{hostOf(check.final_url)}</span>}
+            {data && data.checks.length > 1 ? (
+              <CheckChooser
+                label={t("website.check.choose")}
+                value={check.check_id}
+                checks={data.checks.map((c) => ({ ...c, name: t(c.data_origin === "synthetic" ? "app.chip.practice" : "website.check.yours") }))}
+                onChange={(id) => setParams({ check: id })}
+              />
+            ) : (
+              <span className="small">{t("website.check.when", { date: fmt.date(check.created_at) })}</span>
+            )}
+          </>
+        )
+      }
+      wall={<SiteWall rows={rows} read={!!check} />}
+    >
+      {!data && state.status === "loading" && <PageLoading words={t("website.loading")} />}
       {state.status === "error" && (
-        <div className="alert alert-error" role="alert">
+        <p className="alert alert-error" role="alert">
           {t("website.loadError")}
-        </div>
+        </p>
       )}
       {data && (
         <>
-          <RunCard brandKey={brandKey} lastUrl={data.last_url} onDone={onDone} />
-          {data.check && <CheckView check={data.check} checks={data.checks} onPick={(id) => setParams({ check: id }, { replace: true })} />}
+          {check && <SiteResult key={check.check_id} brandKey={brandKey} check={check} code={data.code} />}
+          <Read brandKey={brandKey} lastUrl={data.last_url} again={!!check} onDone={onDone} />
           <SiteCodePanel brandKey={brandKey} code={data.code} />
-          <p className="muted small source-foot">{t("website.foot")}</p>
         </>
       )}
     </ModuleShell>
-  );
-}
-
-function RunCard({ brandKey, lastUrl, onDone }: { brandKey: string; lastUrl: string | null; onDone(): void }) {
-  const t = useT();
-  const [url, setUrl] = useState(lastUrl ?? "");
-  const check = useCheckJob(brandKey, "website_check", onDone);
-  return (
-    <CheckCard check={check} runningText={t("website.run.running")} titleId="site-run-title">
-      <h2 id="site-run-title">{t("website.run.title")}</h2>
-      <p className="muted">{t("website.run.intro")}</p>
-      <form
-        className="site-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (url.trim()) check.start(() => startWebsiteCheck(brandKey, url.trim()));
-        }}
-      >
-        <label className="field">
-          {t("website.run.url")}
-          <input type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="www.example.com" value={url} onChange={(e) => setUrl(e.target.value)} />
-        </label>
-        <button type="submit" className="btn btn-primary" disabled={check.busy || !url.trim()}>
-          {t("website.run.start")}
-        </button>
-        <button type="button" className="btn btn-secondary" disabled={check.busy} onClick={() => check.start(() => startWebsiteCheck(brandKey))}>
-          {t("website.run.practice")}
-        </button>
-      </form>
-    </CheckCard>
-  );
-}
-
-function CheckView({ check, checks, onPick }: { check: WebsiteCheck; checks: CheckSummary[]; onPick(id: string): void }) {
-  const t = useT();
-  const fmt = useFormat();
-  const practice = check.data_origin === "synthetic";
-  const { access, details } = grouped(check.findings);
-  const problems = check.findings.filter((f) => f.status === "problem").length;
-
-  return (
-    <>
-      <div className="source-meta">
-        <span className={`badge ${practice ? "badge-synthetic" : "badge-live"}`}>{practice ? t("pages.origin.synthetic") : hostOf(check.final_url)}</span>
-        <span>{t("website.check.when", { date: fmt.date(check.created_at) })}</span>
-        <CheckChooser
-          label={t("website.check.choose")}
-          value={check.check_id}
-          checks={checks.map((c) => ({ ...c, name: c.data_origin === "synthetic" ? t("pages.origin.synthetic") : t("website.title") }))}
-          onChange={onPick}
-        />
-      </div>
-      {practice && (
-        <div className="alert alert-synthetic" role="note">
-          {t("website.note.practice")}
-        </div>
-      )}
-      <p className="source-lead">
-        {problems === 0 ? t("website.lead.none") : <T k={problems === 1 ? "website.lead.problems_one" : "website.lead.problems_other"} vars={{ n: fmt.number(problems) }} />}
-      </p>
-
-      <div className="site-groups">
-        <Findings title={t("website.group.access")} findings={access} />
-        <Findings title={t("website.group.details")} findings={details} />
-      </div>
-
-      <section className="card table-scroll" aria-labelledby="site-crawlers-title">
-        <h2 id="site-crawlers-title">{t("website.crawlers.title")}</h2>
-        <table className="table">
-          <thead>
-            <tr>
-              <th scope="col">{t("website.crawlers.name")}</th>
-              <th scope="col">{t("website.crawlers.owner")}</th>
-              <th scope="col">{t("website.crawlers.purpose")}</th>
-              <th scope="col">{t("website.crawlers.access")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {check.crawlers.map((c) => (
-              <tr key={c.token}>
-                <th scope="row">{c.token}</th>
-                <td>{c.owner}</td>
-                <td>{t(`website.purpose.${c.purpose}`)}</td>
-                <td>{t(c.allowed === null ? "website.crawlers.unknown" : c.allowed ? "website.crawlers.yes" : "website.crawlers.no")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <p className="muted small site-pages">
-        {t("website.pages.title")}: {check.pages.map((p) => p.url).join(", ")}
-      </p>
-      <p className="muted small">{t("website.limits")}</p>
-    </>
   );
 }
 
@@ -152,27 +86,84 @@ function hostOf(url: string): string {
   }
 }
 
-const STATUS_KEY = {
-  ok: "website.status.ok",
-  problem: "website.status.problem",
-  warning: "website.status.warning",
-  info: "website.status.info",
-  unknown: "website.status.unknown",
-} as const;
-
-function Findings({ title, findings }: { title: string; findings: WebsiteFinding[] }) {
+/** The address field, and what to do without a website. */
+function Read({ brandKey, lastUrl, again, onDone }: { brandKey: string; lastUrl: string | null; again: boolean; onDone(): void }) {
   const t = useT();
+  const [typed, setTyped] = useState(lastUrl ?? "");
+  // A fault is told once the field is left or sent, not while the address is half typed.
+  const [judged, setJudged] = useState(false);
+  const [none, setNone] = useState(false);
+  const check = useCheckJob(brandKey, "website_check", onDone);
+  const address = readAddress(typed);
+  const problem = "problem" in address ? address.problem : null;
+  const fault = judged ? problem : null;
+  const without = none || fault === "social" || fault === "listing";
+
   return (
-    <section className="card">
-      <h2>{title}</h2>
-      <ul className="site-findings">
-        {findings.map((f) => (
-          <li key={f.check}>
-            <span className={`badge ${TONE[f.status]}`}>{t(STATUS_KEY[f.status])}</span>
-            <span>{sentence(f, t)}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <CheckCard check={check} runningText={t("website.run.running")} titleId="site-run-title">
+      <form
+        className="site-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setJudged(true);
+          if (problem === "empty") document.getElementById("site-url")?.focus();
+          if ("url" in address) check.start(() => startWebsiteCheck(brandKey, address.url));
+        }}
+      >
+        <h2>
+          <label htmlFor="site-url" id="site-run-title">
+            {t("website.address.label")}
+          </label>
+        </h2>
+        <div className="name-form is-flat">
+          <input
+            id="site-url"
+            type="text"
+            inputMode="url"
+            autoComplete="url"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={t("website.address.placeholder")}
+            value={typed}
+            aria-invalid={!!fault}
+            aria-describedby="site-url-note"
+            onChange={(e) => {
+              setTyped(e.target.value);
+              setJudged(false);
+            }}
+            onBlur={() => setJudged(problem !== "empty")}
+          />
+          <button type="submit" className="btn btn-primary" disabled={check.busy}>
+            {t(again ? "website.address.again" : "website.address.read")}
+          </button>
+        </div>
+        <p id="site-url-note" className={fault ? "field-error" : "small"} aria-live="polite">
+          {fault ? t(`website.address.${fault}`) : "host" in address ? t("website.address.willOpen", { host: address.host }) : ""}
+        </p>
+      </form>
+      <div className="check-buttons">
+        <button type="button" className="btn btn-secondary" aria-expanded={without} onClick={() => setNone((v) => !v)}>
+          {t("website.none.ask")}
+        </button>
+        <button type="button" className="btn btn-ghost" disabled={check.busy} onClick={() => check.start(() => startWebsiteCheck(brandKey))}>
+          {t("website.address.practice")}
+        </button>
+      </div>
+      {without && (
+        <div className="site-none">
+          <h3>{t("website.none.title")}</h3>
+          <p>{t("website.none.body")}</p>
+          <div className="check-buttons">
+            <Link to={brandPath(brandKey, "sources")} className="btn btn-secondary">
+              {t("website.none.sources")}
+            </Link>
+            <Link to={brandPath(brandKey, "fixes")} className="btn btn-ghost">
+              {t("website.none.fixes")}
+            </Link>
+          </div>
+        </div>
+      )}
+    </CheckCard>
   );
 }

@@ -50,6 +50,21 @@ wins over the computed backoff. Other errors are not retried.
 Adapters must put keys only in request headers, never in the URL. httpx includes the URL in `HTTPStatusError`
 messages, and those messages reach job progress, the API and the UI.
 
+Every request to a hosted model goes through `app/collection/trace.py` (`traced_query`, `record`) into the request log
+with its purpose (`run`, `campaign_copy`, `campaign_image`, `source_check`, `language_check`, `translation`,
+`setup_check`, `limit_check`).
+
+**Tracing** (`app/tracing.py`, optional `tracing` extra) is apart from that log. With `TRACING_ENDPOINT` unset, every
+function does nothing. Set, spans go by OTLP/HTTP to `<address>/v1/traces`: `run`, `run.recover`, `collect`,
+`ai.request` (made from each request-log record), `check.source` / `check.language` / `check.website`, `analysis.*`,
+`recommendation` and `store`. The rules:
+
+- Spans go around `app/analysis/`, never inside it.
+- Only the attributes in `tracing._ALLOWED` are sent, and text values only when they are short identifiers.
+- A failure is a short code. No error text, traceback or event is recorded.
+- No automatic instrumentation of web requests: it records full addresses.
+- A tracing failure never fails a run, and daily limits are counted from the request log only.
+
 ## 2. Brands — `app/brands/registry.py`
 
 ```python
@@ -236,10 +251,12 @@ confidence / effort`. `delta_composite` (the v1 simulation) is kept as a legacy 
 
 | method | path                                              | result                                           |
 |--------|---------------------------------------------------|--------------------------------------------------|
-| GET    | `/health`                                         | `{"status":"ok"}`                                |
+| GET    | `/health`                                         | `{status, storage: "postgresql"\|"files", admin_locked}`; 503 with `status: "error"` when storage can't be used |
 | GET    | `/providers`                                      | `ProviderInfo[]` (never keys)                    |
 | GET    | `/brands`                                         | `BrandSummary[]` = `[{brand_key, brand, has_data, is_pilot, question_count: int|null}]` |
 | POST   | `/brands`                                         | create brand (spec above) → 201 BrandSummary; 422 on invalid |
+| DELETE | `/brands/{key}`                                   | removes the business, its data and job records. 403 for a sample brand, 409 while a job for it is queued or running |
+| POST   | `/brands/{key}/campaigns/{id}/regenerate-image`   | `{format, prompt?, style?, seed?, overlay_text?}` → `Campaign`. `overlay_text` (≤48) replaces the words on the picture; blank keeps them; 422 naming an unsupported claim |
 | GET    | `/brands/{key}/snapshots/latest`                  | Snapshot without `raw_observations`; 404 if none |
 | GET    | `/brands/{key}/snapshots`                         | Snapshot[] oldest first, without `raw_observations` |
 | GET    | `/brands/{key}/snapshots/{run_id}/observations`   | `raw_observations[]` + `entities`                |
@@ -281,11 +298,13 @@ Cancelling a queued job drops it. Cancelling a running job is cooperative: the r
 during collection (interrupting a retry wait) and saves nothing. Once collection has finished, a late cancel is
 ignored and the run completes. Skip requests (§4) are cooperative in the same way. A job's cancel/skip requests are
 discarded when it finishes, and only the 100 most recent finished jobs are kept.
-The frontend's Run panel re-attaches to a brand's active job via `GET /jobs?brand_key=`.
+The frontend's check screens re-attach to a brand's active job via `GET /jobs?brand_key=`.
 
-`GET /brands/{key}/runs` is a hidden alias of `/brands/{key}/snapshots` that the frontend client still uses.
+`GET /brands/{key}/runs` is a hidden alias of `/brands/{key}/snapshots`. The frontend uses `/snapshots`.
 
 A `Job` has a `kind`: `analysis`, `campaign`, `source_check`, `language_check` or `website_check`.
+
+All routes: a body over 5 MB gets 413. A 422 for a malformed request lists `{type, loc, msg}` and never repeats what was sent.
 
 Metrics v2 routes: `GET /brands/{key}/compare?from=&to=` (matched comparison of two runs), `GET /brands/{key}/impact`
 (impact ledger with evaluations and calibrated

@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from app import paths
+from app import paths, tracing
 from app.analysis.gap_detector import detect_gaps
 from app.analysis.mention_detector import detect_mentions
 from app.analysis.scorer import DEFAULT_BOOTSTRAP_SEED, score
@@ -367,7 +367,8 @@ def _collect_provider(
                     except Exception as exc:  # noqa: BLE001 - recording is best-effort
                         progress.note(f"{label} · could not save this answer for replay ({type(exc).__name__})")
 
-                mentions = detect_mentions(result.payload, alias_table)
+                with tracing.span("analysis.mentions", {"provider.id": provider_id}):
+                    mentions = detect_mentions(result.payload, alias_table)
                 raw = {
                     "observation_id": observation_id,
                     "query_id": query_id,
@@ -395,6 +396,13 @@ def _collect_provider(
                 )
     run.report(state="done", note=None)
     return records
+
+
+def _traced_collect(provider_id: str, **kwargs) -> list[tuple[dict, Observation]]:
+    with tracing.span("collect", {"provider.id": provider_id}) as span:
+        records = _collect_provider(provider_id, **kwargs)
+        span.set({"count.answers": len(records)})
+        return records
 
 
 def reference_mde(brand: BrandConfig, metrics_v2: dict, run_id: str) -> dict:
@@ -441,6 +449,7 @@ class _Plan:
     confirmed_facts: dict | None = None  # what Truth Check compares the answers with
 
 
+@tracing.traced("run")
 def run_pipeline(
     brand_key: str,
     *,
@@ -525,7 +534,7 @@ def run_pipeline(
         with ThreadPoolExecutor(max_workers=len(provider_ids)) as pool:
             futures = [
                 pool.submit(
-                    _collect_provider,
+                    tracing.carry(_traced_collect),
                     pid,
                     run_id=plan.run_id,
                     brand=brand,
@@ -566,6 +575,7 @@ def run_pipeline(
     return _score_and_store(brand, plan, collected, usage=usage, completed_at=completed_at, progress=progress)
 
 
+@tracing.traced("run.recover")
 def finish_interrupted_run(brand_key: str, run_id: str) -> dict | None:
     """Score and store a run whose process died (or whose scoring failed) from its journalled
     answers. Nothing is asked again: what was not collected counts as missing, so the run is
@@ -622,16 +632,19 @@ def _score_and_store(
     competitor_ids = brand.competitor_ids()
     detection_config = DetectionConfig()
     progress.note("Scoring answers…")
-    analysis_result = score(
-        observations, SELF_ENTITY_ID, competitor_ids,
-        n_bootstrap=_BOOTSTRAP_ITERATIONS, rng=random.Random(_BOOTSTRAP_SEED),
-    )
-    metrics_v2 = compute_for_answers(raw_observations, brand.alias_table(), competitor_ids, run_id=run_id)
-    fact_checks = (
-        check_run(unscored_raws, confirmed_facts, brand.alias_table(), confirmed_facts["category"], by_name_only=True)
-        if confirmed_facts else []
-    )
-    gaps = detect_gaps(observations, SELF_ENTITY_ID, competitor_ids, detection_config, fact_checks=fact_checks)
+    with tracing.span("analysis.score", {"run.id": run_id, "count.answers": len(observations)}):
+        analysis_result = score(
+            observations, SELF_ENTITY_ID, competitor_ids,
+            n_bootstrap=_BOOTSTRAP_ITERATIONS, rng=random.Random(_BOOTSTRAP_SEED),
+        )
+        metrics_v2 = compute_for_answers(raw_observations, brand.alias_table(), competitor_ids, run_id=run_id)
+    with tracing.span("analysis.gaps", {"run.id": run_id}) as gap_span:
+        fact_checks = (
+            check_run(unscored_raws, confirmed_facts, brand.alias_table(), confirmed_facts["category"], by_name_only=True)
+            if confirmed_facts else []
+        )
+        gaps = detect_gaps(observations, SELF_ENTITY_ID, competitor_ids, detection_config, fact_checks=fact_checks)
+        gap_span.set({"count.gaps": len(gaps)})
     # A drafting failure must not lose a collected run, and must not pass for "nothing to
     # recommend" either: the snapshot records it (recommendation_status / _error).
     recommendation_status, recommendation_error = "ok", None
@@ -640,11 +653,13 @@ def _score_and_store(
     mde_reference = reference_mde(brand, metrics_v2, run_id)
     uptake_priors = impact_ledger.current_priors(brand.brand_key)
     try:
-        drafted = recommend_detailed(
-            gaps, observations, SELF_ENTITY_ID, competitor_ids, entity_names=brand.entity_names(),
-            metrics_v2=metrics_v2, mde=mde_reference["value"], detection_config=detection_config,
-            priors=uptake_priors,
-        )
+        with tracing.span("recommendation", {"run.id": run_id}) as recommendation_span:
+            drafted = recommend_detailed(
+                gaps, observations, SELF_ENTITY_ID, competitor_ids, entity_names=brand.entity_names(),
+                metrics_v2=metrics_v2, mde=mde_reference["value"], detection_config=detection_config,
+                priors=uptake_priors,
+            )
+            recommendation_span.set({"count.recommendations": len(drafted.passed)})
         recommendations, recommendations_total = list(drafted.passed), drafted.total
     except Exception as exc:  # noqa: BLE001 - never throw away a collected run over drafting
         recommendation_status, recommendation_error = "failed", recommendation_error_summary(exc)
@@ -693,7 +708,8 @@ def _score_and_store(
     snapshot["code_sha"] = code_sha()  # which code produced these numbers (None outside a git checkout)
     # Who the AI named, per tracked entity — scored (unprompted) answers only (PRD §10.1).
     snapshot["mention_summary"] = mention_summary(observations, brand.entity_names())
-    store.append_snapshot(snapshot)
+    with tracing.span("store", {"run.id": run_id}):
+        store.append_snapshot(snapshot)
     journal.discard(brand.brand_key, run_id)
     progress.note(f"Saved run {snapshot['run_id']} ({snapshot['status']})")
     try:

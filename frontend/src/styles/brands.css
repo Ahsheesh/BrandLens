@@ -1,0 +1,300 @@
+/* Every business (pages/brands): yours on the grass, and under them the three samples, which have the screen to
+   themselves. */
+
+.yours {
+  display: grid;
+  gap: clamp(24px, 3vw, 44px);
+  padding: 144px var(--edge) clamp(40px, 6vw, 88px);
+}
+
+.yours > .page-titles {
+  padding: 0 calc(var(--gutter) - var(--edge));
+}
+
+.yours > .page-titles h1 {
+  font-size: var(--fs-display);
+  line-height: 1.04;
+  color: var(--on-paper);
+}
+
+.plant-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--edge);
+}
+
+.plant-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  flex: 1 1 360px;
+  min-width: 0;
+  max-width: 560px;
+  min-height: 540px;
+  padding: 26px;
+  border-radius: var(--round-sheet);
+  color: var(--on-paper);
+  isolation: isolate;
+  animation: rise var(--dur-slow) var(--ease) backwards;
+}
+
+/* The crown steps back behind the name. */
+.plant-card > .portrait {
+  z-index: -1;
+}
+
+.plant-card:not(.add-card) > .portrait {
+  mask-image: linear-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 21%, var(--ink) 42%);
+}
+
+.plant-card header {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 4px 44px 0 6px;
+}
+
+.plant-card h3 {
+  font-family: var(--title);
+  font-size: clamp(28px, 2.7vw, 44px);
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: var(--tight);
+  line-height: 0.96;
+  overflow-wrap: anywhere;
+}
+
+.plant-card h3 a {
+  text-decoration: none;
+}
+
+/* The whole card is the link. */
+.plant-card h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--round-sheet);
+}
+
+.plant-card h3 a:focus-visible {
+  outline: none;
+}
+
+.plant-card:has(h3 a:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.plant-card .label {
+  grid-row: 3;
+  justify-self: stretch;
+  width: auto;
+  max-width: none;
+  padding: 0 44px 0 6px;
+}
+
+.label .label-ahead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  font-weight: 560;
+  line-height: 1.25;
+}
+
+.plant-go {
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  color: var(--text-h);
+  transition: transform var(--dur-slow) var(--spring);
+}
+
+.plant-delete {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  right: 16px;
+}
+
+@media (hover: hover) {
+  .plant-card:hover .plant-go {
+    transform: translateX(5px);
+  }
+
+  .plant-delete:hover {
+    background: var(--paper-fill-2);
+  }
+}
+
+/* The place for the next one takes what room is left: words on top, the tree under them. */
+.add-card {
+  container-type: inline-size;
+  flex: 3 1 400px;
+  grid-template-rows: auto;
+  max-width: none;
+  padding: 0;
+  background: var(--paper);
+  box-shadow: var(--cast-far);
+}
+
+.add-card > .portrait {
+  inset: 252px 0 0;
+}
+
+.add-words {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.add-card .add-words {
+  padding: 30px;
+}
+
+.add-card h2 {
+  font-size: clamp(28px, 2.7vw, 44px);
+  letter-spacing: var(--tight);
+}
+
+.add-words .page-blurb {
+  max-width: 28em;
+}
+
+.add-words .name-form {
+  margin-top: 12px;
+}
+
+/* Wide enough for the words on the left and the tree on the right. */
+@container (min-width: 700px) {
+  .add-card > .portrait {
+    inset: 0 0 0 48%;
+  }
+
+  .add-card .add-words {
+    align-content: end;
+    width: 52%;
+    min-height: 540px;
+  }
+}
+
+/* None yet: the question has the wall to itself. */
+.first {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 120px var(--gutter) 60px;
+}
+
+.first > .portrait {
+  inset: 0 0 0 46%;
+}
+
+.first .add-words {
+  gap: 22px;
+  width: min(100%, 47vw);
+}
+
+.first h1 {
+  font-size: clamp(52px, 7.6vw, 136px);
+  line-height: 0.88;
+}
+
+.first .name-form {
+  width: min(100%, 560px);
+}
+
+/* ---- the samples: three tall posters, side by side ---- */
+.samples {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 22px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 92px var(--edge) var(--edge);
+  border-radius: var(--round-sheet) var(--round-sheet) 0 0;
+  background: var(--sheet);
+  color: var(--text);
+}
+
+.samples > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 40px;
+  padding: 0 calc(var(--gutter) - var(--edge));
+}
+
+.samples h2 {
+  font-size: var(--fs-page);
+  color: var(--text-h);
+}
+
+.posters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--edge);
+}
+
+.posters .plant-card {
+  max-width: none;
+}
+
+.posters .plant-card:nth-child(2) {
+  animation-delay: var(--stagger);
+}
+
+.posters .plant-card:nth-child(3) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+
+@media (max-width: 900px) {
+  .yours {
+    padding-top: 92px;
+  }
+
+  .samples {
+    min-height: 0;
+    padding-top: 32px;
+  }
+
+  .first {
+    align-content: start;
+    min-height: 92svh;
+    padding-top: 92px;
+  }
+
+  .first .add-words {
+    gap: 16px;
+    width: auto;
+  }
+
+  .first > .portrait {
+    inset: 44% 0 0;
+  }
+
+  .posters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plant-card {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .posters .plant-card {
+    min-height: min(76svh, 640px);
+  }
+}
+
+@media (max-width: 480px) {
+  .plant-card {
+    min-height: 500px;
+    padding: 20px;
+  }
+}

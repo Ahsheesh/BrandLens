@@ -1,5 +1,7 @@
+import { X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { useT } from "../i18n";
 import { prefersReducedMotion } from "../settings/motion";
 import { dragOffset, shouldDismissSheet } from "./sheetDrag";
 
@@ -8,9 +10,9 @@ const CLOSE_FALLBACK_MS = 320;
 
 /**
  * Modal surface for the whole app: a native <dialog> opened with showModal(), so the page behind
- * is inert and Escape closes it. On phones (sheet.css, ≤640px) it is a bottom sheet that slides up,
- * with a grab handle you can pull down (or flick) to dismiss; on wider screens it is a centred
- * dialog. It is mounted only while open: on unmount focus goes back to whatever opened it (or to
+ * is inert and Escape closes it. On phones (sheet.css, ≤640px) it is a drawer that slides up, with
+ * a grab handle you can pull down (or flick) to dismiss; on wider screens it is a panel from the
+ * right. It is mounted only while open: on unmount focus goes back to whatever opened it (or to
  * `fallbackFocus` when that element has since left the page).
  *
  * `onClose` is the "dismiss" path (Escape, backdrop tap, pull-down, or `close` from children); the
@@ -34,6 +36,7 @@ export function Sheet({
   describedBy?: string;
   fallbackFocus?: () => HTMLElement | null;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [opener] = useState(() => (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null));
@@ -104,7 +107,7 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className={`sheet card${wide ? " sheet-wide" : ""}${className ? ` ${className}` : ""}`}
+      className={`sheet${wide ? " sheet-wide" : ""}${className ? ` ${className}` : ""}`}
       aria-labelledby={titleId}
       aria-describedby={describedBy}
       data-closing={closing ? "" : undefined}
@@ -135,6 +138,10 @@ export function Sheet({
           {title}
         </h2>
         {typeof children === "function" ? children(close) : children}
+        {/* Last in the tab order, so opening a form doesn't put focus on the way out. */}
+        <button type="button" className="icon-btn sheet-close" aria-label={t("brandinfo.accounts.close")} onClick={close}>
+          <X size={18} aria-hidden="true" />
+        </button>
       </div>
     </dialog>
   );

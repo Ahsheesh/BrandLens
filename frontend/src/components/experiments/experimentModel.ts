@@ -143,3 +143,13 @@ export function unpinnedPublishes(markers: PublishMarker[], entries: ImpactEntry
   const pinned = new Set(entries.filter((e) => !e.closed_at).map((e) => e.campaign_id));
   return markers.filter((m) => !pinned.has(m.campaignId));
 }
+
+/** The symmetric axis of the result picture, in score points: wide enough for every range and the
+ * smallest change that would show, rounded up to the next ten. */
+export function plotReach(values: (number | null | undefined)[]): number {
+  const widest = Math.max(0, ...values.map((v) => Math.abs(v ?? 0)));
+  return Math.max(10, Math.ceil(widest / 10) * 10);
+}
+
+/** Where a value sits on that axis, in percent. */
+export const plotAt = (value: number, reach: number): number => 50 + (Math.max(-reach, Math.min(reach, value)) / reach) * 50;

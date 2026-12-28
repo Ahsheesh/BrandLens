@@ -1,37 +1,38 @@
-/* Sheet (components/Sheet.tsx): the one modal surface. A centred dialog on wide screens, a
-   bottom sheet with a grab handle on phones. Native <dialog> + showModal, so ::backdrop works. */
+/* Small shared parts: the sheet (components/Sheet.tsx), tips, the toast, empty places and the notes
+   above a score. */
 
+/* A panel from the right on a laptop, a drawer on a phone. Native <dialog> + showModal. */
 .sheet {
-  /* .card sets position: relative, which would pin the modal to the top of the document rather
-     than the viewport once the page is scrolled. */
   position: fixed;
-  width: min(460px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
+  inset: 0 0 0 auto;
+  width: min(460px, calc(100vw - var(--space-6)));
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
   padding: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--surface-solid);
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-pop);
   color: var(--text);
-  animation: sheet-pop var(--dur-med) var(--ease-out);
-}
-
-/* Beats `section > .card` (components.css), which would pin it near the top. */
-.sheet.card {
-  margin: auto;
+  animation: sheet-in var(--dur-slow) var(--ease);
 }
 
 .sheet-wide {
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - var(--space-6)));
 }
 
 .sheet::backdrop {
-  background: color-mix(in srgb, black 50%, transparent);
-  backdrop-filter: blur(2px);
-  animation: fade var(--dur-med) var(--ease-out);
+  background: var(--scrim);
+  animation: sheet-fade-in var(--dur-med) var(--ease);
 }
 
 .sheet[data-closing] {
-  animation: sheet-pop-out var(--dur) var(--ease) forwards;
+  animation: sheet-out var(--dur) var(--ease-in-out) forwards;
 }
 
 .sheet[data-closing]::backdrop {
@@ -43,6 +44,7 @@
 }
 
 .sheet-body {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -51,9 +53,11 @@
 
 .sheet-title {
   margin: 0;
-  font-family: var(--display);
-  word-spacing: normal;
-  font-size: var(--fs-lg);
+  padding-right: calc(var(--hit) + var(--space-2));
+  min-height: var(--hit);
+  align-content: center;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-xl);
   color: var(--text-h);
 }
 
@@ -127,17 +131,33 @@
   }
 }
 
-@keyframes sheet-pop {
+.sheet-close {
+  position: absolute;
+  top: var(--space-5);
+  right: var(--space-4);
+  width: var(--hit);
+  height: var(--hit);
+}
+
+.sheet-actions .btn {
+  min-width: 112px;
+}
+
+@keyframes sheet-in {
   from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateX(100%);
   }
 }
 
-@keyframes sheet-pop-out {
+@keyframes sheet-out {
   to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sheet-fade-in {
+  from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
   }
 }
 
@@ -147,22 +167,20 @@
   }
 }
 
-/* ---------- phones: bottom sheet ---------- */
+/* ---------- phones: a drawer ---------- */
 
 @media (max-width: 640px) {
   .sheet,
   .sheet-wide {
+    inset: auto 0 0;
     width: 100%;
-    max-width: none;
+    height: auto;
     max-height: calc(100dvh - 56px - env(safe-area-inset-top));
     margin: auto 0 0;
-    border-bottom: 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    animation: sheet-up var(--dur-med) var(--ease-out);
-  }
-
-  .sheet.card {
-    margin: auto 0 0;
+    animation: sheet-up var(--dur-slow) var(--ease);
   }
 
   .sheet[data-closing] {
@@ -174,7 +192,7 @@
   }
 
   .sheet:not([data-dragging]) {
-    transition: transform var(--dur-med) var(--ease-out);
+    transition: transform var(--dur-med) var(--ease);
   }
 
   .sheet-grab {
@@ -183,8 +201,8 @@
     z-index: 1;
     display: flex;
     justify-content: center;
-    padding: 10px 0 6px;
-    background: var(--surface-solid);
+    padding: var(--space-3) 0 var(--space-2);
+    background: var(--popover);
     cursor: grab;
     touch-action: none;
   }
@@ -197,7 +215,12 @@
   }
 
   .sheet-body {
-    padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+    padding: var(--space-1) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+  }
+
+  .sheet-close {
+    top: 0;
+    right: var(--space-3);
   }
 
   .sheet-actions .btn {
@@ -222,7 +245,323 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sheet,
-  .sheet::backdrop {
+  .sheet::backdrop,
+  .sheet[data-closing] {
     animation: none;
   }
+}
+
+/* ---------- tip ---------- */
+
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  margin-left: var(--space-2);
+  vertical-align: middle;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.info-tip-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: 700 var(--fs-2xs) / 1 var(--sans);
+  cursor: help;
+}
+
+.info-tip-btn::before {
+  content: "";
+  position: absolute;
+  inset: -13px;
+  border-radius: 50%;
+}
+
+.info-tip.is-open .info-tip-btn {
+  border-color: var(--text-h);
+  color: var(--text-h);
+}
+
+/* Closed, the words take no room (or they would widen a narrow page) but stay readable aloud. */
+.info-tip-text {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.info-tip-btn:focus-visible + .info-tip-text,
+.info-tip.is-open .info-tip-text {
+  left: 50%;
+  bottom: calc(100% + var(--space-3));
+  z-index: 30;
+  width: max-content;
+  max-width: min(280px, 100vw - var(--space-6));
+  height: auto;
+  clip-path: none;
+  white-space: normal;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--popover);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font: 400 var(--fs-sm) / 1.5 var(--sans);
+  text-align: left;
+  transform: translate(-50%, 0);
+  translate: var(--tip-shift, 0px) 0;
+  animation: tip-in var(--dur) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .info-tip:hover .info-tip-text {
+    left: 50%;
+    bottom: calc(100% + var(--space-3));
+    z-index: 30;
+    width: max-content;
+    max-width: min(280px, 100vw - var(--space-6));
+    height: auto;
+    clip-path: none;
+    white-space: normal;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--popover);
+    box-shadow: var(--shadow-pop);
+    color: var(--text);
+    font: 400 var(--fs-sm) / 1.5 var(--sans);
+    text-align: left;
+    transform: translate(-50%, 0);
+    translate: var(--tip-shift, 0px) 0;
+    animation: tip-in var(--dur) var(--ease);
+  }
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+}
+
+/* ---------- toast (shell.css lifts it above the phone's tab bar) ---------- */
+
+.toast-region {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.tst {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 480px;
+  min-height: var(--hit);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--popover);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-h);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  touch-action: none;
+  translate: var(--swipe, 0px) 0;
+  animation: tst-in var(--dur-med) var(--ease);
+}
+
+.tst:not(.has-action) {
+  padding-right: var(--space-5);
+}
+
+@keyframes tst-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* ---------- an empty or broken place ---------- */
+
+.blank {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-7) var(--space-6);
+}
+
+.blank-ring {
+  display: grid;
+  width: 132px;
+  height: 132px;
+}
+
+.blank-ring > * {
+  grid-area: 1 / 1;
+  place-self: center;
+}
+
+.blank-ring svg.blank-arcs {
+  width: 100%;
+  height: 100%;
+}
+
+.blank-arcs path {
+  fill: none;
+  stroke: var(--dial-base);
+  stroke-width: 16;
+}
+
+.blank-arcs path.is-open {
+  stroke: none;
+  fill: none;
+}
+
+.blank-arcs path.is-slot {
+  stroke: var(--heat-2);
+  stroke-dasharray: 3 3;
+}
+
+.blank-mid {
+  color: var(--muted);
+}
+
+.blank:not(.is-compact) .blank-mid > svg {
+  width: 40px;
+  height: 40px;
+}
+
+.blank.is-error .blank-mid {
+  color: var(--err);
+}
+
+.blank-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.blank-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  color: var(--text-h);
+}
+
+h1.blank-title {
+  font-size: var(--fs-2xl);
+}
+
+.blank-body {
+  margin: 0;
+  max-width: 48ch;
+  color: var(--muted);
+}
+
+.blank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.blank.is-compact {
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+}
+
+.blank.is-compact .blank-ring {
+  width: 56px;
+  height: 56px;
+}
+
+.blank.is-compact .blank-title {
+  font-size: var(--fs-md);
+}
+
+@media (max-width: 480px) {
+  .blank:not(.is-compact) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-5);
+  }
+
+  .blank:not(.is-compact) .blank-ring {
+    width: 96px;
+    height: 96px;
+  }
+}
+
+/* ---------- notes above a score: one line each, the rest folded ---------- */
+
+.notes {
+  margin-bottom: var(--space-5);
+  font-size: var(--fs-sm);
+}
+
+.notes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.note > svg {
+  flex: none;
+  margin-top: calc((var(--hit) - 16px) / 2);
+  color: var(--faint);
+}
+
+.note p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--hit);
+  margin: 0;
+  color: var(--text);
+}
+
+.note .link-arrow,
+.notes-more {
+  font-size: var(--fs-sm);
+}
+
+.notes-more {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

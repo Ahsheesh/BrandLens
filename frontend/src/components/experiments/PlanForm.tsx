@@ -1,10 +1,20 @@
-import { useEffect, useId, useState } from "react";
+import { ArrowRightLeft } from "lucide-react";
+import { motion } from "motion/react";
+import { useEffect, useId, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { ApiError, planExperiment, startExperiment } from "../../api/client";
 import type { ExperimentPlan, ExperimentRequest, ExperimentSurface } from "../../api/types";
-import { T, useFormat, useT } from "../../i18n";
+import { asQuestion } from "../../brand/describe";
+import { useFormat, useT } from "../../i18n";
 import type { MessageKey } from "../../i18n";
 import { Details } from "../../settings/details";
+import { useReducedMotion } from "../../settings/motion";
+import { PageLoading } from "../../pages/PageState";
+import { ModuleShell } from "../module/ModuleShell";
 import { MIN_COMPARISON, MIN_TARGETS } from "./experimentModel";
+import type { StepId } from "./experimentModel";
+import { TestLine } from "./TestLine";
+import { TestWall } from "./TestWall";
 import { useFixTitle } from "./useFixTitle";
 
 const CHECKS = [2, 3, 4, 5, 6];
@@ -22,9 +32,8 @@ function errorKey(err: unknown): MessageKey {
 }
 
 /**
- * Plans the test of one suggestion: which questions it should help, how many checks before and
- * after, and the smallest change that would show. The backend works out the plan again after every
- * choice, so what is shown is exactly what gets locked.
+ * Plans the test of one fix: the timeline is the form, and each question goes on one of two sides.
+ * The backend works out the plan again after every choice, so what is shown is exactly what gets locked.
  */
 export function PlanForm({
   brandKey,
@@ -44,6 +53,7 @@ export function PlanForm({
   const t = useT();
   const fmt = useFormat();
   const id = useId();
+  const still = useReducedMotion();
   const fixTitle = useFixTitle(entities);
   const [choices, setChoices] = useState<ExperimentRequest>({ surface, recommendation_id: recommendationId });
   const [plan, setPlan] = useState<ExperimentPlan | null>(null);
@@ -69,11 +79,19 @@ export function PlanForm({
     };
   }, [brandKey, choices]);
 
+  // What is chosen now; the plan on screen is still the last valid one when the new choice isn't.
+  const targets = useMemo(() => new Set(choices.targets ?? plan?.targets), [choices.targets, plan]);
+
   const change = (patch: Partial<ExperimentRequest>) => {
     setBusy("plan");
     setChoices((c) => ({ ...c, ...patch }));
   };
 
+  const cancel = (
+    <button type="button" className="btn btn-ghost btn-big" onClick={onCancel}>
+      {t("experiments.plan.cancel")}
+    </button>
+  );
   const failed = error !== null && (
     <div className="alert alert-warn" role="alert">
       {t(errorKey(error))}
@@ -87,21 +105,14 @@ export function PlanForm({
   );
   if (!plan)
     return (
-      <section className="card exp-plan" aria-busy={busy !== null}>
-        <p className="eyebrow">{t("experiments.plan.eyebrow")}</p>
-        {failed || <p className="status">{t("experiments.plan.loading")}</p>}
-        <button type="button" className="link-quiet" onClick={onCancel}>
-          {t("experiments.plan.cancel")}
-        </button>
-      </section>
+      <ModuleShell section="fixes" title={t("experiments.title")} blurb={t("experiments.blurb")}>
+        {failed || <PageLoading words={t("experiments.plan.loading")} />}
+        <div className="check-buttons">{cancel}</div>
+      </ModuleShell>
     );
 
-  // What is ticked now; the plan on screen is still the last valid one when the new choice isn't.
-  const targets = new Set(choices.targets ?? plan.targets);
   const baseline = choices.baseline_checks ?? plan.baseline_checks;
   const mde = plan.planned_mde;
-  // A mark on nearly every question tells nobody anything.
-  const markGap = plan.questions.filter((q) => q.in_gap).length <= plan.questions.length / 2;
   const toggle = (key: string) => {
     const next = new Set(targets);
     if (!next.delete(key)) next.add(key);
@@ -119,8 +130,8 @@ export function PlanForm({
   }
 
   const pick = (label: MessageKey, value: number, options: number[], text: (n: number) => string, set: (n: number) => void) => (
-    <label className="run-field">
-      <span className="eyebrow">{t(label)}</span>
+    <label>
+      <span className="sr-only">{t(label)}</span>
       <select value={value} onChange={(e) => set(Number(e.target.value))}>
         {options.map((n) => (
           <option key={n} value={n}>
@@ -131,67 +142,82 @@ export function PlanForm({
     </label>
   );
   const days = (n: number) => t.n("experiments.plan.waitDays", n, { n: fmt.number(n) });
+  const looks = (n: number) => t("experiments.plan.looks", { n: fmt.number(n) });
+  const step = (id: StepId, detail: ReactNode) => ({ id, detail, state: "todo" as const });
 
   return (
-    <section className="card exp-plan" aria-labelledby={`${id}-title`}>
-      <p className="eyebrow">{t("experiments.plan.eyebrow")}</p>
-      <h2 id={`${id}-title`}>{fixTitle(plan)}</h2>
-      <p className="exp-lead">{t("experiments.plan.doFixLater", { n: fmt.number(baseline) })}</p>
-      {!plan.live && (
-        <div className="alert alert-synthetic" role="note">
-          {t("experiments.plan.practice")}
-        </div>
-      )}
-
-      <div className="run-grid exp-choices">
-        {pick("experiments.plan.before", baseline, CHECKS, (n) => fmt.number(n), (n) => change({ baseline_checks: n }))}
-        {pick("experiments.plan.wait", choices.wait_days ?? plan.wait_days, WAITS, (n) => (n ? days(n) : t("experiments.plan.waitNone")), (n) => change({ wait_days: n }))}
-        {pick("experiments.plan.after", choices.followup_checks ?? plan.followup_checks, CHECKS, (n) => fmt.number(n), (n) => change({ followup_checks: n }))}
-        {surface === "web" &&
-          pick("experiments.plan.every", choices.check_every_days ?? plan.check_every_days, EVERY, days, (n) => change({ check_every_days: n }))}
-      </div>
-      <p className="muted small">{t("experiments.plan.waitHint")}</p>
-
-      <fieldset className="exp-questions">
-        <legend>{t("experiments.plan.questions")}</legend>
-        <p className="muted small">{t("experiments.plan.questionsHint", { targets: MIN_TARGETS, comparison: MIN_COMPARISON })}</p>
-        <ul>
-          {plan.questions.map((q) => (
-            <li key={q.key}>
-              <label>
-                <input type="checkbox" checked={targets.has(q.key)} onChange={() => toggle(q.key)} />
-                <span lang="en">{q.text}</span>
-                {markGap && q.in_gap && <span className="badge badge-muted">{t("experiments.plan.inGap")}</span>}
-              </label>
-            </li>
-          ))}
-        </ul>
-        <p className="small" role="status">
-          {t("experiments.plan.count", { targets: fmt.number(targets.size), comparison: fmt.number(plan.questions.length - targets.size) })}
-        </p>
-      </fieldset>
-
-      {failed || (
-        <div className="exp-mde" aria-live="polite" aria-busy={busy === "plan"}>
+    <ModuleShell
+      section="fixes"
+      title={t("experiments.plan.notYet")}
+      blurb={fixTitle(plan)}
+      wall={<TestWall questions={plan.questions} targets={targets} />}
+      actions={!plan.live && <span className="chip chip-practice">{t("app.chip.practice")}</span>}
+    >
+      <section className="panel" aria-label={t("experiments.plan.new")}>
+        <TestLine
+          steps={[
+            step("before", pick("experiments.plan.before", baseline, CHECKS, looks, (n) => change({ baseline_checks: n }))),
+            step("fix", t("experiments.step.you")),
+            step("wait", pick("experiments.plan.wait", choices.wait_days ?? plan.wait_days, WAITS, (n) => (n ? days(n) : t("experiments.plan.waitNone")), (n) => change({ wait_days: n }))),
+            step("after", pick("experiments.plan.after", choices.followup_checks ?? plan.followup_checks, CHECKS, looks, (n) => change({ followup_checks: n }))),
+            step("result", ""),
+          ]}
+        />
+        <p>{t("experiments.plan.waitHint")}</p>
+        {surface === "web" && (
           <p>
-            {mde.value === null ? t("experiments.plan.mdeUnknown") : <T k="experiments.plan.mde" vars={{ n: fmt.number(mde.value, 1) }} />}
-            {mde.method === "within_check" && <> {t("experiments.plan.mdeOneCheck")}</>}
+            {t("experiments.plan.every")} {pick("experiments.plan.every", choices.check_every_days ?? plan.check_every_days, EVERY, days, (n) => change({ check_every_days: n }))}
           </p>
-          <p className="muted small">
-            {plan.live && <>{t.n("experiments.plan.requests", plan.requests, { n: fmt.number(plan.requests) })} </>}
-            {t("experiments.plan.locked")}
-          </p>
-        </div>
-      )}
+        )}
+      </section>
 
-      <div className="exp-actions">
-        <button type="button" className="btn btn-primary" onClick={start} disabled={busy !== null || error !== null}>
-          {t(busy === "start" ? "experiments.plan.starting" : busy === "plan" ? "experiments.plan.updating" : "experiments.plan.start")}
-        </button>
-        <button type="button" className="link-quiet" onClick={onCancel}>
-          {t("experiments.plan.cancel")}
-        </button>
-      </div>
-    </section>
+      <section className="panel" aria-labelledby={`${id}-why`}>
+        <h2 id={`${id}-why`}>{t("experiments.why")}</h2>
+        <div className="test-sides">
+          {([true, false] as const).map((target) => {
+            const side = plan.questions.filter((q) => targets.has(q.key) === target);
+            return (
+              <div key={String(target)}>
+                <h3>
+                  {t(target ? "experiments.questions.targets" : "experiments.questions.comparison")} <span className="num">{fmt.number(side.length)}</span>
+                </h3>
+                <p className="small">{t("experiments.plan.atLeast", { n: fmt.number(target ? MIN_TARGETS : MIN_COMPARISON) })}</p>
+                <ul className="rows">
+                  {side.map((q) => (
+                    <motion.li key={q.key} layout={!still} layoutId={still ? undefined : `${id}-${q.key}`}>
+                      <button type="button" className={`row${target ? "" : " is-watched"}`} onClick={() => toggle(q.key)} aria-label={t(target ? "experiments.plan.toWatch" : "experiments.plan.toFix", { question: asQuestion(q.text) })}>
+                        <span>{asQuestion(q.text)}</span>
+                        <ArrowRightLeft size={16} aria-hidden="true" />
+                      </button>
+                    </motion.li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="panel">
+        {failed || (
+          <div className="test-size" aria-live="polite" aria-busy={busy === "plan"}>
+            <p>
+              <b>{mde.value === null ? t("experiments.plan.mdeUnknown") : t("experiments.plan.smallest", { n: fmt.number(mde.value, 1) })}</b>
+            </p>
+            <p>
+              {mde.method === "within_check" && <>{t("experiments.plan.mdeOneCheck")} </>}
+              {plan.live && <>{t.n("experiments.plan.requests", plan.requests, { n: fmt.number(plan.requests) })} </>}
+              {t("experiments.plan.locked")}
+            </p>
+          </div>
+        )}
+        <div className="check-buttons">
+          <button type="button" className="btn btn-primary btn-big" onClick={start} disabled={busy !== null || error !== null}>
+            {t(busy === "start" ? "experiments.plan.starting" : busy === "plan" ? "experiments.plan.updating" : "experiments.plan.start")}
+          </button>
+          {cancel}
+        </div>
+      </section>
+    </ModuleShell>
   );
 }

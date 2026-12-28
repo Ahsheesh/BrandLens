@@ -12,12 +12,14 @@ from dataclasses import asdict
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from app import paths
+from app import db, paths
 from app.brands import registry as brands_registry
 from app.collection import registry as provider_registry
+from app.interface.limits import BodyLimit
 from app.interface.jobs import JobManager, JobNotRunning, UnknownProvider
 from app.interface.schemas import (
     AccountChoiceOut,
@@ -214,12 +216,20 @@ def parse_cors_origin_regex(raw: str | None) -> str | None:
 
 
 
+@app.exception_handler(RequestValidationError)
+def _invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """FastAPI's 422 without the `input` it echoes, which may be a token or a password."""
+    errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
 @app.exception_handler(paths.DamagedFileError)
 def _damaged_file(_request: Request, exc: RuntimeError) -> JSONResponse:
     """A saved file is unreadable, so the change was refused instead of overwriting the file."""
     return JSONResponse(status_code=500, content={"detail": str(exc)})
 
 
+app.add_middleware(BodyLimit)  # added first, so CORS headers go on its refusals too
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_CORS_ORIGINS + parse_cors_origins(os.environ.get("CORS_ORIGINS")),
@@ -334,10 +344,17 @@ ADMIN_HEADER_DOC = "Must equal the server's ADMIN_TOKEN (when one is set)"
 
 
 @app.get("/health", tags=["meta"], response_model=HealthResponse)
-def health() -> dict[str, Any]:
-    """`admin_locked`: an ADMIN_TOKEN is set, so actions that cost money or destroy data need the
+def health(response: Response) -> dict[str, Any]:
+    """503 with `status: "error"` when storage can't be used. `admin_locked`: an ADMIN_TOKEN is set, so actions that cost money or destroy data need the
     X-Admin-Token header (the UI asks for it up front instead of after a 401)."""
-    return {"status": "ok", "admin_locked": _admin_token() is not None}
+    works = db.works() if db.enabled() else paths.writable()
+    if not works:
+        response.status_code = 503
+    return {
+        "status": "ok" if works else "error",
+        "storage": "postgresql" if db.enabled() else "files",
+        "admin_locked": _admin_token() is not None,
+    }
 
 
 @app.get("/providers/usage", tags=["providers"], response_model=list[ProviderUsageOut])
@@ -434,9 +451,11 @@ def delete_brand(
     brand_key: str, x_admin_token: str | None = Header(default=None, description=ADMIN_HEADER_DOC)
 ) -> dict[str, Any]:
     """Delete a user-created brand and all its stored runs/snapshots (and any saved custom
-    question list). The built-in sample brands can't be deleted (403). Needs the admin token
-    when one is set."""
+    question list). The built-in sample brands can't be deleted (403), nor one with a check or
+    draft still going (409). Needs the admin token when one is set."""
     _require_admin(x_admin_token)
+    if jobs.busy(brand_key):
+        raise HTTPException(status_code=409, detail="Something is still running for this business. Stop it or let it finish first.")
     try:
         brands_registry.delete_brand(brand_key)
     except brands_registry.PilotBrandDeleteError as exc:
@@ -447,6 +466,7 @@ def delete_brand(
         if brand_key not in store.brand_keys_with_data():
             raise HTTPException(status_code=404, detail=f"Unknown brand '{brand_key}'") from None
         store.delete_brand_data(brand_key)
+    jobs.forget(brand_key)
     return {"brand_key": brand_key, "deleted": True}
 
 
@@ -1675,7 +1695,8 @@ def regenerate_image(
     with _campaign_errors():
         return asdict(
             _campaigns().regenerate_image(
-                brand_key, campaign_id, format=body.format, prompt=body.prompt, style=body.style, seed=body.seed
+                brand_key, campaign_id, format=body.format, prompt=body.prompt, style=body.style, seed=body.seed,
+                overlay_text=body.overlay_text,
             )
         )
 

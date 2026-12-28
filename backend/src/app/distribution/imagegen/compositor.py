@@ -6,8 +6,8 @@ scene and this module adds, per format:
 * a cover-crop to `IMAGE_SIZES[format]` (exact pixel size),
 * a soft dark scrim behind the text zone for contrast on any background,
 * the headline (`overlay_text`), auto-sized and word-wrapped inside safe margins, with a faint
-  shadow; the brand name underneath with a short accent bar,
-* a small monogram tag in the top corner.
+  shadow; a hairline and the brand name underneath,
+* a small monogram in a ring in the top corner.
 
 Layouts: square / portrait / gbp put the text block at the bottom; story keeps it in the lower
 third but above the ~340 px strip Instagram/WhatsApp cover with their reply UI (and the monogram
@@ -31,7 +31,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, features
 
-from app.distribution.imagegen.palette import brand_palette
+from app.distribution.imagegen.palette import Palette, brand_palette
 from app.distribution.types import IMAGE_SIZES, ImageFormat
 
 FONT_DIR = Path(__file__).resolve().parent / "fonts"
@@ -199,14 +199,6 @@ def _draw_words(draw: ImageDraw.ImageDraw, x: float, baseline: float, words: lis
         x += font.getlength(w) + space
 
 
-def _draw_tracked(draw: ImageDraw.ImageDraw, x: float, baseline: float, text: str, font, tracking: float, fill) -> float:
-    """Letter-spaced label; only for Latin text (per-character drawing would break shaping)."""
-    for ch in text:
-        draw.text((x, baseline), ch, font=font, fill=fill, anchor="ls")
-        x += font.getlength(ch) + tracking
-    return x
-
-
 # --- image helpers -------------------------------------------------------------------------------
 
 
@@ -240,6 +232,18 @@ def _initials(brand_name: str) -> str:
         return _clusters(words[0])[0]
     letters = [w[0] for w in words if w[0].isalnum()][:2]
     return "".join(letters).upper() or brand_name[:1].upper()
+
+
+def draw_monogram(img: Image.Image, at: tuple[float, float], dia: int, brand_name: str, pal: Palette) -> None:
+    """The brand's initials in a thin ring, `dia` pixels wide, with its top left corner `at`."""
+    ss = 4
+    ring = Image.new("RGBA", (dia * ss, dia * ss), (0, 0, 0, 0))
+    ImageDraw.Draw(ring).ellipse((ss, ss, dia * ss - ss, dia * ss - ss), fill=(*pal.shade, 120), outline=(*pal.words, 255), width=round(ss * max(2, dia * 0.033)))
+    x, y = int(at[0]), int(at[1])
+    img.alpha_composite(ring.resize((dia, dia), Image.Resampling.LANCZOS), (x, y))
+    ini = _initials(brand_name)
+    font = label_fonts(ini).for_word(ini, round(dia * (0.38 if len(ini) > 1 else 0.46)))
+    ImageDraw.Draw(img).text((x + dia / 2, y + dia / 2), ini, font=font, fill=(*pal.words, 255), anchor="mm")
 
 
 # --- layout per format ---------------------------------------------------------------------------
@@ -303,27 +307,24 @@ def compose(
     x0, top, x1, bottom = lay.box
     max_w = x1 - x0
 
-    bar_h = max(6, round(w * 0.008))
-    bar_w = round(w * 0.085)
-    gap = round(w * 0.028)
-    brand_size = round(w * (0.03 if fmt != "landscape" else 0.024))
+    hair = max(2, round(w * 0.0018))
+    gap = round(w * 0.03)
+    brand_size = round(w * (0.032 if fmt != "landscape" else 0.024))
     brand_fonts = label_fonts(brand_name)
-    brand_block = (gap + brand_size * (1.5 if has_devanagari(brand_name) else 1.15)) if show_brand_line else 0
+    brand_block = (gap * 1.7 + hair + brand_size * (1.5 if has_devanagari(brand_name) else 1.15)) if show_brand_line else 0
 
     fitted = fit_text(
         headline,
         headline_fonts(headline),
         max_w,
-        max_h=(bottom - top) - bar_h - gap - brand_block,
+        max_h=(bottom - top) - brand_block,
         max_lines=lay.max_lines,
         hi=round(w * lay.headline_hi),
         lo=round(w * lay.headline_lo),
     )
-    block_h = bar_h + gap + fitted.height + brand_block
+    block_h = fitted.height + brand_block
     y = bottom - block_h if lay.anchor_bottom else top + ((bottom - top) - block_h) / 2
 
-    d.rectangle((x0, y, x0 + bar_w, y + bar_h), fill=(*pal.accent, 255))
-    y += bar_h + gap
     deva = has_devanagari(headline)
     first_baseline = fitted.size * (0.98 if deva else 0.9)
     for i, words in enumerate(fitted.lines):
@@ -332,29 +333,17 @@ def compose(
 
     if show_brand_line:
         y += gap
+        d.rectangle((x0, y, x1, y + hair), fill=(*WHITE, 70))
+        y += hair + gap * 0.7
         baseline = y + brand_size * (1.1 if has_devanagari(brand_name) else 0.9)
-        if brand_name.isascii():
-            font = _font(SANS_BOLD, brand_size)
-            _draw_tracked(d, x0, baseline, brand_name.upper(), font, brand_size * 0.14, (*WHITE, 215))
-        else:
-            _draw_words(d, x0, baseline, brand_name.split(), brand_fonts, brand_size, (*WHITE, 215))
+        _draw_words(d, x0, baseline, brand_name.split(), brand_fonts, brand_size, (*pal.words, 255))
 
-    # 3) monogram tag
-    tx, ty = lay.tag_xy
-    dia = round(w * (0.075 if fmt != "landscape" else 0.058))
-    ss = 4
-    badge = Image.new("RGBA", (dia * ss, dia * ss), (0, 0, 0, 0))
-    ImageDraw.Draw(badge).ellipse((0, 0, dia * ss - 1, dia * ss - 1), fill=(*pal.accent, 255))
-    badge = badge.resize((dia, dia), Image.Resampling.LANCZOS)
-    txt.alpha_composite(badge, (int(tx), int(ty)))
-    ini = _initials(brand_name)
-    ini_size = round(dia * (0.4 if len(ini) > 1 else 0.48))
-    ini_font = label_fonts(ini).for_word(ini, ini_size)
-    d.text((tx + dia / 2, ty + dia / 2), ini, font=ini_font, fill=(*WHITE, 255), anchor="mm")
+    # 3) the monogram, in a ring
+    draw_monogram(txt, lay.tag_xy, round(w * (0.08 if fmt != "landscape" else 0.06)), brand_name, pal)
 
     # 4) shadow + composite
-    shadow_alpha = txt.getchannel("A").filter(ImageFilter.GaussianBlur(radius=max(2, w * 0.006)))
-    shadow_alpha = shadow_alpha.point(lambda v: v * 45 // 100)
+    shadow_alpha = txt.getchannel("A").filter(ImageFilter.GaussianBlur(radius=max(2, w * 0.012)))
+    shadow_alpha = shadow_alpha.point(lambda v: v * 34 // 100)
     shadow = Image.new("RGBA", size, (0, 0, 0, 0))
     shadow.putalpha(shadow_alpha)
     out = img.convert("RGBA")

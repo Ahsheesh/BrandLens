@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { Pencil } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { ApiError, updateBrand } from "../../api/client";
 import type { BrandProfile, UpdateBrandRequest } from "../../api/types";
 import { useT } from "../../i18n";
@@ -107,13 +109,13 @@ function sameSet(a: string[], b: string[], norm: (s: string) => string): boolean
 const normCompetitor = (s: string) => slug(s) || s.toLowerCase();
 const normAlias = (s: string) => s.toLowerCase();
 
-function Chips({ items }: { items: string[] }) {
+function Chips({ items, tone = "" }: { items: string[]; tone?: string }) {
   const t = useT();
   if (items.length === 0) return <span className="muted">{t("common.none")}</span>;
   return (
-    <ul className="bi-chips">
+    <ul className="chips">
       {items.map((item) => (
-        <li key={item} className="bi-chip">
+        <li key={item} className={`chip ${tone}`}>
           {item}
         </li>
       ))}
@@ -121,30 +123,10 @@ function Chips({ items }: { items: string[] }) {
   );
 }
 
-// Long-form fields (customer needs, target audience) read poorly as pills — full sentences don't
-// fit a tag shape. Instead: one item per line, a small leading number, generous line-height and a
-// hairline divider between rows.
-function LongList({ items }: { items: string[] }) {
-  const t = useT();
-  if (items.length === 0) return <span className="muted">{t("common.none")}</span>;
-  return (
-    <ol className="bi-longlist">
-      {items.map((item, i) => (
-        <li key={item} className="bi-longlist-item">
-          <span className="bi-longlist-marker" aria-hidden="true">
-            {i + 1}
-          </span>
-          <span className="bi-longlist-text">{item}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /**
- * The brand's saved profile: a read-only glass card for everyone, plus an inline edit form for
+ * The brand's saved profile: read-only lines for everyone, plus an inline edit form for
  * non-pilot brands (PUT /brands/{key}). Handles `profile === null` (backend up but this brand has
- * no profile, or the request failed) by showing a small notice instead of the card.
+ * no profile, or the request failed) with a small notice.
  */
 export function ProfilePanel() {
   const t = useT();
@@ -167,9 +149,9 @@ export function ProfilePanel() {
 
   if (!profile) {
     return (
-      <div className="alert alert-warn" role="status">
+      <p className="alert alert-warn" role="status">
         {t("brandinfo.profile.unavailable")}
-      </div>
+      </p>
     );
   }
 
@@ -235,7 +217,7 @@ export function ProfilePanel() {
       <div key={f.id} className="field">
         <label htmlFor={inputId}>
           {t(f.label)}
-          {!f.required && <span className="pg-optional"> {t("pages.add.optional")}</span>}
+          {!f.required && <span className="optional"> {t("pages.add.optional")}</span>}
         </label>
         <input
           id={inputId}
@@ -263,95 +245,58 @@ export function ProfilePanel() {
 
   if (editing && values) {
     return (
-      <form className="form bi-edit-form" ref={formRef} onSubmit={submit} noValidate>
+      <form className="form" ref={formRef} onSubmit={submit} noValidate>
         <div className="form-grid">{FIELDS.map(renderField)}</div>
         {warnComparability && (
-          <div className="alert alert-warn" role="alert">
+          <p className="alert alert-warn" role="alert">
             {t("brandinfo.edit.comparabilityWarning")}
-          </div>
+          </p>
         )}
         {serverError && (
-          <div className="alert alert-error" role="alert">
+          <p className="alert alert-error" role="alert">
             {serverError}
-          </div>
+          </p>
         )}
         <div className="form-actions">
-          <button type="button" className="btn btn-ghost" onClick={cancelEdit} disabled={busy}>
-            {t("common.cancel")}
-          </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? t("common.saving") : t("common.save")}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={cancelEdit} disabled={busy}>
+            {t("common.cancel")}
           </button>
         </div>
       </form>
     );
   }
 
+  const rows: [MessageKey, ReactNode][] = [
+    ["pages.add.name.label", <span key="name" className="you">{profile.brand}</span>],
+    ["pages.add.category.label", profile.category || <span key="none" className="muted">{t("common.none")}</span>],
+    ["pages.add.cities.label", <Chips key="cities" items={profile.cities} />],
+    ["pages.add.competitors.label", <Chips key="competitors" items={profile.competitors} tone="chip-rival" />],
+    ["pages.add.aliases.label", <Chips key="aliases" items={profile.aliases} />],
+    ["pages.add.audiences.label", <Chips key="audiences" items={profile.audiences} />],
+    ["pages.add.jobs.label", <Chips key="jobs_to_be_done" items={profile.jobs_to_be_done} />],
+  ];
+
   return (
-    <div className="bi-profile">
-      <div className="bi-profile-head">
-        {profile.is_pilot ? (
-          <span className="badge badge-muted bi-pilot-badge">{t("brandinfo.profile.pilotBadge")}</span>
-        ) : (
-          <span />
-        )}
-        {!profile.is_pilot && (
-          <button type="button" className="btn btn-secondary btn-small" onClick={startEdit}>
-            {t("brandinfo.profile.edit")}
-          </button>
-        )}
-      </div>
-      <section className="bi-section">
-        <h3 className="bi-section-title">{t("brandinfo.profile.section.identity")}</h3>
-        <dl className="bi-fact-grid">
-          <div className="bi-fact">
-            <dt>{t("pages.add.name.label")}</dt>
-            <dd>{profile.brand}</dd>
+    <>
+      <dl className="pairs">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{t(label)}</dt>
+            <dd>{value}</dd>
           </div>
-          <div className="bi-fact">
-            <dt>{t("pages.add.category.label")}</dt>
-            <dd>{profile.category || <span className="muted">{t("common.none")}</span>}</dd>
-          </div>
-          <div className="bi-fact">
-            <dt>{t("pages.add.cities.label")}</dt>
-            <dd>
-              <Chips items={profile.cities} />
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="bi-section">
-        <h3 className="bi-section-title">{t("brandinfo.profile.section.competition")}</h3>
-        <dl className="bi-fact-grid">
-          <div className="bi-fact">
-            <dt>{t("pages.add.competitors.label")}</dt>
-            <dd>
-              <Chips items={profile.competitors} />
-            </dd>
-          </div>
-          <div className="bi-fact">
-            <dt>{t("pages.add.aliases.label")}</dt>
-            <dd>
-              <Chips items={profile.aliases} />
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="bi-section">
-        <h3 className="bi-section-title">{t("brandinfo.profile.section.customers")}</h3>
-        <div className="bi-longlist-group">
-          <div className="bi-longlist-block">
-            <h4 className="bi-longlist-label">{t("pages.add.audiences.label")}</h4>
-            <LongList items={profile.audiences} />
-          </div>
-          <div className="bi-longlist-block">
-            <h4 className="bi-longlist-label">{t("pages.add.jobs.label")}</h4>
-            <LongList items={profile.jobs_to_be_done} />
-          </div>
-        </div>
-      </section>
-    </div>
+        ))}
+      </dl>
+      {profile.is_pilot ? (
+        <p className="alert">{t("brandinfo.profile.pilotBadge")}</p>
+      ) : (
+        <button type="button" className="btn btn-primary" onClick={startEdit}>
+          <Pencil size={17} aria-hidden="true" />
+          {t("brandinfo.profile.edit")}
+        </button>
+      )}
+    </>
   );
 }

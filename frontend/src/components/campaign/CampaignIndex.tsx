@@ -1,5 +1,3 @@
-/* oxlint-disable react/only-export-components -- provider, hook and pure helpers belong together */
-import { createContext, useContext } from "react";
 import type { BoardState, Campaign } from "../../api/types";
 import { setStatus } from "../board/boardModel";
 import type { BoardColumnView } from "../board/boardModel";
@@ -54,19 +52,4 @@ export function syncBoardWithCampaigns(state: BoardState, columns: BoardColumnVi
     }
   }
   return next;
-}
-
-export interface CampaignIndexValue {
-  /** Campaign for a card key or recommendation id. */
-  find(cardKey: string, recommendationId: string | null): Campaign | null;
-  /** Card key currently being created (button shows a spinner). */
-  creating: string | null;
-  create(cardKey: string, recommendationId: string): void;
-}
-
-export const CampaignIndexContext = createContext<CampaignIndexValue | null>(null);
-
-/** null outside the recommendations module (e.g. a card rendered elsewhere): no campaign button then. */
-export function useCampaignIndex(): CampaignIndexValue | null {
-  return useContext(CampaignIndexContext);
 }

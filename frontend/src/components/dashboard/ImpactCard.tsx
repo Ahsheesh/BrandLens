@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { ImpactEntry } from "../../api/types";
-import { T, useFormat, useT } from "../../i18n";
+import { useFormat, useT } from "../../i18n";
 import { Details } from "../../settings/details";
 import { actionTitle } from "./actions";
 import { verdictPill } from "../experiments/experimentModel";
@@ -18,13 +18,11 @@ function Entry({ e, brandKey, entities }: { e: ImpactEntry; brandKey: string; en
   // the first check alone, could contradict it.
   if (e.experiment_id)
     return (
-      <li className="impact-row">
-        <div className="impact-row-top">
-          <span className="impact-action">{actionTitle(e.action, competitor, t)}</span>
-          <span className="status-pill" data-tone="muted">
-            {t("experiments.impact.partOf")}
-          </span>
-        </div>
+      <li>
+        <p className="impact-top">
+          <b>{actionTitle(e.action, competitor, t)}</b>
+          <span className="chip">{t("experiments.impact.partOf")}</span>
+        </p>
         <p className="muted small">
           {t(e.source === "campaign" ? "dashboard.impact.doneCampaign" : "dashboard.impact.done", { date: fmt.date(e.done_at) })}
           {" · "}
@@ -33,13 +31,13 @@ function Entry({ e, brandKey, entities }: { e: ImpactEntry; brandKey: string; en
       </li>
     );
   return (
-    <li className="impact-row">
-      <div className="impact-row-top">
-        <span className="impact-action">{actionTitle(e.action, competitor, t)}</span>
-        <span className="status-pill" data-tone={verdictTone(ev.status)}>
-          <T k={verdictPill(ev.status)} />
+    <li>
+      <p className="impact-top">
+        <b>{actionTitle(e.action, competitor, t)}</b>
+        <span className="chip" data-tone={verdictTone(ev.status)}>
+          {t(verdictPill(ev.status))}
         </span>
-      </div>
+      </p>
       <p className="muted small">
         {t(e.source === "campaign" ? "dashboard.impact.doneCampaign" : "dashboard.impact.done", { date: fmt.date(e.done_at) })}
         {e.closed_at && <> · {t("dashboard.impact.reopened")}</>}
@@ -48,7 +46,7 @@ function Entry({ e, brandKey, entities }: { e: ImpactEntry; brandKey: string; en
       {ev.status === "baseline_reused" && <p className="muted small">{t("dashboard.impact.baselineReused")}</p>}
       <Details>
         {p && p.delta != null && p.ci95 && (
-          <p className="small impact-detail">
+          <p className="small">
             {t(p.mde == null ? "dashboard.impact.detailNoMde" : "dashboard.impact.detail", {
               before: fmt.number(p.vi_before ?? 0, 1),
               after: fmt.number(p.vi_after ?? 0, 1),
@@ -60,7 +58,7 @@ function Entry({ e, brandKey, entities }: { e: ImpactEntry; brandKey: string; en
             })}
           </p>
         )}
-        <ul className="impact-checks small muted">
+        <ul className="small muted">
           {ev.untargeted?.difference_in_differences != null && ev.untargeted.difference_ci95 && (
             <li>
               {t("dashboard.impact.untargeted", {
@@ -111,13 +109,10 @@ export function ImpactCard({ brandKey, items, entities }: { brandKey: string; it
   if (items.length === 0) return null;
   const entries = [...items].sort((a, b) => b.done_at.localeCompare(a.done_at));
   return (
-    <section className="card impact-card" aria-labelledby={headingId}>
-      <p className="eyebrow">{t("dashboard.impact.eyebrow")}</p>
-      <h2 id={headingId} className="cs-subhead">
-        {t("dashboard.impact.title")}
-      </h2>
-      <p className="section-note">{t("dashboard.impact.intro")}</p>
-      <ul className="impact-list">
+    <section className="panel" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t("dashboard.impact.title")}</h2>
+      <p className="lede">{t("dashboard.impact.intro")}</p>
+      <ul className="lines">
         {entries.map((e) => (
           <Entry key={e.ledger_id} e={e} brandKey={brandKey} entities={entities} />
         ))}

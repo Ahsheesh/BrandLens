@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WebsiteCheckId, WebsiteFinding, WebsiteStatus } from "../../api/types";
 import { getT } from "../../i18n";
-import { grouped, sentence } from "./websiteModel";
+import { headline, readAddress, seen, sorted, words } from "./websiteModel";
 
 const f = (check: WebsiteCheckId, status: WebsiteStatus, detail: WebsiteFinding["detail"] = {}): WebsiteFinding => ({ check, status, detail });
 
@@ -36,25 +36,38 @@ const ALL: WebsiteFinding[] = [
 ];
 
 describe("websiteModel", () => {
-  it("has a sentence for every finding in every language", () => {
+  it("has words for every finding in every language", () => {
     for (const lang of ["en", "hi", "mr"] as const) {
       for (const finding of ALL) {
-        const text = sentence(finding, getT(lang));
-        expect(text, `${lang} ${JSON.stringify(finding)}`).not.toMatch(/^website\.|[{}]/);
+        const w = words(finding, getT(lang));
+        for (const text of [w.title, w.means, w.fix]) if (text !== null) expect(text, `${lang} ${JSON.stringify(finding)}`).not.toMatch(/^website\.|[{}]/);
+        if (finding.status === "problem" || finding.status === "warning") expect([w.means, w.fix], JSON.stringify(finding)).not.toContain(null);
       }
     }
   });
 
   it("names the crawlers and the wrong details", () => {
     const t = getT("en");
-    expect(sentence(f("crawlers_search", "problem", { kept_out: ["A", "B"] }), t)).toContain("keeps out A, B.");
-    expect(sentence(f("markup_facts", "problem", { wrong: ["hours"] }), t)).toContain("opening hours");
-    expect(sentence(f("hours", "unknown", { reason: "not_confirmed" }), t)).toContain("opening hours");
+    expect(words(f("crawlers_search", "problem", { kept_out: ["A", "B"] }), t).fix).toContain("A, B");
+    expect(words(f("markup_facts", "problem", { wrong: ["hours"] }), t).means).toContain("opening hours");
+    expect(words(f("hours", "unknown", { reason: "not_confirmed" }), t).title).toContain("opening hours");
   });
 
-  it("puts what needs work first and keeps the order otherwise", () => {
-    const { access, details } = grouped([f("reachable", "ok"), f("https", "problem"), f("indexing", "ok"), f("text", "ok"), f("name", "unknown"), f("markup", "problem")]);
-    expect(access.map((x) => x.check)).toEqual(["https", "reachable", "indexing"]);
-    expect(details.map((x) => x.check)).toEqual(["markup", "name", "text"]);
+  it("sorts, heads and sums up the findings", () => {
+    const findings = [f("reachable", "ok"), f("https", "warning"), f("name", "problem"), f("address", "unknown"), f("markup", "warning", { types: ["Store"], broken: 1 })];
+    const { toFix, passed, other } = sorted(findings);
+    expect([toFix.map((x) => x.check), passed.length, other.length]).toEqual([["name", "https", "markup"], 1, 1]);
+    expect(headline({ findings })).toBe("fix");
+    expect(headline({ findings: [f("reachable", "ok")] })).toBe("clear");
+    expect(headline({ findings: [f("reachable", "ok"), f("crawlers_search", "problem")] })).toBe("shut");
+    expect(headline({ findings: [f("reachable", "unknown", { reason: "robots" })] })).toBe("unread");
+    expect(seen(findings).map((s) => s.state)).toEqual(["yes", "no", "unknown", "unknown", "yes"]);
+  });
+
+  it("reads an address however it is typed, and says what is wrong with one that isn't a website", () => {
+    expect(readAddress("  YourShop.in ")).toEqual({ url: "https://yourshop.in/", host: "yourshop.in" });
+    expect(readAddress("http://www.shop.co.in/about")).toEqual({ url: "http://www.shop.co.in/about", host: "shop.co.in" });
+    const problem = (s: string) => (readAddress(s) as { problem?: string }).problem;
+    expect(["", "me@shop.in", "instagram.com/shop", "https://maps.app.goo.gl/x", "my shop", "shop", "192.168.0.1"].map(problem)).toEqual(["empty", "email", "social", "listing", "invalid", "invalid", "invalid"]);
   });
 });

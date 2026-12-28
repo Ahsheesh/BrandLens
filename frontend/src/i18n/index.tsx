@@ -3,37 +3,26 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, u
 import type { ReactNode } from "react";
 import { board as enBoard } from "./en/board";
 import { brandinfo as enBrandinfo } from "./en/brandinfo";
+import { brands as enBrands } from "./en/brands";
+import { analysis as enAnalysis } from "./en/analysis";
+import { answers as enAnswers } from "./en/answers";
+import { app as enApp } from "./en/app";
 import { common as enCommon } from "./en/common";
 import { dashboard as enDashboard } from "./en/dashboard";
+import { fixes as enFixes } from "./en/fixes";
 import { experiments as enExperiments } from "./en/experiments";
 import { hub as enHub } from "./en/hub";
+import { landing as enLanding } from "./en/landing";
+import { live as enLive } from "./en/live";
 import { modules as enModules } from "./en/modules";
 import { pages as enPages } from "./en/pages";
+import { rivals as enRivals } from "./en/rivals";
 import { languages as enLanguages } from "./en/languages";
+import { story as enStory } from "./en/story";
 import { website as enWebsite } from "./en/website";
+import { settings as enSettings } from "./en/settings";
+import { setup as enSetup } from "./en/setup";
 import { sources as enSources } from "./en/sources";
-import { board as hiBoard } from "./hi/board";
-import { brandinfo as hiBrandinfo } from "./hi/brandinfo";
-import { common as hiCommon } from "./hi/common";
-import { dashboard as hiDashboard } from "./hi/dashboard";
-import { experiments as hiExperiments } from "./hi/experiments";
-import { hub as hiHub } from "./hi/hub";
-import { modules as hiModules } from "./hi/modules";
-import { pages as hiPages } from "./hi/pages";
-import { languages as hiLanguages } from "./hi/languages";
-import { website as hiWebsite } from "./hi/website";
-import { sources as hiSources } from "./hi/sources";
-import { board as mrBoard } from "./mr/board";
-import { brandinfo as mrBrandinfo } from "./mr/brandinfo";
-import { common as mrCommon } from "./mr/common";
-import { dashboard as mrDashboard } from "./mr/dashboard";
-import { experiments as mrExperiments } from "./mr/experiments";
-import { hub as mrHub } from "./mr/hub";
-import { modules as mrModules } from "./mr/modules";
-import { pages as mrPages } from "./mr/pages";
-import { languages as mrLanguages } from "./mr/languages";
-import { website as mrWebsite } from "./mr/website";
-import { sources as mrSources } from "./mr/sources";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -52,6 +41,17 @@ type NsKeys<NS extends string, D> = `${NS}.${Extract<keyof D, string>}`;
 /** Every translatable string, e.g. "common.nav.brands". Built from the English dictionaries. */
 export type MessageKey =
   | NsKeys<"common", typeof enCommon>
+  | NsKeys<"app", typeof enApp>
+  | NsKeys<"analysis", typeof enAnalysis>
+  | NsKeys<"answers", typeof enAnswers>
+  | NsKeys<"fixes", typeof enFixes>
+  | NsKeys<"rivals", typeof enRivals>
+  | NsKeys<"live", typeof enLive>
+  | NsKeys<"setup", typeof enSetup>
+  | NsKeys<"brands", typeof enBrands>
+  | NsKeys<"settings", typeof enSettings>
+  | NsKeys<"story", typeof enStory>
+  | NsKeys<"landing", typeof enLanding>
   | NsKeys<"dashboard", typeof enDashboard>
   | NsKeys<"pages", typeof enPages>
   | NsKeys<"hub", typeof enHub>
@@ -79,7 +79,7 @@ export type TFunction = ((key: MessageKey, vars?: Vars) => string) & {
 // Dictionaries
 // ---------------------------------------------------------------------------
 
-type Flat = Record<string, string | undefined>;
+export type Flat = Record<string, string | undefined>;
 
 function merge(parts: Record<string, Flat>): Map<string, string> {
   const out = new Map<string, string>();
@@ -90,10 +90,19 @@ function merge(parts: Record<string, Flat>): Map<string, string> {
 }
 
 const DICTS: Record<Lang, Map<string, string>> = {
-  // Every namespace is translated (scripts/check-i18n.mjs keeps hi/mr in step with en); lookup()
-  // still falls back to English for safety.
   en: merge({
     common: enCommon,
+    app: enApp,
+    analysis: enAnalysis,
+    answers: enAnswers,
+    fixes: enFixes,
+    rivals: enRivals,
+    live: enLive,
+    setup: enSetup,
+    brands: enBrands,
+    settings: enSettings,
+    story: enStory,
+    landing: enLanding,
     dashboard: enDashboard,
     pages: enPages,
     hub: enHub,
@@ -105,33 +114,22 @@ const DICTS: Record<Lang, Map<string, string>> = {
     website: enWebsite,
     languages: enLanguages,
   }),
-  hi: merge({
-    common: hiCommon,
-    dashboard: hiDashboard,
-    pages: hiPages,
-    hub: hiHub,
-    brandinfo: hiBrandinfo,
-    modules: hiModules,
-    board: hiBoard,
-    sources: hiSources,
-    experiments: hiExperiments,
-    website: hiWebsite,
-    languages: hiLanguages,
-  }),
-  mr: merge({
-    common: mrCommon,
-    dashboard: mrDashboard,
-    pages: mrPages,
-    hub: mrHub,
-    brandinfo: mrBrandinfo,
-    modules: mrModules,
-    board: mrBoard,
-    sources: mrSources,
-    experiments: mrExperiments,
-    website: mrWebsite,
-    languages: mrLanguages,
-  }),
+  // Fetched when someone picks them (loadLanguage).
+  hi: new Map(),
+  mr: new Map(),
 };
+
+const LOADERS: Record<Exclude<Lang, "en">, () => Promise<{ dictionary: Record<string, Flat> }>> = {
+  hi: () => import("./hi"),
+  mr: () => import("./mr"),
+};
+
+/** Fetches a language's words, once. English is always there. */
+export async function loadLanguage(lang: Lang): Promise<void> {
+  if (lang === "en" || DICTS[lang].size > 0) return;
+  const { dictionary } = await LOADERS[lang]();
+  DICTS[lang] = merge(dictionary);
+}
 
 const LOCALES: Record<Lang, string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" };
 
@@ -174,7 +172,8 @@ function isLang(v: unknown): v is Lang {
   return v === "en" || v === "hi" || v === "mr";
 }
 
-function readLang(): Lang {
+/** The language picked on an earlier visit. main.tsx loads its words before the first paint. */
+export function savedLang(): Lang {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
     if (isLang(v)) return v;
@@ -189,7 +188,7 @@ type LangCtx = { lang: Lang; setLang(l: Lang): void };
 const LanguageContext = createContext<LangCtx>({ lang: "en", setLang: () => {} });
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(readLang);
+  const [lang, setLangState] = useState<Lang>(savedLang);
 
   useEffect(() => {
     document.documentElement.lang = lang;

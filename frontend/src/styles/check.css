@@ -1,0 +1,454 @@
+/* A live check (pages/check): the tree at night, a stem to every AI that is being asked, and daybreak when it opens. */
+
+.check {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 24px 40px;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(132px, 19vh, 200px) var(--gutter) 40px;
+  color: var(--on-paper);
+}
+
+.check > :not(.check-wall) {
+  position: relative;
+  z-index: 1;
+  grid-column: 1;
+}
+
+.check h1 {
+  max-width: 8.6em;
+  font-size: clamp(46px, 6.3vw, 116px);
+  line-height: 0.88;
+  animation: rise var(--dur-slow) var(--ease) backwards;
+}
+
+/* Each branch has its word, and only for as long as the branch takes. */
+.check h1:is(.names-me, .names-me-not) {
+  min-height: 1.76em;
+  animation: said var(--dur-fast) var(--ease);
+}
+
+.check h1.names-me-not {
+  color: var(--on-paper-2);
+}
+
+@keyframes said {
+  from {
+    transform: translateY(0.07em) scale(0.985);
+  }
+}
+
+.check-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 20px;
+}
+
+.check-body > * {
+  animation: rise var(--dur-slow) var(--ease) backwards;
+}
+
+.check-body > :nth-child(2) {
+  animation-delay: var(--stagger);
+}
+
+.check-body > :nth-child(n + 3) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+
+.check .page-blurb {
+  max-width: 33em;
+}
+
+.check-example {
+  max-width: 24em;
+  font-size: var(--fs-xl);
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  line-height: 1.24;
+}
+
+.check-note {
+  max-width: 40em;
+  color: var(--on-paper-2);
+}
+
+.check-tech {
+  align-self: end;
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.check .btn:not(.btn-primary, .btn-ghost, .btn-danger) {
+  background: var(--paper-fill-2);
+  color: var(--on-paper);
+}
+
+.check .btn-ghost {
+  color: var(--on-paper);
+}
+
+/* At night the ink is light. */
+:root[data-paper="night"] .check .btn-primary {
+  background: var(--on-paper);
+  color: var(--night);
+}
+
+/* ---- the sentence with two choices in it ---- */
+.check-plan {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ask-line {
+  font-size: var(--fs-xl);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  line-height: 1.6;
+}
+
+.in-line {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* A chevron in the colour of the words, whatever the paper. */
+.in-line::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 17px;
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2.4px 2.4px 0;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.in-line select {
+  field-sizing: content;
+  width: auto;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 0 40px 0 16px;
+  border-radius: var(--round-btn);
+  background: var(--paper-fill-2);
+  box-shadow: none;
+  color: var(--on-paper);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.in-line select:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  background: var(--paper-fill-2);
+  box-shadow: none;
+}
+
+/* ---- the tree ---- */
+.check-wall {
+  position: absolute;
+  inset: 0 0 auto 52%;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100vh;
+  height: 100svh;
+  padding: 88px var(--gutter) 40px 0;
+}
+
+.check-wall .tree {
+  --size: min(42vw, 68vh);
+  align-self: center;
+  justify-self: center;
+  width: var(--size);
+}
+
+.check-wall .label-score span:empty::before {
+  content: "\200b";
+}
+
+/* ---- the AIs ---- */
+.ai-cards {
+  display: grid;
+  gap: 8px;
+  max-width: 600px;
+}
+
+.ai-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 9px 14px;
+  padding: 16px 22px 18px;
+  border-radius: var(--round);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--cast);
+  animation: card-up var(--dur-page) var(--spring-soft) backwards;
+}
+
+.ai-card:nth-child(2) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+
+.ai-card:nth-child(n + 3) {
+  animation-delay: calc(var(--stagger) * 4);
+}
+
+@keyframes card-up {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.94);
+  }
+}
+
+.ai-card h2 {
+  font-size: var(--fs-lg);
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--text-h);
+}
+
+.ai-figure {
+  grid-column: 3;
+  font-weight: 560;
+  color: var(--text-h);
+}
+
+.ai-dots {
+  grid-column: 1 / 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-self: center;
+  gap: 4px;
+}
+
+.ai-card:not(:has(.btn)) .ai-dots {
+  grid-column: 1 / -1;
+}
+
+.ai-card > .btn {
+  justify-self: end;
+  align-self: center;
+}
+
+.ai-card > .small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.ai-dots i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--fill-2);
+  transition: background-color var(--dur-med) var(--ease);
+}
+
+.ai-dots.is-many {
+  gap: 3px;
+}
+
+.ai-dots.is-many i {
+  width: 7px;
+  height: 7px;
+}
+
+.ai-dots [data-is="in"] {
+  background: var(--sap);
+}
+
+.ai-dots [data-is="lost"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+
+.ai-dots [data-is="you"] {
+  background: var(--you);
+  box-shadow: inset 0 0 0 1.5px var(--on-you);
+}
+
+.ai-dots [data-is="rival"] {
+  background: var(--rival);
+}
+
+.ai-dots [data-is="nobody"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--nobody);
+}
+
+.ai-state {
+  display: flex;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.ai-state svg {
+  align-self: center;
+}
+
+.ai-state:is(.is-slow, .is-stopped) {
+  color: var(--warn);
+}
+
+.ai-state.is-done {
+  color: var(--ok);
+}
+
+.check .ai-card .btn {
+  background: var(--fill-2);
+  color: var(--text-h);
+}
+
+.check-stop > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.check-stop p {
+  width: 100%;
+  font-weight: 620;
+}
+
+@media (max-width: 900px) {
+  .check {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 72px var(--gutter) calc(28px + var(--tabbar-room));
+  }
+
+  .check h1 {
+    grid-row: 1;
+    max-width: none;
+    font-size: clamp(40px, 11.6vw, 72px);
+  }
+
+  .check-wall {
+    position: relative;
+    inset: auto;
+    grid-row: 2;
+    grid-template-rows: minmax(0, 1fr);
+    height: 38vh;
+    height: 38svh;
+    padding: 0;
+    margin: 0 calc(var(--gutter) * -1);
+    overflow-x: clip;
+  }
+
+  .check-wall .tree {
+    --size: min(96vw, 47svh);
+    position: absolute;
+    top: -26px;
+    right: -4vw;
+  }
+
+  .check-wall .label {
+    align-self: end;
+    justify-self: start;
+    width: min(56%, 240px);
+    margin-left: var(--gutter);
+  }
+
+  .check-body {
+    gap: 14px;
+  }
+
+  /* While they are being asked, the AIs come straight under the tree their stems lead to. */
+  .check:is(.is-running, .is-reading, .is-revealing) .ai-cards {
+    grid-row: 3;
+    margin-top: 14px;
+  }
+
+  .ai-cards {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    max-width: none;
+  }
+
+  .ai-card {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
+    padding: 14px 16px 16px;
+    border-radius: var(--round);
+  }
+
+  .ai-card > * {
+    grid-column: 1;
+  }
+
+  .ai-card > .ai-figure {
+    grid-row: 2;
+    font-size: var(--fs-sm);
+  }
+
+  .ai-card > .ai-state {
+    grid-row: 4;
+  }
+
+  .ai-card > .btn {
+    justify-self: start;
+  }
+
+  .ai-dots i {
+    width: 9px;
+    height: 9px;
+  }
+
+  /* Three or more have a line each. */
+  .ai-cards:has(> :nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-cards:has(> :nth-child(3)) .ai-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ai-cards:has(> :nth-child(3)) :is(.ai-dots, .small) {
+    grid-column: 1 / -1;
+  }
+
+  .ai-cards:has(> :nth-child(3)) .ai-figure {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .ai-cards:has(> :nth-child(3)) .ai-state {
+    grid-row: 3;
+    align-self: center;
+  }
+
+  .ai-cards:has(> :nth-child(3)) .btn {
+    grid-row: 3;
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .ask-line {
+    font-size: var(--fs-lg);
+  }
+
+  .check-example {
+    font-size: var(--fs-lg);
+  }
+
+  .check .check-buttons {
+    width: 100%;
+  }
+
+  .check .check-buttons .btn-primary {
+    width: 100%;
+  }
+}

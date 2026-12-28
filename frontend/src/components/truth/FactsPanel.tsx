@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { Plus, X } from "lucide-react";
+import { useId, useState } from "react";
+import type { FormEvent } from "react";
 import { getFacts, saveFacts } from "../../api/client";
 import type { BrandFacts } from "../../api/types";
 import { useAsync } from "../../api/useAsync";
@@ -6,6 +8,7 @@ import { useT } from "../../i18n";
 import type { MessageKey } from "../../i18n";
 import { useBrandData } from "../../pages/brand/BrandContext";
 import { toast } from "../Toaster";
+import { SaveBar } from "../ui/SaveBar";
 import { MAX_ROWS, WEEKDAYS, formFromFacts, toFactsInput, type DaysMode, type FactsForm } from "./factsModel";
 
 /** Facts the owner confirms (address, hours, prices, services). Truth Check compares AI answers with
@@ -17,9 +20,9 @@ export function FactsPanel() {
   if (state.status === "loading") return <p className="status">{t("common.loading")}</p>;
   if (state.status === "error") {
     return (
-      <div className="alert alert-warn" role="status">
+      <p className="alert alert-warn" role="status">
         {t("brandinfo.facts.unavailable")}
-      </div>
+      </p>
     );
   }
   return <FactsEditor key={brandKey} saved={state.data} />;
@@ -29,8 +32,11 @@ function FactsEditor({ saved }: { saved: BrandFacts }) {
   const t = useT();
   const { brandKey, reload } = useBrandData();
   const [v, setV] = useState<FactsForm>(() => formFromFacts(saved));
+  const [stored, setStored] = useState(v);
+  const dirty = JSON.stringify(v) !== JSON.stringify(stored);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
 
   const set = (patch: Partial<FactsForm>) => {
     setV((prev) => ({ ...prev, ...patch }));
@@ -50,7 +56,9 @@ function FactsEditor({ saved }: { saved: BrandFacts }) {
     }
     setBusy(true);
     try {
-      setV(formFromFacts(await saveFacts(brandKey, result.body)));
+      const next = formFromFacts(await saveFacts(brandKey, result.body));
+      setV(next);
+      setStored(next);
       reload(); // the next check's question count changes with the facts
       toast(t("brandinfo.facts.saved"));
     } catch (err) {
@@ -60,8 +68,14 @@ function FactsEditor({ saved }: { saved: BrandFacts }) {
     }
   }
 
+  const MODES: { id: DaysMode; label: MessageKey }[] = [
+    { id: "unset", label: "brandinfo.facts.days.unset" },
+    { id: "every", label: "brandinfo.facts.days.every" },
+    { id: "some", label: "brandinfo.facts.days.some" },
+  ];
+
   return (
-    <form className="form facts-form" onSubmit={submit} noValidate>
+    <form id={formId} className="form" onSubmit={submit} noValidate>
       <div className="form-grid">
         <div className="field">
           <label htmlFor="facts-address">{t("brandinfo.facts.address")}</label>
@@ -86,89 +100,89 @@ function FactsEditor({ saved }: { saved: BrandFacts }) {
           </span>
         </div>
         <div className="field form-wide">
-          <label htmlFor="facts-days">{t("brandinfo.facts.days")}</label>
-          <select id="facts-days" value={v.daysMode} onChange={(e) => set({ daysMode: e.target.value as DaysMode })}>
-            <option value="unset">{t("brandinfo.facts.days.unset")}</option>
-            <option value="every">{t("brandinfo.facts.days.every")}</option>
-            <option value="some">{t("brandinfo.facts.days.some")}</option>
-          </select>
+          <span className="field-label" id="facts-days">
+            {t("brandinfo.facts.days")}
+          </span>
+          <div className="pick" role="group" aria-labelledby="facts-days">
+            {MODES.map((m) => (
+              <button key={m.id} type="button" aria-pressed={v.daysMode === m.id} onClick={() => set({ daysMode: m.id })}>
+                {t(m.label)}
+              </button>
+            ))}
+          </div>
           {v.daysMode === "some" && (
-            <div className="facts-days" role="group" aria-label={t("brandinfo.facts.days.some")}>
-              {WEEKDAYS.map((d) => (
-                <label key={d} className="facts-check">
-                  <input
-                    type="checkbox"
-                    checked={v.closedDays.includes(d)}
-                    onChange={(e) => set({ closedDays: e.target.checked ? [...v.closedDays, d] : v.closedDays.filter((x) => x !== d) })}
-                  />
-                  {t(`modules.day.${d}` as MessageKey)}
-                </label>
-              ))}
+            <div className="days-closed" role="group" aria-label={t("brandinfo.facts.days.some")}>
+              {WEEKDAYS.map((d) => {
+                const closed = v.closedDays.includes(d);
+                return (
+                  <button key={d} type="button" aria-pressed={closed} onClick={() => set({ closedDays: closed ? v.closedDays.filter((x) => x !== d) : [...v.closedDays, d] })}>
+                    {t(`modules.day.${d}` as MessageKey)}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
 
-      <fieldset className="facts-rows">
+      <fieldset className="price-list">
         <legend>{t("brandinfo.facts.prices")}</legend>
         <p className="field-hint">{t("brandinfo.facts.pricesHint")}</p>
         {v.prices.map((p, i) => (
-          <div key={i} className="facts-row">
-            <input className="facts-name" value={p.item} aria-label={t("brandinfo.facts.item")} placeholder={t("brandinfo.facts.item")} onChange={(e) => setPrice(i, { item: e.target.value })} />
+          <div key={i} className="price-row">
+            <input value={p.item} aria-label={t("brandinfo.facts.item")} placeholder={t("brandinfo.facts.item")} onChange={(e) => setPrice(i, { item: e.target.value })} />
             <input inputMode="decimal" value={p.min} aria-label={t("brandinfo.facts.from")} placeholder={t("brandinfo.facts.from")} onChange={(e) => setPrice(i, { min: e.target.value })} />
             <input inputMode="decimal" value={p.max} aria-label={t("brandinfo.facts.to")} placeholder={t("brandinfo.facts.to")} onChange={(e) => setPrice(i, { max: e.target.value })} />
-            <button type="button" className="btn btn-link" onClick={() => set({ prices: v.prices.filter((_, j) => j !== i) })}>
-              {t("brandinfo.facts.remove")}
+            <button type="button" className="icon-btn" aria-label={t("brandinfo.facts.removeItem", { item: p.item || t("brandinfo.facts.item") })} onClick={() => set({ prices: v.prices.filter((_, j) => j !== i) })}>
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
         ))}
         {v.prices.length < MAX_ROWS && (
           <button type="button" className="btn btn-secondary btn-small" onClick={() => set({ prices: [...v.prices, { item: "", min: "", max: "" }] })}>
+            <Plus size={16} aria-hidden="true" />
             {t("brandinfo.facts.addPrice")}
           </button>
         )}
       </fieldset>
 
-      <fieldset className="facts-rows">
+      <fieldset className="price-list">
         <legend>{t("brandinfo.facts.services")}</legend>
         <p className="field-hint">{t("brandinfo.facts.servicesHint")}</p>
         {v.services.map((s, i) => (
-          <div key={i} className="facts-row">
-            <input className="facts-name" value={s.name} aria-label={t("brandinfo.facts.service")} placeholder={t("brandinfo.facts.service")} onChange={(e) => setService(i, { name: e.target.value })} />
+          <div key={i} className="price-row is-service">
+            <input value={s.name} aria-label={t("brandinfo.facts.service")} placeholder={t("brandinfo.facts.service")} onChange={(e) => setService(i, { name: e.target.value })} />
             <select value={s.offered ? "yes" : "no"} aria-label={t("brandinfo.facts.offeredLabel")} onChange={(e) => setService(i, { offered: e.target.value === "yes" })}>
               <option value="yes">{t("modules.truth.offered")}</option>
               <option value="no">{t("modules.truth.notOffered")}</option>
             </select>
-            <button type="button" className="btn btn-link" onClick={() => set({ services: v.services.filter((_, j) => j !== i) })}>
-              {t("brandinfo.facts.remove")}
+            <button type="button" className="icon-btn" aria-label={t("brandinfo.facts.removeItem", { item: s.name || t("brandinfo.facts.services") })} onClick={() => set({ services: v.services.filter((_, j) => j !== i) })}>
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
         ))}
         {v.services.length < MAX_ROWS && (
           <button type="button" className="btn btn-secondary btn-small" onClick={() => set({ services: [...v.services, { name: "", offered: true }] })}>
+            <Plus size={16} aria-hidden="true" />
             {t("brandinfo.facts.addService")}
           </button>
         )}
       </fieldset>
 
-      <label className="facts-check facts-ask">
-        <input type="checkbox" checked={v.ask} onChange={(e) => set({ ask: e.target.checked })} />
-        <span>
-          {t("brandinfo.facts.ask")}
-          <span className="field-hint">{t("brandinfo.facts.askHint")}</span>
-        </span>
-      </label>
+      <div className="switch-row card">
+        <div>
+          <b id="facts-ask">{t("brandinfo.facts.ask")}</b>
+          <p id="facts-ask-hint">{t("brandinfo.facts.askHint")}</p>
+        </div>
+        <button type="button" role="switch" className="switch" aria-checked={v.ask} aria-labelledby="facts-ask" aria-describedby="facts-ask-hint" onClick={() => set({ ask: !v.ask })} />
+      </div>
 
       {error && (
-        <div className="alert alert-error" role="alert">
+        <p className="alert alert-error" role="alert">
           {error}
-        </div>
+        </p>
       )}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? t("common.saving") : t("brandinfo.facts.save")}
-        </button>
-      </div>
+      <SaveBar open={dirty} busy={busy} save={t("brandinfo.facts.save")} form={formId} onUndo={() => set(stored)} />
     </form>
   );
 }

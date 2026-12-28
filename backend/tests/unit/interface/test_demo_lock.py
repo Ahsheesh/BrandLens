@@ -47,7 +47,7 @@ def open_(tmp_path, monkeypatch):
 
 
 def test_health_reports_the_lock(locked: TestClient) -> None:
-    assert locked.get("/health").json() == {"status": "ok", "admin_locked": True}
+    assert locked.get("/health").json() == {"status": "ok", "storage": "files", "admin_locked": True}
 
 
 def test_practice_runs_stay_open_but_live_runs_need_the_token(locked: TestClient, monkeypatch) -> None:

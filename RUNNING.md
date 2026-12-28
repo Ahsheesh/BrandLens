@@ -51,6 +51,10 @@ Put any key you have in `.env.local`. That file is gitignored, so it never gets 
 | Ollama (local)      | `OLLAMA_BASE_URL=http://host.docker.internal:11434`, `OLLAMA_MODEL` |
 | Any OpenAI-compatible endpoint | `CUSTOM_LLM_BASE_URL`, `CUSTOM_LLM_API_KEY`, `CUSTOM_LLM_MODEL` |
 
+`make check-setup` lists what is set and what each missing key would switch on; `make check-setup ARGS=--live` also sends
+one tiny request to each configured AI and says whether it works (in Docker:
+`docker compose exec backend python scripts/check_setup.py --live`). It never prints a key.
+
 With `providers=auto` (the default), the pipeline queries **every** configured provider. With no keys, it falls back to
 synthetic data. `make providers` shows what's configured; keys are never printed.
 
@@ -69,10 +73,10 @@ make evidence BRAND=gajanan_vada_pav                  # raw answers with mention
 make history BRAND=gajanan_vada_pav                   # score trend across runs
 make report                                           # one line per brand
 ```
-You can also start a run from the UI (brand page → **Run analysis**, with a **Cancel** button while it runs) or through
+You can also start a run from the UI (**Ask again**, which can be stopped while it runs) or through
 the API (`POST /brands/{key}/runs`, then `GET /jobs/{id}` or `POST /jobs/{id}/cancel`). A cancelled run saves nothing.
 
-While a run is going, the Run panel shows one row per AI with its own progress and state (running, **waiting 40s —
+While a run is going, the Check screen shows one row per AI with its own progress and state (running, **waiting 40s —
 rate limited**, skipped, done). If one AI is stuck on a rate limit, press **Skip** on its row: the run finishes with the
 other AIs and is saved as `partial`. **Finish now with answers so far** skips every AI and scores what was already
 collected. An AI with no successful answer for 2 minutes is skipped automatically. API: `POST /jobs/{id}/skip` with
@@ -80,7 +84,7 @@ collected. An AI with no successful answer for 2 minutes is skipped automaticall
 
 ### How a run works (and what "0/60" means)
 A run asks each selected AI every **scored question** a few times, then scores the answers.
-The counter in the Run panel counts API calls: **questions × answers per question × providers**. With 20 questions (the pilots have 17–18),
+The counter on the Check screen counts API calls: **questions × answers per question × providers**. With 20 questions (the pilots have 17–18),
 Standard depth (3) and one provider, that is 60 calls.
 
 - **Depth: Quick (1), Standard (3) or Thorough (5).** An LLM gives a slightly different answer each time it is asked.
@@ -111,23 +115,53 @@ smallest change the test could detect. Then: 3 checks, make the fix, wait 14 day
   and run three more.
 
 ### Comparing languages and checking the website
-Both open from **Gaps & Evidence** and work without keys (simulated answers, a made-up site).
+**Compare languages** is a tab on Answers and the website check is a tab on Fixes. Both work without keys (simulated answers, a made-up site).
 - **Compare languages**: read the Hindi and Marathi questions first, fix them and tick **Approved**; they are AI drafts. A real check
   asks every question in three languages, 3 times each by default: 153 requests for Gajanan Vada Pav, more than Groq's 100 a
   day. The page says when a check doesn't fit; ask once instead, which finds only large differences.
 - **Check your website**: confirm the shop's facts in **Details** first, because the code to paste is made only from them.
+
+### Sharing a temporary link
+`make share` gives the app running on this computer a public `https://....trycloudflare.com` address through a free
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/)
+(no account). Without `cloudflared` installed, `make share ARGS=--docker` runs it from its image (Linux).
+- Set `ADMIN_TOKEN` (16 characters or more) in `.env.local` and run `make up` again first. It refuses to start
+  without one, or when the running app is not locked.
+- The lock covers real AI checks, publishing, connecting accounts and deleting. Anyone with the link can still **see
+  everything** (answers and confirmed facts included), add and edit businesses, change campaign text, boards and
+  experiments, and run practice checks. Send it only to people you mean to, and press Ctrl+C when you are done.
+- Quick tunnels are for testing: the address changes each time and Cloudflare promises no uptime. If `cloudflared`
+  has a `~/.cloudflared/config.yaml`, rename it while you use this.
+
+### Tracing runs with Phoenix
+`make tracing-up` starts the app with [Phoenix](https://github.com/Arize-ai/phoenix) and sends it OpenTelemetry spans:
+open http://localhost:6006. Off otherwise: nothing is sent without `TRACING_ENDPOINT`, and the default image does not
+even include the packages.
+- Spans show the steps of a run or check, how long each took, and each AI request's model, tokens and short error code.
+  They never hold a question, an answer, a key, a web address, a business name or an error's text.
+- Phoenix has no login here, so its port is bound to this computer only. Don't publish it more widely.
+- Without Docker: `cd backend && uv sync --extra tracing`, run Phoenix yourself, then set
+  `TRACING_ENDPOINT=http://localhost:6006`. In Docker, set it in the shell or `.env` (`make tracing-up` does), not in
+  `.env.local`.
+- The request log that the usage page and daily limits use is separate and works the same either way.
+
+### Checking the free limits (sends real requests)
+`make live-limits RUN_LIVE_TESTS=1` sends three requests to Gemini, three to Groq and one Tavily search, and prints how
+long each took, the tokens used and what the service says is left. No answer or key is printed. The requests are
+logged and count towards today's limits. A service without a key, or without room today, is skipped. The same check
+runs as a test with `RUN_LIVE_TESTS=1`. **Untested live:** it has only been run against faked services.
 
 ### If the server stops during a run
 Answers are saved as they arrive. A run that had not started yet starts after the restart. A run that was cut off shows
 as interrupted, and about 10 minutes later its saved answers are scored as a `partial` run. A run you cancel saves nothing.
 
 ### Choosing the questions
-Open a brand, then **View / edit questions** (`/brands/<key>/questions`). You can:
+Open a brand, then **Details** → the questions (`/brands/<key>/details#questions`). You can:
 - see exactly what the AIs are asked;
 - switch suggested questions off, or fix awkward or duplicate ones;
 - add your own, such as "best vada pav near Dadar station".
 
-A question that contains the brand's own name (or an alias) is still asked and shown in Evidence, but it is **not
+A question that contains the brand's own name (or an alias) is still asked and can be shown on Answers, but it is **not
 scored**, because a mention is guaranteed. Saving a changed list starts a new baseline on the trend chart. **Reset to
 suggested questions** returns to the original set and its baseline. The API is `GET/PUT/DELETE /brands/{key}/questions`.
 

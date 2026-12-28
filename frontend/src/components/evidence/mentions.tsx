@@ -19,9 +19,19 @@ export function mentionLabel(m: Mention, text: string, entities: Record<string, 
   return span || humanize(m.entity_id);
 }
 
-// Markdown bold markers ("**Name**") are dropped per piece, as in the spotlight, so the two views
-// read the same and the mention offsets stay valid.
-const clean = (s: string) => s.replace(/\*\*/g, "");
+/**
+ * Markdown marks (**bold**, *italics*, # headings, * bullets) read as noise in plain text. They are taken
+ * out piece by piece, after the text is cut at the names, so the names' positions stay right.
+ */
+function clean(piece: string, startsLine: boolean): string {
+  const guard = startsLine ? "" : "\u0000"; // keeps ^ from matching in the middle of a line
+  return (guard + piece)
+    .replace(/\*\*/g, "")
+    .replace(/^(\s*)#{1,6}\s+/gm, "$1")
+    .replace(/^(\s*)[*-]\s+/gm, "$1• ")
+    .replace(/(^|[^\w*])\*([^*\n]+)\*(?!\w)/g, "$1$2")
+    .slice(guard.length);
+}
 
 /** Wraps each mention span (char_start..char_end) in a coloured <mark>. */
 export function highlightMentions(
@@ -35,11 +45,12 @@ export function highlightMentions(
     .sort((a, b) => a.char_start - b.char_start);
   const out: ReactNode[] = [];
   let cursor = 0;
+  const piece = (from: number, to?: number) => clean(text.slice(from, to), from === 0 || text[from - 1] === "\n");
   spans.forEach((m, i) => {
     const start = Math.max(m.char_start, cursor);
     const end = Math.min(m.char_end, text.length);
     if (end <= start) return; // overlapping or out of range
-    if (start > cursor) out.push(clean(text.slice(cursor, start)));
+    if (start > cursor) out.push(piece(cursor, start));
     out.push(
       <mark
         key={i}
@@ -50,12 +61,12 @@ export function highlightMentions(
           n: m.rank,
         })}
       >
-        {clean(text.slice(start, end))}
+        {piece(start, end)}
       </mark>,
     );
     cursor = end;
   });
-  if (cursor < text.length) out.push(clean(text.slice(cursor)));
+  if (cursor < text.length) out.push(piece(cursor));
   return out;
 }
 

@@ -25,7 +25,7 @@ from pathlib import Path
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import db, paths
+from app import db, paths, tracing
 from app.collection.pricing import cost_usd
 from app.collection.types import CollectionResult, LLMProvider, SamplingParams
 from app.collection.usage import normalize_usage, was_truncated
@@ -35,6 +35,8 @@ log = logging.getLogger(__name__)
 
 RUN, CAMPAIGN_COPY, CAMPAIGN_IMAGE, SOURCE_CHECK = "run", "campaign_copy", "campaign_image", "source_check"
 LANGUAGE_CHECK, TRANSLATION = "language_check", "translation"
+SETUP_CHECK = "setup_check"  # scripts/check_setup.py --live
+LIMIT_CHECK = "limit_check"  # scripts/live_limits.py
 # Images are priced per image and web searches per search, not per token: no cost is better than a wrong one.
 UNPRICED = frozenset({CAMPAIGN_IMAGE, SOURCE_CHECK})
 OFFLINE = frozenset({"synthetic", "replay", "template"})
@@ -100,6 +102,7 @@ def record(
         "cost_usd": cost_usd(provider_id, model, usage, now.date())
         if error is None and context.purpose not in UNPRICED else None,
     }
+    tracing.request_span(call)
     try:
         _append(call)
     except (OSError, SQLAlchemyError) as exc:

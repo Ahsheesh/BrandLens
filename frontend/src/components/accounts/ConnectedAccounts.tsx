@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { chooseAccount, disconnectAccount, listAccountChoices, startAccountOAuth, testAccount } from "../../api/client";
 import type { AccountChoice } from "../../api/client";
 import type { AccountStatus, ChannelId } from "../../api/types";
-import { useFormat, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { Details, useDetails } from "../../settings/details";
 import { EmptyState } from "../EmptyState";
 import { toast } from "../Toaster";
@@ -16,7 +16,6 @@ import { ChooseAccountDialog } from "./ChooseAccountDialog";
 import { ManualEntryDialog } from "./ManualEntryDialog";
 import {
   ACCOUNT_CHANNELS,
-  POSTING_CHANNELS,
   connectReasonKey,
   countConnected,
   parseConnectReturn,
@@ -45,7 +44,6 @@ const cardHeading = (channel: ChannelId) => () => document.getElementById(`acc-c
 export function ConnectedAccounts({ brandKey }: { brandKey: string }) {
   const t = useT();
   const { showDetails } = useDetails();
-  const fmt = useFormat();
   const location = useLocation();
   const navigate = useNavigate();
   const { accounts, state, error, reload } = useAccounts(brandKey);
@@ -197,25 +195,18 @@ export function ConnectedAccounts({ brandKey }: { brandKey: string }) {
 
   const connected = countConnected(accounts);
 
+  const oneTapOff = !!accounts && accounts.some((account) => account.state === "needs_setup");
+
   return (
     <>
-      <div className="module-section-head">
-        <div>
-          <p className="eyebrow">{t("brandinfo.accounts.eyebrow")}</p>
-          <h2 id="bi-accounts-title" tabIndex={-1}>
-            {t("brandinfo.accounts.title")}
-          </h2>
-          <p>{t("brandinfo.accounts.sub")}</p>
-        </div>
-        {state === "ready" && (
-          <p className="acc-count" aria-live="polite">
-            {t("brandinfo.accounts.count", { n: fmt.number(connected), total: fmt.number(POSTING_CHANNELS.length) })}
-          </p>
-        )}
-      </div>
+      {state === "ready" && (
+        <p className="lede" aria-live="polite">
+          {connected === 0 ? t("brandinfo.accounts.countNone") : t.n("brandinfo.accounts.count", connected)}
+        </p>
+      )}
 
       {returnTo && (
-        <div className="acc-offer acc-return" role="status">
+        <div className="acc-offer" role="status">
           <p>{lastConnected ? t("brandinfo.accounts.return.ready") : t("brandinfo.accounts.return.hint")}</p>
           <div className="acc-offer-actions">
             <Link className="btn btn-primary" to={withConnected(returnTo, lastConnected)} onClick={leaveForReturn}>
@@ -255,7 +246,7 @@ export function ConnectedAccounts({ brandKey }: { brandKey: string }) {
 
       {offer && (
         <div className="acc-offer" role="status">
-          <span className="acc-card-icon">
+          <span className="acc-icon">
             <ChannelIcon channel={offer.channel} />
           </span>
           <p>
@@ -277,7 +268,7 @@ export function ConnectedAccounts({ brandKey }: { brandKey: string }) {
       )}
 
       {accounts && (
-        <ul className="acc-grid" aria-label={t("brandinfo.accounts.listLabel")}>
+        <ul className="acc-list" aria-label={t("brandinfo.accounts.listLabel")}>
           {ACCOUNT_CHANNELS.map((c) => (
             <AccountCard
               key={c}
@@ -290,6 +281,8 @@ export function ConnectedAccounts({ brandKey }: { brandKey: string }) {
           ))}
         </ul>
       )}
+
+      {oneTapOff && <p className="small muted">{t("brandinfo.accounts.oneTapOff")}</p>}
 
       {open?.kind === "manual" && (
         <ManualEntryDialog

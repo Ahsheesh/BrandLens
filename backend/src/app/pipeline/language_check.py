@@ -12,6 +12,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
+from app import tracing
 from app.analysis import language_gap
 from app.analysis.mention_detector import detect_mentions
 from app.analysis.stats import MIN_MATCHED_QUESTIONS
@@ -83,6 +84,7 @@ def why_not(brand: BrandConfig, provider_id: str, samples: int) -> str | None:
     return None
 
 
+@tracing.traced("check.language")
 def run_language_check(
     brand_key: str,
     *,
@@ -148,6 +150,10 @@ def run_language_check(
     unapproved = {
         q["concept_id"]: [lang for lang in languages.TRANSLATED if not q[lang]["approved"]] for q in setup["questions"]
     }
+    with tracing.span("analysis.language_compare", {"check.id": check_id, "count.answers": len(answers)}):
+        comparison = language_gap.compare(
+            answers, table, SELF_ENTITY_ID, brand.competitor_ids(), simulated=not live, config=config
+        )
     record = {
         "check_id": check_id,
         "brand_key": brand_key,
@@ -174,9 +180,7 @@ def run_language_check(
             "unapproved_translations": sum(len(unapproved[c.concept_id]) for c in concepts),
             "questions_left_out": len(setup["questions"]) - len(concepts),
         },
-        **language_gap.compare(
-            answers, table, SELF_ENTITY_ID, brand.competitor_ids(), simulated=not live, config=config
-        ),
+        **comparison,
     }
     language_store.save(record, answers)
     return record

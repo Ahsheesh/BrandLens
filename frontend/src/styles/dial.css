@@ -1,0 +1,70 @@
+/* The dial (src/dial). A slice is a question; it fills with heat when AI says your name. */
+
+.dial { position: relative; width: 100%; aspect-ratio: 1; container-type: inline-size; }
+.dial-ring { position: absolute; inset: 0; border-radius: 50%; outline: none; touch-action: pan-y; }
+.dial-ring:focus-visible { outline: 2px solid var(--focus); outline-offset: calc(var(--space-2) * -1); }
+.dial-ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.dial.is-live .dial-ring { cursor: pointer; }
+
+.dial-slice { transition: opacity var(--dur-med) var(--ease); }
+.dial-base { fill: var(--dial-base); transition: fill var(--dur-med) var(--ease); }
+.is-named > .dial-base { fill: var(--dial-base-named); }
+.dial-heard { fill: var(--dial-heard); }
+.stop-heat-1 { stop-color: var(--heat-1); }
+.stop-heat-2 { stop-color: var(--heat-2); }
+.stop-heat-3 { stop-color: var(--heat-3); }
+.stop-cool-1 { stop-color: var(--rival-2); }
+.stop-cool-2 { stop-color: var(--rival); }
+/* While one slice is talked about the others step back. */
+.is-talking .dial-slice:not(.is-on) { opacity: var(--dim, 0.36); }
+.is-talking .dial-slice.is-on:not(.is-named) > .dial-base { fill: color-mix(in srgb, var(--text-h) 20%, transparent); }
+
+/* Open places: a slice you could fill. */
+.is-talking.is-open .dial-slice.is-on:not(.is-named) > .dial-base, .is-talking.is-open .dial-slice.is-on > .dial-base { fill: var(--heat-wash); stroke: var(--heat-2); stroke-width: 1.1; stroke-dasharray: 3 2.4; }
+
+/* A soft light under the ring, as strong as the score. */
+.dial-halo { position: absolute; inset: 4%; border-radius: 50%; background: radial-gradient(closest-side, transparent 38%, var(--heat-halo) 72%, transparent); opacity: calc(0.12 + var(--glow) * 0.88); transform: scale(1.12); pointer-events: none; }
+
+.dial-middle { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.dial-words { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4em; width: 43cqw; max-height: 46cqw; text-align: center; font-size: clamp(11.5px, 3.15cqw, 17px); line-height: 1.35; animation: words-in var(--dur-med) var(--ease) both; }
+.dial-words button, .dial-words a { pointer-events: auto; }
+@keyframes words-in { from { opacity: 0; transform: translateY(0.35em); } }
+
+/* The middle at rest: the score. */
+.dial-score { display: flex; align-items: baseline; justify-content: center; margin: 0; color: var(--text-h); font-size: clamp(40px, 15cqw, 92px); font-weight: 720; font-stretch: 104%; line-height: 0.95; letter-spacing: -0.045em; }
+.dial-of { margin: 0; color: var(--faint); font-weight: 560; }
+.dial-range { margin: 0; color: var(--muted); font-weight: 560; }
+
+/* The middle for one slice. */
+.slice-where { margin: 0; color: var(--faint); font-size: 0.78em; font-weight: 620; font-variant-numeric: tabular-nums; }
+.slice-question { display: -webkit-box; margin: 0; overflow: hidden; color: var(--text-h); font-weight: 640; line-height: 1.22; text-wrap: balance; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.slice-verdict { margin: 0; color: var(--muted); font-size: 0.86em; line-height: 1.3; }
+.slice-verdict.is-you { color: var(--you-ink); font-weight: 640; }
+.slice-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.slice-open { min-height: 30px; padding: 0 0.9em; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-h); font-size: 0.78em; font-weight: 640; cursor: pointer; }
+@container (max-width: 380px) { .slice-dots { display: none; } .slice-question { -webkit-line-clamp: 3; } }
+
+/* First look: the ring turns up slice by slice, once round. */
+.dial.is-entering .dial-slice { opacity: 0; }
+.dial.is-igniting .dial-slice { animation: slice-in var(--dur-scene) var(--ease-spring) calc(var(--i) * var(--stagger) * 0.6) both; }
+@keyframes slice-in { from { opacity: 0; transform: scale(0.82); } to { opacity: 1; transform: none; } }
+
+/* ---------- the small still one ---------- */
+
+.mini-dial { position: relative; display: inline-block; flex: none; width: 56px; aspect-ratio: 1; }
+.mini-dial svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mini-dial .dial-rival { fill: var(--rival); }
+.mini-dial-middle { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-h); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* A light goes round while something is on its way. */
+.mini-dial.is-waiting .dial-slice { animation: slice-wait var(--dur-wait) linear calc(var(--i) / var(--n) * var(--dur-wait) - var(--dur-wait)) infinite; }
+@keyframes slice-wait { 0% { opacity: 1; } 55%, 100% { opacity: 0.3; } }
+/* Point at a card and a wave runs round its ring. */
+@media (hover: hover) and (pointer: fine) {
+  .has-ripple:hover .mini-dial .dial-slice { animation: slice-wave var(--dur-scene) var(--ease) calc(var(--i) * var(--stagger) * 0.3) both; }
+}
+.has-ripple:focus-visible .mini-dial .dial-slice { animation: slice-wave var(--dur-scene) var(--ease) calc(var(--i) * var(--stagger) * 0.3) both; }
+@keyframes slice-wave { 35% { transform: scale(1.09); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dial.is-entering .dial-slice { opacity: 1; }
+}

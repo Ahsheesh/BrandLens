@@ -443,7 +443,8 @@ class SkipRequest(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    status: Literal["ok"] = "ok"
+    status: Literal["ok", "error"] = "ok"
+    storage: Literal["postgresql", "files"] = "files"
     admin_locked: bool = False
 
 
@@ -1388,6 +1389,9 @@ class RegenerateImageRequest(BaseModel):
     prompt: str | None = Field(default=None, max_length=2_000, description="Scene description; omit to reuse the current one")
     style: str | None = Field(default=None, max_length=200, examples=["photo", "vibrant", "minimal", "festive"])
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    overlay_text: str | None = Field(
+        default=None, max_length=48, description="Words drawn on the picture; omit or leave blank to keep the current ones"
+    )
 
 
 class PublishRequest(BaseModel):

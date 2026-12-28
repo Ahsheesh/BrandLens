@@ -50,7 +50,10 @@ services:
     restart: unless-stopped
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        TRACING: ${TRACING:-0}
     env_file:
       - path: .env.local
         required: false
@@ -60,6 +63,9 @@ services:
       DATA_DIR: /data
       SEED_DEMO: ${SEED_DEMO:-1}
       DATABASE_URL: ${DATABASE_URL:-postgresql://brandlens:brandlens@db:5432/brandlens}
+      # Set by `make tracing-up`. Blank (the default): no spans are sent. In Docker, set it in the shell
+      # or in `.env`, not in .env.local, which this line overrides.
+      TRACING_ENDPOINT: ${TRACING_ENDPOINT:-}
     depends_on:
       db:
         condition: service_healthy
@@ -79,6 +85,11 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
 
   # Optional public tunnel, for when Instagram (or anyone outside your LAN) needs to reach
@@ -96,6 +107,23 @@ services:
   #     - frontend
   #   restart: unless-stopped
 
+  # Traces of runs and AI requests, only with `make tracing-up` (profile "tracing"): http://localhost:6006.
+  # Login is off, so the port is bound to this computer only. Don't publish it more widely.
+  phoenix:
+    image: arizephoenix/phoenix:version-23.3.0
+    profiles: ["tracing"]
+    environment:
+      PHOENIX_ENABLE_AUTH: "false"
+      PHOENIX_TELEMETRY_ENABLED: "false"
+      PHOENIX_ALLOW_EXTERNAL_RESOURCES: "false"
+      PHOENIX_WORKING_DIR: /data
+    volumes:
+      - brandlens-phoenix:/data
+    ports:
+      - "127.0.0.1:6006:6006"
+    restart: unless-stopped
+
 volumes:
   brandlens-db:
   brandlens-data:
+  brandlens-phoenix:

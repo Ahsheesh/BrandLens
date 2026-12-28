@@ -29,7 +29,9 @@ WORKDIR /app
 
 # Dependencies first so code edits don't bust the layer cache.
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --frozen --no-dev --no-install-project
+# TRACING=1 adds the OpenTelemetry packages (app/tracing.py); the default image stays without them.
+ARG TRACING=0
+RUN uv sync --frozen --no-dev --no-install-project $([ "$TRACING" = "1" ] && echo "--extra tracing")
 
 COPY src ./src
 COPY scripts ./scripts

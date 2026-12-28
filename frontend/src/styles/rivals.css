@@ -1,0 +1,567 @@
+/* Rivals: everyone AI named, and the two trees on the wall. */
+
+/* ---- the two on the wall, on the same ground: the more often named, the bigger ---- */
+.duel {
+  --size: min(28vw, 54vh);
+  --low: 25%;
+  position: relative;
+}
+
+.duel-you,
+.duel-them {
+  --w: calc(var(--size) * (0.4 + 0.6 * var(--rise)));
+  position: absolute;
+  bottom: calc(var(--low) - (1 - var(--foot)) * var(--w));
+  width: var(--w);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  transition:
+    bottom var(--dur-scene) var(--spring-soft),
+    left var(--dur-scene) var(--spring-soft),
+    width var(--dur-scene) var(--spring-soft);
+}
+
+.duel-you {
+  left: 26%;
+}
+
+.stage .duel-you .tree {
+  width: 100%;
+}
+
+.duel-them {
+  left: 74%;
+}
+
+.duel-them:not([data-risen]) .flat {
+  opacity: 0;
+}
+
+/* Their light in your gaps: your tree comes to the middle. */
+.duel[data-joined] .duel-you {
+  --size: min(35vw, 58vh);
+  left: 50%;
+}
+
+/* Each number under its own tree. */
+.duel-label {
+  justify-self: stretch;
+  width: auto;
+  max-width: none;
+}
+
+.duel-score {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0 0 clamp(8px, 5vh, 56px);
+}
+
+.duel-score > div {
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.duel-score dt {
+  order: 1;
+  font-weight: 640;
+  line-height: 1.25;
+}
+
+.duel-score dd {
+  margin: 0;
+  font-family: var(--title);
+  font-size: 60px;
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: -0.025em;
+  line-height: 0.98;
+}
+
+.duel-score :is(dd, dt) {
+  color: var(--you-ink);
+}
+
+.duel-score > div + div :is(dd, dt) {
+  color: var(--rival-ink);
+}
+
+/* ---- everyone, longest bar first ---- */
+.standing {
+  display: grid;
+  gap: 5px;
+}
+
+.stand {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 8px 26px 8px 12px;
+  border-radius: var(--round);
+  background: var(--sheet-2);
+  color: var(--text-h);
+  font-size: var(--fs-lg);
+  font-weight: 620;
+  text-align: left;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.stand::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: var(--share);
+  min-width: 68px;
+  border-radius: inherit;
+  background: var(--rival-soft);
+  transform-origin: 0 50%;
+  animation: bar-out var(--dur-scene) var(--ease);
+  transition: background-color var(--dur) var(--ease);
+}
+
+@keyframes bar-out {
+  from {
+    transform: scaleX(0.2);
+  }
+}
+
+.stand.is-you::before {
+  background: var(--you);
+}
+
+.stand.is-you {
+  font-weight: 740;
+}
+
+
+/* Your bar stays glow at night too, so the words that stand on it stay dark. */
+.stand.is-you::before {
+  background: var(--you-soft);
+}
+
+.stand .mini-tree {
+  width: 48px;
+}
+
+.stand b {
+  font-size: var(--fs-xl);
+  font-weight: 760;
+  letter-spacing: -0.03em;
+}
+
+.stand[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--rival);
+}
+
+@media (hover: hover) {
+  .stand[aria-pressed="false"]:hover::before {
+    background: color-mix(in srgb, var(--rival-soft) 80%, var(--rival));
+  }
+}
+
+/* A web page: glow when it names you, blue when it names a rival and not you. */
+.stand.is-page {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 20px;
+  min-height: 74px;
+  padding-left: 26px;
+  line-height: 1.25;
+}
+
+.stand.is-page b {
+  font-size: var(--fs-2xl);
+}
+
+.stand small {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 520;
+}
+
+.stand.is-page::before {
+  min-width: 74px;
+  background: var(--fill-2);
+}
+
+.stand[data-whose="rival"]::before {
+  background: var(--rival-soft);
+}
+
+.stand[data-whose="you"]::before {
+  background: var(--you-soft);
+}
+
+/* ---- the questions they win ---- */
+.rival-wins > li {
+  padding: 0;
+}
+
+.rival-wins a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: 4px 20px;
+  min-height: 62px;
+  padding: 10px 0;
+  font-size: var(--fs-lg);
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.rival-wins small {
+  color: var(--rival-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.rival-wins svg {
+  transition: transform var(--dur-slow) var(--spring);
+}
+
+@media (hover: hover) {
+  .rival-wins a:hover svg {
+    transform: translateX(5px);
+  }
+}
+
+/* ---- under the tree: the pages AI reads ---- */
+.roots {
+  --floor: 56%;
+  grid-row: 1 / -1;
+}
+
+.stage .roots .tree {
+  --size: min(33vw, 47vh);
+  position: absolute;
+  top: calc(var(--floor) - var(--foot) * var(--size));
+  left: calc(50% - var(--size) / 2);
+}
+
+.roots-soil {
+  position: absolute;
+  inset: var(--floor) 0 0;
+}
+
+.roots-soil li {
+  position: absolute;
+  translate: -50% 0;
+}
+
+.roots-soil li:nth-child(1) {
+  left: 27%;
+  top: 32%;
+}
+
+.roots-soil li:nth-child(2) {
+  left: 73%;
+  top: 25%;
+}
+
+.roots-soil li:nth-child(3) {
+  left: 33%;
+  top: 66%;
+}
+
+.roots-soil li:nth-child(4) {
+  left: 74%;
+  top: 60%;
+}
+
+/* A page at the end of a root. */
+.roots-soil button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 9px 18px;
+  border-radius: var(--round);
+  background: var(--sheet);
+  color: var(--text-h);
+  box-shadow: var(--rim), var(--lift);
+  font-weight: 640;
+  white-space: nowrap;
+  transition: transform var(--dur-slow) var(--spring);
+}
+
+.roots-soil :is([aria-pressed="true"], button:hover) {
+  transform: scale(1.05);
+}
+
+.roots-soil [aria-pressed="true"] {
+  background: var(--you);
+  color: var(--on-you);
+}
+
+.roots-soil button:focus-visible {
+  outline-color: var(--you);
+}
+
+/* ---- one page, opened ---- */
+.source-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px 26px 34px;
+}
+
+.source-names {
+  font-size: var(--fs-xl);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--text-h);
+}
+
+.source-body h3 {
+  margin-top: 12px;
+}
+
+.replay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+  padding: 20px 24px;
+  border-radius: var(--round);
+  background: var(--sheet-2);
+}
+
+.replay + .replay {
+  margin-top: 8px;
+}
+
+.replay h4 {
+  color: var(--text-h);
+}
+
+.replay-words {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Which page a sentence came from. */
+.replay-cite > span:last-child {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  margin: 0 2px;
+  padding: 0 4px;
+  border-radius: var(--round);
+  background: var(--fill-3);
+  color: var(--text-h);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.replay-cite.is-selected > span:last-child {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.replay-wrong {
+  text-decoration: underline wavy var(--err) 1.5px;
+  text-underline-offset: 0.26em;
+}
+
+.replay-wrong-list {
+  font-size: var(--fs-sm);
+  color: var(--err);
+}
+
+.replay-pages {
+  padding-left: 20px;
+  font-size: var(--fs-sm);
+  list-style: decimal;
+}
+
+.replay-pages .is-selected {
+  font-weight: 640;
+  color: var(--text-h);
+}
+
+.source-example {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: clamp(20px, 2.6vw, 34px);
+  border-radius: var(--round-sheet);
+}
+
+/* ---- shops AI keeps naming that you don't follow ---- */
+.stranger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.stranger:first-child {
+  border-top: 0;
+}
+
+.stranger b {
+  color: var(--text-h);
+}
+
+/* ---- the shares, for the Analytical view ---- */
+.who {
+  display: grid;
+  gap: 18px;
+}
+
+.who li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+}
+
+.who b {
+  color: var(--text-h);
+}
+
+.who-bar {
+  grid-column: 1 / -1;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--fill);
+}
+
+.who-bar i {
+  display: block;
+  min-width: 12px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--rival);
+}
+
+.who .is-you i {
+  background: var(--you);
+}
+
+@media (max-width: 900px) {
+  .duel {
+    --size: min(52vw, 27svh);
+    --low: 22%;
+    align-self: stretch;
+    margin-bottom: 74px;
+  }
+
+  .duel[data-joined] .duel-you {
+    --size: min(66vw, 29svh);
+  }
+
+  .duel-label.label {
+    position: absolute;
+    inset: auto var(--gutter) 24px;
+    max-width: none;
+  }
+
+  .duel-score {
+    margin: 0;
+  }
+
+  .duel-score dt {
+    font-size: var(--fs-sm);
+  }
+
+  .duel-score dd {
+    font-size: 40px;
+  }
+
+  .roots {
+    --floor: 52%;
+  }
+
+  .stage .roots .tree {
+    --size: min(52vw, 23.5svh);
+    top: calc(var(--floor) - var(--foot) * var(--size));
+    right: auto;
+  }
+
+  .roots-soil li:nth-child(1) {
+    left: 28%;
+    top: 34%;
+  }
+
+  .roots-soil li:nth-child(2) {
+    left: 74%;
+    top: 22%;
+  }
+
+  .roots-soil li:nth-child(3) {
+    left: 62%;
+    top: 62%;
+  }
+
+  .roots-soil li:nth-child(4) {
+    display: none;
+  }
+
+  .roots-soil button {
+    min-height: 44px;
+    padding: 6px 14px 7px;
+    font-size: var(--fs-sm);
+  }
+}
+
+@media (max-width: 640px) {
+  .source-body {
+    padding: 14px 8px 28px;
+  }
+
+  .stand.is-page {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    padding: 8px 20px;
+  }
+
+  .stand {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    gap: 10px;
+    min-height: 60px;
+    padding: 6px 22px 6px 10px;
+    font-size: var(--fs-md);
+  }
+
+  .stand .mini-tree {
+    width: 42px;
+  }
+
+  .rival-wins a {
+    grid-template-columns: minmax(0, 1fr) 18px;
+  }
+
+  .rival-wins small {
+    grid-row: 2;
+  }
+
+  .rival-wins svg {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+
+  .stranger {
+    grid-template-columns: auto auto 1fr;
+  }
+
+  .stranger > div {
+    grid-column: 1 / -1;
+  }
+}

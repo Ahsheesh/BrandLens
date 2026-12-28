@@ -17,19 +17,6 @@
   margin: 0 0 var(--space-2);
 }
 
-.alert-body {
-  display: block;
-  margin-top: 2px;
-}
-
-.dash-empty h2 {
-  margin: 0 0 var(--space-2);
-}
-
-.dash-empty p {
-  max-width: 64ch;
-}
-
 /* =========================================================
    Score hero
    ========================================================= */
@@ -69,10 +56,10 @@
   letter-spacing: -0.06em;
 }
 
-/* Plain ink in the rating colour (the band class on the wrapper sets --score-glass-edge), not the
-   glass number the hub cards use. */
+/* Plain ink; the rating word under it carries the colour.
+*/
 .score-hero .score-num {
-  color: var(--score-glass-edge);
+  color: var(--text-h);
   -webkit-text-stroke: 0;
   text-shadow: none;
 }
@@ -408,28 +395,7 @@
    A real answer
    ========================================================= */
 
-.answer-card {
-  margin: 0;
-}
-
 /* Source strip on top: which AI said it (and, in the Analytical view, the model). */
-.answer-source {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
-  padding-bottom: var(--space-3);
-  background: var(--rule) bottom center / var(--rule-w) 1px no-repeat;
-}
-
-.answer-model,
-.answer-run {
-  font-size: var(--fs-xs);
-  background: none;
-  padding: 0;
-  color: var(--muted);
-}
 
 .sample-label {
   margin: 0 0 4px;
@@ -456,20 +422,6 @@
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.answer-card .sample-answer {
-  border-left: 2px solid var(--accent);
-}
-
-.sample-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin-top: var(--space-3);
-  font-size: var(--fs-sm);
 }
 
 .sample-legend {
@@ -518,56 +470,7 @@
   scroll-margin-top: calc(var(--header-h) + var(--space-3));
 }
 
-.run-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-5);
-}
-
-.run-line-text {
-  min-width: 0;
-}
-
-.run-title {
-  margin: 0;
-}
-
-.run-time {
-  margin: 2px 0 0;
-  font-size: var(--fs-sm);
-}
-
-.run-line-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-}
-
-.link-quiet.run-options-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.run-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
 /* The choices: AI sources · thoroughness · questions. */
-.run-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 0.6fr);
-  gap: var(--space-4) var(--space-5);
-  align-items: start;
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  background: var(--rule) top center / var(--rule-w) 1px no-repeat;
-}
 
 .run-field {
   display: flex;
@@ -586,26 +489,6 @@
   font-weight: 400;
 }
 
-.run-models {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.run-qcount {
-  font-family: var(--display);
-  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  color: var(--text-h);
-  line-height: 1.1;
-}
-
-.run-edit {
-  align-self: flex-start;
-}
-
 .run-field .segmented {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -619,36 +502,10 @@
   overflow-wrap: anywhere;
 }
 
-/* Repeating runs (SchedulePanel): the run line again, with up to five fields behind the button. */
-.schedule-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-}
-
-.run-field .schedule-cadence {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.schedule-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.schedule-actions,
-.schedule-alert {
-  margin-top: var(--space-3);
-}
-
 /* Three columns only fit once the depth buttons have room for "Standard" / "Thorough". */
-@media (max-width: 900px) {
-  .run-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  }
-}
 
 @media (max-width: 640px) {
-  .run-field .segmented button,
-  .link-quiet.run-options-toggle {
+  .run-field .segmented button {
     min-height: 44px;
   }
 }
@@ -666,40 +523,6 @@
 }
 
 /* Analytical view: questions × samples × AIs = API calls. */
-.run-math {
-  margin: var(--space-4) 0 var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  font-size: var(--fs-sm);
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.run-math b {
-  color: var(--text-h);
-  font-weight: 600;
-}
-
-.run-math i {
-  font-style: normal;
-  color: var(--muted);
-  padding: 0 2px;
-}
-
-.run-math-total {
-  color: var(--accent-text) !important;
-}
-
-.run-note {
-  margin: var(--space-3) 0 0;
-}
-
-.run-tech {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
 
 .run-live-line {
   display: flex;
@@ -713,94 +536,6 @@
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   color: var(--text);
-}
-
-.run-ais {
-  list-style: none;
-  margin: var(--space-4) 0 var(--space-3);
-  padding: 0;
-  display: grid;
-  gap: var(--space-3);
-}
-
-.run-ai {
-  padding: 10px var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.run-ai-top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: 6px;
-}
-
-.run-ai-name {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-  color: var(--text-h);
-  overflow-wrap: anywhere;
-}
-
-.run-ai-count {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-.run-ai-state {
-  margin: 6px 0 0;
-  font-size: calc(14px * var(--z));
-}
-
-.run-ai-state.state-waiting {
-  color: var(--warn);
-}
-
-.run-ai-state.state-done {
-  color: var(--ok);
-}
-
-.run-ai-state.state-skipped {
-  color: var(--muted);
-}
-
-.run-ai-skipped .progress-bar {
-  background: var(--muted);
-}
-
-.run-live > .run-actions {
-  margin-top: var(--space-3);
-}
-
-.run-confirm {
-  margin-top: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--err-border);
-  border-radius: var(--radius);
-  background: var(--err-bg);
-}
-
-.run-confirm p {
-  margin: 0 0 var(--space-2);
-  font-weight: 600;
-  color: var(--text-h);
-}
-
-.run-result {
-  margin: var(--space-4) 0 0;
-}
-
-@media (max-width: 640px) {
-  .run-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .run-line-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
 }
 
 /* =========================================================

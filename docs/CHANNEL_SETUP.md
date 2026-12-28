@@ -4,7 +4,7 @@ Campaign Studio works **without any of this**. With no keys set, the **Sandbox**
 publishing, the **Export pack** gives you a zip of images and copy, and **WhatsApp** opens a
 `wa.me` share link. This guide is for connecting real accounts: Facebook Page, Instagram, X,
 LinkedIn and Google Business Profile, either once for the whole server (`.env`) or **per brand**
-with the Connect buttons in Details → Connected accounts (section 6). It also covers the
+with the Connect buttons in Details → Where your posts go (section 6). It also covers the
 image-generation keys and the admin token.
 
 > **Platforms change their consoles often.** Menu names below were correct when this was written.
@@ -355,7 +355,7 @@ fallback.
 
 ### 5.3 Manual fallback (no OAuth app on the server)
 
-Details → Connected accounts → LinkedIn → *Enter manually* asks for:
+Details → Where your posts go → LinkedIn → *Enter keys* asks for:
 
 - `author_urn`: `urn:li:person:<id>` or `urn:li:organization:<id>`. For a member, the `<id>` is the
   `sub` returned by `GET https://api.linkedin.com/v2/userinfo` with the token.
@@ -370,7 +370,7 @@ For a single-brand server you can instead set `LINKEDIN_AUTHOR_URN` and `LINKEDI
 ## 6. Per-brand accounts (Connect buttons)
 
 Each brand can post to **its own** Facebook Page, Instagram account, X account, LinkedIn member/Page
-and Google Business location. They are connected from **Details → Connected accounts** in the app.
+and Google Business location. They are connected from **Details → Where your posts go** in the app.
 
 ### 6.1 How credentials are chosen
 
@@ -533,7 +533,7 @@ in that order.
 | LinkedIn **426** / version error | `LINKEDIN_API_VERSION` is sunset | Set a recent `YYYYMM` (5.2). |
 | Event **blocked** "Not posted — …" on a channel you connected | The account is saved but can't post: token expired with no refresh, `SECRET_KEY` changed, Instagram without a public `PUBLIC_BASE_URL`, incomplete account | Do what the message says, then run `check_channels.py` (section 9). Nothing was sent. |
 | Event **exported** with "Not posted: this brand has no … account connected" | Neither the brand nor the server `.env` has credentials for that channel | Connect the account (section 6) and publish again. |
-| Event **failed** "… reconnect the account in Details → Connected accounts" | The platform rejected the stored token (revoked, password changed, app removed) | Reconnect in Details → Connected accounts. |
+| Event **failed** "… reconnect the account in Details → Where your posts go" | The platform rejected the stored token (revoked, password changed, app removed) | Reconnect in Details → Where your posts go. |
 | Publish button asks for a token | `ADMIN_TOKEN` set on the server | Paste the same `ADMIN_TOKEN` value you put in `.env.local`. |
 
 ---
@@ -579,7 +579,7 @@ filled in; you open it and press send.
 
 1. `.env.local`: `ADMIN_TOKEN`, `SECRET_KEY`, and for Instagram / Google images a public
    `PUBLIC_BASE_URL` (section 1). Restart the backend.
-2. Connect each account in **Details → Connected accounts** (Connect button — needs the platform
+2. Connect each account in **Details → Where your posts go** (Connect button — needs the platform
    app keys + `OAUTH_REDIRECT_BASE`, section 6 — or the manual form):
    - **Facebook Page**: Page id + a non-expiring **Page** token (2.3–2.4) with `pages_manage_posts`.
    - **Instagram**: the IG business account id + the linked Page's token with

@@ -96,3 +96,13 @@ def begin() -> Iterator[Connection]:
     """One transaction: committed on success, rolled back on any exception."""
     with engine().begin() as conn:
         yield conn
+
+
+def works() -> bool:
+    """The database answers. Used by /health."""
+    try:
+        with begin() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception:  # noqa: BLE001 - whatever is wrong, the answer is "no"
+        return False

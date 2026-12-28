@@ -19,14 +19,18 @@ Brand config ──► Query set ──► LLM providers ──► Mention detec
 
 ## What it does
 
-Open a brand and you land on its **hub**, four modules deep:
+Each business opens on a **Hub**: one ring, one sentence, one next step, and four modules wired to it. In the ring a
+slice is one question asked of every AI, and it fills with warm colour as more answers say the name.
 
 | Module | Answers |
 |--------|---------|
-| **Details** | Who is this brand — name, category, city, competitors, the questions it's tracked on — and its connected social accounts (Facebook Page, Instagram, X, LinkedIn, Google Business). |
-| **Analysis** | *How visible am I?* Composite score (0–100) with a confidence interval, Coverage / Prominence / Share of Voice, per-provider breakdown, and a live evidence view — one real AI answer with brand and competitor names highlighted. |
-| **Gaps & evidence** | *Why?* Every detected gap, each linked back to the raw answers that prove it. Runs find presence, prominence and competitive gaps, and wrong facts once the owner has confirmed theirs. The **Source Map** inside it asks with web search on and lists the cited pages that name rivals but not you. |
-| **Recommendation engine (board)** | *What should I do?* A kanban of prioritised suggestions, each traceable to a `gap_id` — drag a card to track it, or turn it into a campaign. |
+| **Details** | *What should AI know about me?* The profile, facts to get right, the questions asked and the accounts to post to. |
+| **Analysis** | *Am I named more often than before?* Drag through every check. **Every answer** (the AI's own words) and the Hindi/Marathi comparison are tabs here. |
+| **Rivals** | *Who is named instead of me?* A head-to-head ring and the questions only a rival wins. **Source Map** (the web pages AI reads) is a tab here. |
+| **Fixes** | *What should I do?* The next move, written for you, then the whole list; each traceable to a `gap_id` and its answers. The website check and tests of a single fix are tabs here. |
+
+**Ask again** runs a check, **Settings** holds the look, language and AI keys, and **Story** shows the result full
+screen, to save as a PDF or a picture.
 
 From a recommendation, **Campaign Studio** drafts channel-specific copy and a generated image, you review and
 **approve** it (locking its content hash), then **publish** — to Meta (Facebook Page + Instagram), X, a Google
@@ -34,7 +38,8 @@ Business Profile export, a WhatsApp share link, or a local sandbox — or just e
 Every attempt is logged, published or blocked, so nothing external ever happens silently.
 
 Other things worth knowing:
-- **English, हिंदी and मराठी**, with light and dark themes. Shop names can be written in any script.
+- **Night and day themes**, keyboard use throughout, and a layout for phones. The interface is in English, Hindi and
+  Marathi (the last two drafted by AI and not yet checked by a native speaker); shop names can be written in any script.
 - **Bring your own model.** Gemini, OpenAI, Groq, OpenRouter, Anthropic Claude, Ollama, or any OpenAI-compatible
   endpoint. `providers=auto` queries every provider that has a key. No keys at all → the pipeline runs on a clearly
   labelled **synthetic** offline provider, so the demo always works.
@@ -58,7 +63,7 @@ Other things worth knowing:
   average per-question slope with a 95% interval, and a direction is claimed only when that CI excludes zero. Otherwise the
   honest answer is "no clear trend".
 - **Tracking history.** Every run appends a snapshot; raw provider answers are stored separately from the light
-  snapshot line (`docs/CONTRACT.md`). The dashboard shows the score trend and a per-run evidence view.
+  snapshot line (`docs/CONTRACT.md`). The Analysis screen shows the score trend, and each past check's answers can be opened.
 - **A guard test, not a convention.** The purity rule the analysis layer depends on — Scorer, GapDetector,
   MentionDetector, Trend and the validation metrics are pure functions with no I/O and no LLM calls — is enforced
   by an AST test that walks every module in `app/analysis/` and fails on any non-stdlib import or I/O call. It ships
@@ -92,13 +97,15 @@ backend/src/app/
   config/           settings: env vars / .env.local, keys never logged
   paths.py          leaf module owning DATA_DIR, so no layer has to reach through the store to find it
 frontend/src/
-  pages/brand/       the hub + its four modules (DetailsModule, AnalysisModule, GapsModule, BoardModule) and
-                       CampaignStudio
-  components/        accounts, board, brandinfo, campaign, dashboard, evidence, hub, landing, module, questions
-  styles/            tokens.css (the design system: OKLCH palettes, WCAG-checked, light/dark/system themes),
-                     primitives.css, then one stylesheet per surface
-  settings/          theme + reduced-motion providers
-  i18n/              en / hi / mr, checked for missing keys by `npm run lint`
+  shell/             top bar, breadcrumb and module switcher
+  dial/              the ring: what a slice means, its shapes and motion
+  pages/             one folder per screen
+  components/        pieces grouped by subject
+  styles/            tokens.css (the design system: night and day palettes, type, spacing, timing) and one
+                     stylesheet per surface
+  settings/          theme, reduced motion, sound, Analytical view
+  i18n/              en, hi and mr, checked by `npm run lint`
+frontend/e2e/         screen, accessibility and picture checks (Playwright)
 docs/CONTRACT.md      module / API / snapshot contract the backend and frontend share
 docs/CHANNEL_SETUP.md how to connect Meta, X and Google Business Profile to Campaign Studio
 docs/DETECTOR_VALIDATION.md   AC-12 tooling: export a blind labelling sheet, compute precision/recall/Cohen's kappa
@@ -130,7 +137,7 @@ make up                        # = docker compose up --build -d
 
 The first start seeds synthetic demo data for the 3 pilot brands and, if it finds a pre-split snapshot history from
 an older image, upgrades it automatically (`scripts/migrate_split_observations.py`, safe to run repeatedly). Open a
-brand, click **Run analysis**, and watch the job progress. The backend container runs as a non-root user.
+brand, press **Ask the AIs**, and watch the answers arrive. The backend container runs as a non-root user.
 
 **Local, without Docker** (needs [uv](https://docs.astral.sh/uv/) and Node 22):
 
