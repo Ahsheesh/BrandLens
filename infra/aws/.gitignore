@@ -1,0 +1,7 @@
+# State and variable files describe a real account. Never commit them.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash.log

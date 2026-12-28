@@ -155,6 +155,7 @@ class OpenAICompatibleAdapter(LLMProvider):
         self._max_tokens = max_tokens
         self._extra_body = dict(extra_body or {})
         self._budget = budget_for(provider_id, self._base_url, model, rpm=rpm)
+        self.last_rate_limits: dict[str, str] = {}  # the x-ratelimit-* headers of the last response
 
     @property
     def model(self) -> str:
@@ -197,6 +198,7 @@ class OpenAICompatibleAdapter(LLMProvider):
         )
         latency_ms = int((time.monotonic() - start) * 1000)
         self._budget.update(response.headers)  # 429s carry the headers too
+        self.last_rate_limits = {k: v for k, v in response.headers.items() if k.startswith("x-ratelimit-")}
         response.raise_for_status()
         data = response.json()
         self._budget.update(httpx.Headers(), data.get("usage"))

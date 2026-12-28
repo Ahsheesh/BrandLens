@@ -1,7 +1,11 @@
-import type { LanguageAnswer, LanguageSetup, LanguageSetupInput, TranslatedLang } from "../../api/types";
+import type { AnswerLang, LanguageAnswer, LanguageCheck, LanguageSetup, LanguageSetupInput, TranslatedLang } from "../../api/types";
+import { blankTree, buildTree } from "../../tree/model";
+import type { TreeModel } from "../../tree/model";
 
 export const TRANSLATED: TranslatedLang[] = ["hi", "mr"];
 export const MIN_QUESTIONS = 4; // the server refuses fewer
+
+export const LANGS: AnswerLang[] = ["en", "hi", "mr"];
 
 /** 12.4 → "+12", −3.2 → "−3", with a real minus sign. Rounds outwards for range ends when asked. */
 export function signed(x: number, round: (n: number) => number = Math.round): string {
@@ -9,8 +13,35 @@ export function signed(x: number, round: (n: number) => number = Math.round): st
   return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
 }
 
-/** Where a difference of −100..100 points sits on a track, in percent. */
-export const onTrack = (points: number) => 50 + Math.max(-100, Math.min(100, points)) / 2;
+/**
+ * One tree per language, with the same question at the same place in all three, so a branch can be compared by looking
+ * across. A question with no answer in a language stays as a gap.
+ */
+export function languageTree(answers: LanguageAnswer[], check: Pick<LanguageCheck, "questions">, lang: AnswerLang, labelOf: (id: string) => string): TreeModel {
+  const own = answers.filter((a) => a.language === lang).map((a) => ({ ...a, query_id: a.concept_id, query_text: a.concept_id }));
+  const built = buildTree(own, { labelOf });
+  const byId = new Map(built.branches.map((p) => [p.id, p]));
+  const blank = blankTree(1).branches[0];
+  return {
+    ais: built.ais,
+    branches: check.questions.map((q) => ({ ...(byId.get(q.concept_id) ?? blank), id: q.concept_id, text: q.texts[lang] })),
+  };
+}
+
+/** Questions where one language names you and another, also answered, does not. */
+export function disagreements(trees: TreeModel[]): number[] {
+  const n = trees[0]?.branches.length ?? 0;
+  return Array.from({ length: n }, (_, i) => i).filter((i) => {
+    const seen = trees.map((f) => f.branches[i]).filter((p) => p.total > 0);
+    return seen.some((p) => p.named > 0) && seen.some((p) => p.named === 0);
+  });
+}
+
+/** The questions as branches while they are being translated: one is there once both translations are approved. */
+export function approvedTree(questions: LanguageSetup["questions"], done: (id: string) => boolean): TreeModel {
+  const model = blankTree(questions.length);
+  return { ...model, branches: model.branches.map((p, i) => ({ ...p, id: questions[i].concept_id, text: questions[i].en, fill: done(questions[i].concept_id) ? 1 : 0, total: 1 })) };
+}
 
 /** What the editor holds: names as one comma-separated line per business. */
 export interface SetupForm {
@@ -62,9 +93,14 @@ export function fillEmpty(form: SetupForm, drafts: LanguageSetupInput): SetupFor
   };
 }
 
-/** The first answer to one question in each language. */
+/** One answer to one question in each language: one that names you when there is one, else the first. */
 export function answersOf(answers: LanguageAnswer[], conceptId: string): Partial<Record<LanguageAnswer["language"], LanguageAnswer>> {
   const out: Partial<Record<LanguageAnswer["language"], LanguageAnswer>> = {};
-  for (const a of answers) if (a.concept_id === conceptId) out[a.language] ??= a;
+  const named = (a: LanguageAnswer) => a.mentions.some((m) => m.entity_kind === "self");
+  for (const a of answers) {
+    if (a.concept_id !== conceptId) continue;
+    const kept = out[a.language];
+    if (!kept || (!named(kept) && named(a))) out[a.language] = a;
+  }
   return out;
 }

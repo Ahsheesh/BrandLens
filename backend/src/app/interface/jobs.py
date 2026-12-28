@@ -43,6 +43,8 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.interface import job_store
 
 # (brand_key, providers, samples, round, on_progress, should_skip, on_provider) -> snapshot record
@@ -103,6 +105,15 @@ def check_single_worker(env: dict[str, str] | None = None) -> None:
                 "Start the server with exactly one worker (omit --workers/-w or WEB_CONCURRENCY, or set "
                 "it to 1)."
             )
+
+
+def _error_text(exc: Exception) -> str:
+    """What a failed job shows. File and database errors are cut down: they name paths and hosts."""
+    if isinstance(exc, OSError) and exc.filename is not None:
+        return f"{type(exc).__name__}: {exc.strerror}"
+    if isinstance(exc, SQLAlchemyError):
+        return f"{type(exc).__name__}: the database could not be used"
+    return f"{type(exc).__name__}: {exc}"
 
 
 class JobManager:
@@ -223,6 +234,22 @@ class JobManager:
         if brand_key is not None:
             jobs = [j for j in jobs if j["brand_key"] == brand_key]
         return jobs
+
+    def busy(self, brand_key: str) -> bool:
+        """A job for this business is waiting or running, so its data may still be written."""
+        return any(j["status"] not in TERMINAL_STATUSES for j in self.list(brand_key))
+
+    def forget(self, brand_key: str) -> None:
+        """Delete the business's finished job records (called when the business is deleted)."""
+        with self._lock:
+            for job_id in [j for j in self._order if self._jobs[j]["brand_key"] == brand_key]:
+                if self._jobs[job_id]["status"] not in TERMINAL_STATUSES:
+                    continue
+                del self._jobs[job_id]
+                self._order.remove(job_id)
+                self._last_persist.pop(job_id, None)
+                self._tasks.pop(job_id, None)
+                job_store.delete(job_id)
 
     def cancel(self, job_id: str) -> dict[str, Any] | None:
         """None if unknown; otherwise the job after the request (unchanged if already finished)."""
@@ -395,7 +422,7 @@ class JobManager:
             self._finish(job_id, status="cancelled", message="Cancelled, nothing was saved")
             return
         except Exception as exc:  # noqa: BLE001 - surface any failure on the job, never crash the worker
-            self._finish(job_id, status="failed", message="Failed", error=f"{type(exc).__name__}: {exc}")
+            self._finish(job_id, status="failed", message="Failed", error=_error_text(exc))
             return
         with self._lock:
             job = self._jobs[job_id]
@@ -441,7 +468,7 @@ class JobManager:
             self._finish(job_id, status="cancelled", message="Cancelled, nothing saved")
             return
         except Exception as exc:  # noqa: BLE001 - surface any failure on the job, never crash the worker
-            self._finish(job_id, status="failed", message="Run failed", error=f"{type(exc).__name__}: {exc}")
+            self._finish(job_id, status="failed", message="Run failed", error=_error_text(exc))
             return
 
         status = snapshot.get("status", "completed")

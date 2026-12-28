@@ -1,0 +1,341 @@
+/* The look-alike posts (Previews.tsx): each app's own shape and type, in our colours. The px sizes are theirs. */
+
+.pv {
+  --pv-tag: var(--rival-ink);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--sheet);
+  color: var(--text-h);
+  font-family: system-ui, "Noto Sans Devanagari", sans-serif;
+  font-size: 14px;
+  line-height: 1.42;
+}
+
+.laid .pv {
+  border-radius: 0;
+}
+
+.pv-stack {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.pv-stack > .pv {
+  width: 100%;
+}
+
+.pick.pv-toggle > button {
+  min-height: 44px;
+}
+
+.laid:has(.pv-toggle) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.laid .pv-stack > .pv {
+  border-radius: 14px;
+}
+
+/* Two things side by side: each throws its own shadow. */
+.laid.laid:has(.pv-wa-status) {
+  overflow: visible;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.laid .pv-wa,
+.laid .pv-wa-status .pv-media {
+  border-radius: 14px;
+  box-shadow: var(--cast);
+}
+
+.pv-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.pv-who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.pv-who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pv-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pv-icon-muted {
+  color: var(--muted);
+}
+
+.pv-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--you);
+  color: var(--on-you);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pv-avatar.is-square {
+  border-radius: 8px;
+}
+
+.pv-text {
+  padding: 0 14px 12px;
+}
+
+:is(.pv-text, .pv-wa-bubble) p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Its "more" is the app's own, not our link. */
+.pv .read-more-btn {
+  min-height: 28px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pv-tag {
+  color: var(--pv-tag);
+}
+
+.pv-media {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  overflow: hidden;
+  background: var(--sheet-2);
+}
+
+.pv-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pv-media-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pv-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+}
+
+.pv-actions-spread {
+  justify-content: space-around;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pv-actions-spread span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pv-grow {
+  flex: 1;
+}
+
+.pv-note {
+  padding: 0 14px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pv-caption {
+  padding: 0 14px 14px;
+}
+
+.pv-caption > strong {
+  float: left;
+  margin-right: 6px;
+}
+
+.pv-caption .pv-text {
+  padding: 0;
+}
+
+.pv-x {
+  padding: 14px;
+}
+
+.pv-x .pv-text {
+  padding: 0 0 12px;
+}
+
+.pv-x-row {
+  display: flex;
+  gap: 10px;
+}
+
+.pv-x-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pv-x-head {
+  margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pv-x .pv-media {
+  border-radius: 14px;
+}
+
+.pv-x-actions {
+  justify-content: space-between;
+  padding: 10px 0 0;
+  border-top: 0;
+}
+
+.pv-li .pv-head {
+  align-items: flex-start;
+}
+
+.pv-li .pv-actions-spread span {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.pv-wa-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px;
+  align-items: start;
+  gap: 10px;
+}
+
+.pv-wa-wrap:not(:has(.pv-wa-status)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pv-wa-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--sheet-2);
+}
+
+.pv-wa-head .pv-avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+}
+
+.pv-wa-chat {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 12px;
+  background: var(--fill-2);
+}
+
+.pv-wa-bubble {
+  max-width: 90%;
+  padding: 5px 5px 7px;
+  border-radius: 12px 2px 12px 12px;
+  background: var(--ok-bg);
+}
+
+.pv-wa-bubble .pv-media {
+  border-radius: 9px;
+}
+
+.pv-wa-bubble p {
+  margin: 8px 8px 2px;
+}
+
+.pv-wa-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pv-wa-status {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.pv-wa-status .pv-media {
+  border-radius: 14px;
+}
+
+.pv-wa-status figcaption {
+  font-size: 12px;
+  text-align: center;
+}
+
+.pv-gbp .pv-text {
+  padding-top: 12px;
+}
+
+.pv-gbp-cta {
+  padding: 0 14px 14px;
+}
+
+.pv-gbp-cta span {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: var(--pill);
+  background: var(--rival-soft);
+  color: var(--rival-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pv-sandbox-tag {
+  padding: 8px 14px;
+  border-bottom: 1.5px dashed var(--line-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .pv-wa-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pv-wa-status {
+    max-width: 160px;
+  }
+}

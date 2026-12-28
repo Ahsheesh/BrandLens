@@ -1,42 +1,10 @@
-import type { modules as enModules } from "../en/modules";
 
 // Marathi strings for the modules namespace — Analysis and Gaps & evidence modules. Professional
 // written register, "तुम्ही" form. See src/i18n/GLOSSARY.mr.md. Keep {placeholders} and **bold** exactly.
-export const modules: Record<keyof typeof enModules, string> = {
-  // ---- Analysis
-  "analysis.empty.body2": "यासाठी काही मिनिटे लागतात — रन पॅनेलमधून सुरू करा.",
-  "analysis.trend.eyebrow": "कालांतराने",
-  "analysis.deeper.title": "सखोल आकडेवारी",
+export const modules: Record<string, string> = {
   "analysis.deeper.summary": "रनची माहिती, स्कोर, तुलनीयता, प्रत्येक AI आणि स्पर्धक",
   "analysis.deeper.facts": "हे विश्लेषण",
-
-  // ---- Gaps & evidence: left pane
-  "gaps.eyebrow": "निश्चित नियमांनी आढळलेले",
   "gaps.select": "निवडा",
-  "gaps.none.body": "पहिल्या विश्लेषणानंतर गॅप आणि त्यामागील AI प्रतिसाद इथे दिसतील.",
-  "gaps.none.cta": "विश्लेषणाकडे जा",
-
-  // ---- Gaps & evidence: right pane
-  "evidence.forGap_one": "या गॅपमागील **{n}** प्रतिसाद दाखवत आहोत.",
-  "evidence.forGap_other": "या गॅपमागील **{n}** प्रतिसाद दाखवत आहोत.",
-  "evidence.forRefs_one": "या शिफारसीमागील **{n}** प्रतिसाद दाखवत आहोत.",
-  "evidence.forRefs_other": "या शिफारसीमागील **{n}** प्रतिसाद दाखवत आहोत.",
-  "evidence.found": "यापैकी {found} या विश्लेषणातील AI प्रतिसाद आहेत.",
-  "evidence.noneLinked": "या विश्लेषणातील कोणताही AI प्रतिसाद इथे जोडलेला नाही — हा पुरावा इतर स्रोतांकडे निर्देश करतो.",
-  "evidence.clear": "काढा",
-  "evidence.clearAria": "निवड काढा आणि सर्व प्रतिसाद दाखवा",
-  "evidence.hint": "एखादा गॅप निवडा, म्हणजे खाली फक्त त्यामागील प्रतिसाद दिसतील.",
-  "evidence.all": "सर्व प्रतिसाद",
-  "evidence.showMore_one": "आणखी {n} दाखवा",
-  "evidence.showMore_other": "आणखी {n} दाखवा",
-  "evidence.resetFilters": "फिल्टर काढा",
-  "evidence.gapMissing": "तो गॅप या विश्लेषणात नाही — तो दरम्यानच्या काळात दूर झाला असेल. त्याऐवजी सर्व प्रतिसाद दाखवत आहोत.",
-  "evidence.olderRun": "तुम्ही {when} चे जुने विश्लेषण पाहत आहात. त्याचे गॅप आणि प्रतिसाद दाखवले आहेत.",
-  "evidence.olderRunUnknown": "तुम्ही सर्वात नवीन नसलेले विश्लेषण पाहत आहात.",
-  "evidence.toLatest": "नवीनतम पाहा",
-
-  // ---- Truth Check (Gaps & evidence)
-  "truth.eyebrow": "सत्य तपासणी",
   "truth.title": "AI तुमच्याबद्दल काय चुकीचे सांगतो",
   "truth.unavailable": "सत्य तपासणी लोड झाली नाही. पुन्हा प्रयत्न करण्यासाठी पेज रीलोड करा.",
   "truth.confirmFirst": "तुमचा पत्ता, वेळ, किमती आणि सेवा निश्चित करा, मग AI ग्राहकांना काय सांगतो याच्याशी आम्ही तुलना करू.",
@@ -75,20 +43,19 @@ export const modules: Record<keyof typeof enModules, string> = {
   "day.friday": "शुक्रवार",
   "day.saturday": "शनिवार",
   "day.sunday": "रविवार",
-
-  // ---- Rival discovery (Analysis)
-  "rivals.title": "ज्या स्पर्धकांवर अजून तुमचे लक्ष नाही",
-  "rivals.intro": "AI याच प्रतिसादांत यांची नावे वारंवार घेतो. तुलना करण्यासाठी एखाद्याला ट्रॅक करा.",
+  "rivals.title": "AI वारंवार घेतो ती इतर नावे",
+  "rivals.intro": "ही अजून तुमच्या यादीत नाहीत. एखादे जोडा, म्हणजे त्याच्याशी तुलना होईल.",
   "rivals.full": "तुम्ही आधीच कमाल स्पर्धक ट्रॅक करत आहात. नवीन जोडण्यासाठी एक काढा.",
   "rivals.line": "**{name}** {total} पैकी {n} प्रतिसादांत येते.",
   "rivals.range": "{q} वेगवेगळ्या प्रश्नांत. एकूण बहुधा {low} ते {high} प्रतिसादांत.",
-  "rivals.track": "ट्रॅक करा",
-  "rivals.trackAria": "{name} ट्रॅक करा",
+  "rivals.track": "स्पर्धक म्हणून जोडा",
+  "rivals.trackAria": "स्पर्धक म्हणून जोडा: {name}",
   "rivals.dismiss": "स्पर्धक नाही",
   "rivals.dismissAria": "{name} स्पर्धक नाही",
   "rivals.tracked": "आता {name} ट्रॅक होत आहे. मागील तपासण्यांची तुलनाही त्याच्यासोबत पुन्हा केली आहे.",
   "rivals.dismissed": "{name} पुन्हा सुचवले जाणार नाही.",
   "rivals.undone": "{name} साठी बदल मागे घेतला.",
+  "rivals.looking": "इतर नावांसाठी उत्तरे तपासत आहोत…",
   "rivals.error": "हे सेव्ह झाले नाही. पुन्हा प्रयत्न करा.",
   "rivals.isTracked": "तुम्ही {name} जोडले.",
   "rivals.isDismissed": "{name}: स्पर्धक नाही.",

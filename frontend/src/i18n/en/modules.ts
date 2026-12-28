@@ -3,39 +3,14 @@
 // pages.* keys; only text new to these modules lives here.
 export const modules = {
   // ---- Analysis
-  "analysis.empty.body2": "It takes a few minutes — start it from the run panel.",
-  "analysis.trend.eyebrow": "Over time",
-  "analysis.deeper.title": "Deeper numbers",
   "analysis.deeper.summary": "Run facts, scores, comparability, each AI and competitors",
   "analysis.deeper.facts": "This analysis",
 
   // ---- Gaps & evidence: left pane
-  "gaps.eyebrow": "Found by fixed rules",
-  "gaps.select": "Select",
-  "gaps.none.body": "Gaps, and the AI responses behind them, appear after the first analysis.",
-  "gaps.none.cta": "Go to Analysis",
 
   // ---- Gaps & evidence: right pane
-  "evidence.forGap_one": "Showing the **{n}** response behind this gap.",
-  "evidence.forGap_other": "Showing the **{n}** responses behind this gap.",
-  "evidence.forRefs_one": "Showing the **{n}** response behind this recommendation.",
-  "evidence.forRefs_other": "Showing the **{n}** responses behind this recommendation.",
-  "evidence.found": "{found} of them are AI responses in this analysis.",
-  "evidence.noneLinked": "No AI response from this analysis is linked here — this evidence points at other sources.",
-  "evidence.clear": "Clear",
-  "evidence.clearAria": "Clear the selection and show every response",
-  "evidence.hint": "Select a gap to narrow the responses below to the ones behind it.",
-  "evidence.all": "Every response",
-  "evidence.showMore_one": "Show {n} more",
-  "evidence.showMore_other": "Show {n} more",
-  "evidence.resetFilters": "Clear filters",
-  "evidence.gapMissing": "That gap isn't part of this analysis — it may have been resolved since. Showing every response instead.",
-  "evidence.olderRun": "You're looking at an older analysis, from {when}. Its gaps and responses are shown.",
-  "evidence.olderRunUnknown": "You're looking at an analysis that isn't the latest one.",
-  "evidence.toLatest": "View the latest",
 
   // ---- Truth Check (Gaps & evidence)
-  "truth.eyebrow": "Truth Check",
   "truth.title": "What AI gets wrong about you",
   "truth.unavailable": "Couldn't load the Truth Check. Reload the page to try again.",
   "truth.confirmFirst": "Confirm your address, hours, prices and services, and we'll compare them with what AI tells customers.",
@@ -76,18 +51,19 @@ export const modules = {
   "day.sunday": "Sunday",
 
   // ---- Rival discovery (Analysis)
-  "rivals.title": "Rivals you don't track yet",
-  "rivals.intro": "AI keeps naming these in the same answers. Track one to compare yourself with it.",
+  "rivals.title": "Other names AI keeps saying",
+  "rivals.intro": "Not on your list yet. Add one and you'll be compared with it.",
   "rivals.full": "You already track the most rivals allowed. Remove one to add another.",
   "rivals.line": "**{name}** appears in {n} of {total} answers.",
   "rivals.range": "Across {q} different questions. Likely {low} to {high} of answers overall.",
-  "rivals.track": "Track it",
-  "rivals.trackAria": "Track {name}",
+  "rivals.track": "Add as rival",
+  "rivals.trackAria": "Add as rival: {name}",
   "rivals.dismiss": "Not a rival",
   "rivals.dismissAria": "{name} is not a rival",
   "rivals.tracked": "Now tracking {name}. Past checks are compared again with it.",
   "rivals.dismissed": "{name} won't be suggested again.",
   "rivals.undone": "Undone for {name}.",
+  "rivals.looking": "Looking through the answers for other names…",
   "rivals.error": "Couldn't save that. Try again.",
   "rivals.isTracked": "You added {name}.",
   "rivals.isDismissed": "{name}: not a rival.",

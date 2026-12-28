@@ -1,0 +1,235 @@
+/* Fixes: the next job in large type, what was written for it on a piece of the wall's paper, and the rest of the list. */
+
+.job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 18px;
+}
+
+/* The next job comes in from the right, as the last one is done with. */
+.job-in {
+  display: block;
+  animation: job-in var(--dur-slow) var(--ease) backwards;
+}
+
+.page-blurb .job-in {
+  animation-delay: var(--stagger);
+}
+
+@keyframes job-in {
+  from {
+    opacity: 0;
+    transform: translateX(54px);
+  }
+}
+
+.job-facts {
+  display: flex;
+  flex-wrap: wrap;
+  font-weight: 580;
+  color: var(--text-h);
+}
+
+.job-facts li + li::before {
+  content: "·";
+  margin: 0 10px;
+  color: var(--faint);
+}
+
+.job-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.job-reasons {
+  display: grid;
+  gap: 8px;
+}
+
+/* A page writing itself: lines run in one after another, over and over. */
+.letter > i {
+  height: 12px;
+  border-radius: var(--round);
+  background: var(--fill-3);
+  transform-origin: 0 50%;
+  animation: write calc(var(--dur-wait) * 2) var(--ease) calc(var(--i) * var(--dur-fast)) infinite backwards;
+}
+
+.letter > i:first-child {
+  height: 20px;
+  margin-bottom: 8px;
+  border-radius: var(--round);
+}
+
+@keyframes write {
+  from {
+    transform: scaleX(0);
+  }
+
+  30%,
+  80% {
+    transform: none;
+    opacity: 1;
+  }
+
+  to {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+.job-writing {
+  font-size: var(--fs-xl);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+
+.job-checked {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 560;
+  color: var(--ok);
+}
+
+.job-checked[data-bad] {
+  color: var(--warn);
+}
+
+.job-sent .rows {
+  width: 100%;
+}
+
+.job-sent h2 {
+  color: var(--text-h);
+}
+
+/* ---- all of them ---- */
+.jobs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.jobs li:first-child {
+  border-top: 0;
+}
+
+.jobs-pick {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: start;
+  padding: 18px 0;
+  text-align: left;
+}
+
+.jobs-rank {
+  font-family: var(--title);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  font-stretch: 100%;
+  line-height: 1;
+  color: var(--faint);
+  transition:
+    transform var(--dur-slow) var(--spring),
+    color var(--dur) var(--ease);
+}
+
+[aria-current] > .jobs-rank {
+  color: var(--text-h);
+}
+
+.jobs-words {
+  display: grid;
+  gap: 3px;
+}
+
+.jobs-words b {
+  font-size: var(--fs-lg);
+  line-height: 1.2;
+  color: var(--text-h);
+}
+
+/* The one at the top of the page. */
+[aria-current] > .jobs-words b {
+  text-decoration: underline;
+  text-decoration-color: var(--paper);
+  text-decoration-thickness: 5px;
+  text-underline-offset: 0.2em;
+  text-decoration-skip-ink: none;
+}
+
+.jobs-words small {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.jobs select {
+  width: auto;
+  min-width: 128px;
+  min-height: 44px;
+  padding-block: 7px;
+  font-size: var(--fs-sm);
+  font-weight: 580;
+}
+
+@media (hover: hover) {
+  button.jobs-pick:hover > .jobs-rank {
+    color: var(--text-h);
+    transform: translateX(6px);
+  }
+}
+
+/* ---- posts written earlier ---- */
+.post-row {
+  min-height: 72px;
+}
+
+.post-row small {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 460;
+  color: var(--muted);
+}
+
+/* ---- everything a check found ---- */
+.line.is-picked {
+  padding: 20px 22px;
+  border: 0;
+  border-radius: var(--round-l);
+  background: var(--sheet-2);
+}
+
+@media (max-width: 640px) {
+  .job-facts {
+    display: grid;
+    gap: 2px;
+  }
+
+  .job-facts li + li::before {
+    content: none;
+  }
+
+  .job .btn-big {
+    flex: 1 1 auto;
+  }
+
+  .jobs li {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 16px;
+  }
+
+  .jobs-pick {
+    grid-template-columns: 36px minmax(0, 1fr);
+    padding-bottom: 4px;
+  }
+
+  .jobs li > :is(select, .btn) {
+    justify-self: start;
+    margin-left: 36px;
+  }
+}

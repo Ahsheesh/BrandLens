@@ -477,3 +477,9 @@ export function eventNote(e: DistributionEvent): string | null {
   const note = (e as DistributionEvent & { note?: string | null }).note;
   return typeof note === "string" && note.trim() ? note.trim() : null;
 }
+
+/** The words the claim check refused, from its message: it writes either “Best” or ("Best"). */
+export function refusedPhrase(message: string): string | null {
+  const m = /“(.+?)”|\("(.+?)"\)/.exec(message);
+  return m ? (m[1] ?? m[2]) : null;
+}

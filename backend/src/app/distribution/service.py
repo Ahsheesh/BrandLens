@@ -35,6 +35,8 @@ from typing import Any
 
 from app.distribution import gate, kits, store
 from app.distribution.copywriter import (
+    OVERLAY_MAX,
+    find_claims,
     BrandFacts,
     compose,
     draft_campaign,
@@ -511,6 +513,7 @@ def regenerate_image(
     prompt: str | None = None,
     style: str | None = None,
     seed: int | None = None,
+    overlay_text: str | None = None,
     actor: str = "user",
 ) -> Campaign:
     """Generate a new image in `format` (synchronously) and point the channels that use that
@@ -518,6 +521,9 @@ def regenerate_image(
     variant's image changes its content hash, so an approved campaign needs re-approval."""
     if format not in IMAGE_SIZES:
         raise ValueError(f"Unknown image format {format!r}")
+    words = (overlay_text or "").strip()[:OVERLAY_MAX]
+    if claims := find_claims(words):
+        raise ValueError(f"These words can't go on the picture: unsupported claim, {'; '.join(claims)}")
     campaign = _load(brand_key, campaign_id)
     if campaign.status == "generating":
         raise CampaignBusy("The campaign is still being generated — try again in a moment")
@@ -529,7 +535,7 @@ def regenerate_image(
     base_prompt = (prompt or "").strip() or (previous.prompt if previous else "") or kits.image_prompt(
         kits.kit_for(campaign.action), category=facts.category, cities=facts.cities, audiences=facts.audiences
     )
-    overlay = previous.overlay_text if previous and previous.overlay_text else campaign.headline[:48]
+    overlay = words or (previous.overlay_text if previous and previous.overlay_text else campaign.headline[:OVERLAY_MAX])
     asset = _generate_asset(
         campaign_id=campaign_id,
         prompt=base_prompt,

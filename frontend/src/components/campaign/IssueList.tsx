@@ -1,5 +1,6 @@
 import { useFormat, useT } from "../../i18n";
 import type { MessageKey } from "../../i18n";
+import { useDetails } from "../../settings/details";
 import { fixFor, parseIssue } from "./studioFlow";
 import type { IssueView } from "./studioFlow";
 
@@ -43,13 +44,14 @@ export function IssueList({
 }) {
   const t = useT();
   const fmt = useFormat();
+  const { showDetails } = useDetails();
   const views = issues.map(parseIssue);
   const blocking = views.filter((v) => !v.advisory);
   const advice = views.filter((v) => v.advisory);
 
   const sentence = (v: IssueView) => {
     const key = v.kind === "too_many_tags" && v.n === 0 ? "board.campaign.issue.noTags" : SENTENCE[v.kind];
-    if (!key) return v.raw;
+    if (!key) return showDetails ? v.raw : t("board.campaign.issue.other");
     return t(key, {
       phrase: v.phrase ?? "",
       n: fmt.number(v.n ?? 0),
@@ -65,7 +67,7 @@ export function IssueList({
         {fix === "phrase" && onRemovePhrase && (
           <button
             type="button"
-            className="btn btn-secondary btn-small"
+            className="btn btn-small"
             disabled={disabled}
             aria-label={t("board.campaign.issue.removePhraseLabel", { phrase: v.phrase ?? "" })}
             onClick={() => onRemovePhrase(v.phrase ?? "")}
@@ -74,7 +76,7 @@ export function IssueList({
           </button>
         )}
         {fix === "hashtag" && onRemoveHashtag && (
-          <button type="button" className="btn btn-secondary btn-small" disabled={disabled} onClick={() => onRemoveHashtag(v.phrase ?? "")}>
+          <button type="button" className="btn btn-small" disabled={disabled} onClick={() => onRemoveHashtag(v.phrase ?? "")}>
             {t("board.campaign.issue.removeTag")}
           </button>
         )}
@@ -84,16 +86,16 @@ export function IssueList({
 
   if (views.length === 0) return null;
   return (
-    <div className="cs-issues" id={id}>
+    <div className="issues" id={id}>
       {blocking.length > 0 && (
-        <div className="cs-issue-box is-err" role="alert">
-          <p className="eyebrow">{t.n("board.campaign.issues.title", blocking.length)}</p>
+        <div className="alert alert-error" role="alert">
+          <b>{t.n("board.campaign.issues.title", blocking.length)}</b>
           <ul>{blocking.map(row)}</ul>
         </div>
       )}
       {advice.length > 0 && (
-        <div className="cs-issue-box is-warn">
-          <p className="eyebrow">{t("board.campaign.editor.advice")}</p>
+        <div className="alert">
+          <b>{t("board.campaign.editor.advice")}</b>
           <ul>{advice.map(row)}</ul>
         </div>
       )}

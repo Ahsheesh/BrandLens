@@ -1,7 +1,10 @@
+// The questions we ask AI: switch one off, reword your own, add another. Nothing changes until you save.
+import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { getObservations, listExperiments, resetQuestions, saveQuestions } from "../../api/client";
 import type { QuestionInput, QuestionSet, QuestionSource } from "../../api/types";
 import { useAsync } from "../../api/useAsync";
+import { asQuestion } from "../../brand/describe";
 import { useIntentLabel } from "../../format";
 import { T, useFormat, useT } from "../../i18n";
 import { useBrandData } from "../../pages/brand/BrandContext";
@@ -9,6 +12,7 @@ import { Details } from "../../settings/details";
 import { isActive } from "../experiments/experimentModel";
 import { Collapse } from "../ui/Collapse";
 import { DisclosureMark } from "../ui/DisclosureMark";
+import { SaveBar } from "../ui/SaveBar";
 
 // Unprompted intents a customer can file a new question under (templates.py), plus "custom".
 const ADDABLE_INTENTS = [
@@ -80,30 +84,32 @@ const errMessage = (err: unknown) => (err instanceof Error ? err.message : Strin
 type Notice = "savedCustom" | "savedDefault" | "resetDone";
 type ErrorState = { kind: "duplicate" } | { kind: "save" | "reset"; message: string };
 
-/** "2/6" plus a thin bar: responses naming the brand for this question in the last analysis. */
-function HitBar({ hit }: { hit: Hit | undefined }) {
+/** One dot per answer to this question in the last check: yellow where it named you. Too many to count are written out. */
+function Hits({ hit }: { hit: Hit | undefined }) {
   const t = useT();
-  if (!hit || hit.total === 0) return <span className="q-hit q-hit-none">—</span>;
+  if (!hit?.total) return null;
+  const words = t("pages.q.hitTitle", { m: hit.named, n: hit.total });
   return (
-    <span className="q-hit" title={t("pages.q.hitTitle", { m: hit.named, n: hit.total })}>
-      <span className="q-hit-bar" aria-hidden="true">
-        <i style={{ width: `${(hit.named / hit.total) * 100}%` }} />
-      </span>
-      <span className="q-hit-num">
-        {hit.named}/{hit.total}
+    <span className="question-hits" title={words}>
+      <span className="sr-only">{words}</span>
+      <span aria-hidden="true">
+        {hit.total > 6 ? (
+          <span className="num">
+            {hit.named}/{hit.total}
+          </span>
+        ) : (
+          Array.from({ length: hit.total }, (_, i) => <i key={i} className={`key ${i < hit.named ? "key-you" : "key-nobody"}`} />)
+        )}
       </span>
     </span>
   );
 }
 
 /**
- * The question set editor, moved in from the old standalone /questions page (now the "#questions"
- * section of Brand details — ModuleShell/DetailsModule own the page header and crumbs). Behaviour
- * is unchanged: hit bars from the latest analysis, add/remove/edit custom questions, save and
- * reset to the template. Uses the brand's data from context instead of its own fetches, and calls
- * reload() after save/reset so the hub tile and Analysis module pick up the new count.
+ * The questions of the next check. `onAsked` hears every change before it is saved, so the tree beside the list can
+ * drop or grow a branch straight away. After a save the rest of the app picks up the new set.
  */
-export function QuestionEditor() {
+export function QuestionEditor({ onAsked }: { onAsked?: (questions: { text: string; enabled: boolean }[]) => void }) {
   const t = useT();
   const fmt = useFormat();
   const intentLabel = useIntentLabel();
@@ -114,11 +120,11 @@ export function QuestionEditor() {
   const [error, setError] = useState<ErrorState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<"save" | "reset" | null>(null);
+  // The list as it was before "restore suggested", so that can be undone.
+  const [beforeReset, setBeforeReset] = useState<Row[] | null>(null);
   const [newText, setNewText] = useState("");
   const [newIntent, setNewIntent] = useState("custom");
-  const [whyOpen, setWhyOpen] = useState(false);
   const [pausedOpen, setPausedOpen] = useState(false);
-  const whyId = useId();
   const pausedId = useId();
 
   // Results of the last analysis per question; no snapshot yet (or the fetch failing) just hides
@@ -133,6 +139,11 @@ export function QuestionEditor() {
     () => !!server && JSON.stringify(toInputs(rows)) !== JSON.stringify(toInputs(toRows(server))),
     [rows, server],
   );
+
+  // Questions that name you are asked but never counted, so they have no branch.
+  useEffect(() => {
+    if (server) onAsked?.(rows.filter((r) => namesBrand(r) !== true).map((r) => ({ text: r.text, enabled: r.enabled })));
+  }, [rows, server, onAsked]);
 
   // Warn before leaving the tab with unsaved edits.
   useEffect(() => {
@@ -164,6 +175,11 @@ export function QuestionEditor() {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
     setNotice(null);
   }
+
+  const revert = () => {
+    if (server) setRows(toRows(server));
+    setError(null);
+  };
 
   function remove(key: string) {
     setRows((rs) => rs.filter((r) => r.key !== key));
@@ -204,7 +220,8 @@ export function QuestionEditor() {
   }
 
   async function reset() {
-    if (!window.confirm(t("pages.q.resetConfirm"))) return;
+    const before = rows;
+    setBeforeReset(null);
     setBusy("reset");
     setError(null);
     setNotice(null);
@@ -213,6 +230,7 @@ export function QuestionEditor() {
       setServer(set);
       setRows(toRows(set));
       setNotice("resetDone");
+      setBeforeReset(before);
       reload();
     } catch (err) {
       setError({ kind: "reset", message: errMessage(err) });
@@ -221,51 +239,53 @@ export function QuestionEditor() {
     }
   }
 
-  // One question row. Rows that name the brand are dimmed with a hollow marker instead of a badge
-  // (the section intro explains once why they aren't counted).
+  async function undoReset() {
+    if (!beforeReset) return;
+    setBusy("save");
+    setError(null);
+    try {
+      const set = await saveQuestions(brandKey, toInputs(beforeReset));
+      setServer(set);
+      setRows(toRows(set));
+      setNotice(set.customized ? "savedCustom" : "savedDefault");
+      setBeforeReset(null);
+      reload();
+    } catch (err) {
+      setError({ kind: "save", message: errMessage(err) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const renderRow = (r: Row) => {
     const nb = namesBrand(r);
+    const own = r.source === "custom";
     return (
-      <li key={r.key} className={`q-row${r.enabled ? "" : " is-off"}${nb === true ? " names-brand" : ""}`}>
-        <label className="switch" title={r.enabled ? t("pages.q.askedTitle") : t("pages.q.notAskedTitle")}>
-          <input
-            type="checkbox"
-            checked={r.enabled}
-            onChange={(e) => update(r.key, { enabled: e.target.checked })}
-            aria-label={t("pages.q.toggleLabel", { text: r.text })}
-          />
-          <span className="switch-track" aria-hidden="true" />
-        </label>
-        <div className="q-text">
-          {r.source === "custom" ? (
-            <input
-              className="q-edit"
-              value={r.text}
-              maxLength={200}
-              onChange={(e) => update(r.key, { text: e.target.value })}
-              aria-label={t("pages.q.textLabel")}
-            />
+      <li key={r.key} className={`question${r.enabled ? "" : " is-off"}${own ? " is-own" : ""}`}>
+        <div className="question-words">
+          {own ? (
+            <input value={r.text} maxLength={200} onChange={(e) => update(r.key, { text: e.target.value })} aria-label={t("pages.q.textLabel")} />
           ) : (
-            <span>{r.text}</span>
+            <span>{asQuestion(r.text)}</span>
           )}
-          <span className="q-badges">
-            {nb === null && <span className="badge badge-muted">{t("pages.q.badgeUnsaved")}</span>}
-            {r.source === "custom" && <span className="badge">{t("pages.q.badgeYours")}</span>}
-          </span>
+          {nb === true && <span className="chip">{t("pages.q.badgeNames")}</span>}
+          {nb === null && <span className="chip chip-you">{t("pages.q.badgeUnsaved")}</span>}
         </div>
-        <Details>
-          <HitBar hit={nb === false && hits ? hits.get(r.text) : undefined} />
-        </Details>
-        {r.source === "custom" && (
-          <button
-            type="button"
-            className="btn btn-link q-delete"
-            onClick={() => remove(r.key)}
-            aria-label={t("pages.q.deleteLabel", { text: r.text })}
-          >
-            {t("common.delete")}
+        <Hits hit={nb === false && hits ? hits.get(r.text) : undefined} />
+        {own && (
+          <button type="button" className="icon-btn" onClick={() => remove(r.key)} aria-label={t("pages.q.deleteLabel", { text: r.text })}>
+            <Trash2 size={18} aria-hidden="true" />
           </button>
         )}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={r.enabled}
+          className="switch"
+          title={r.enabled ? t("pages.q.askedTitle") : t("pages.q.notAskedTitle")}
+          onClick={() => update(r.key, { enabled: !r.enabled })}
+          aria-label={t("pages.q.toggleLabel", { text: r.text })}
+        />
       </li>
     );
   };
@@ -274,138 +294,46 @@ export function QuestionEditor() {
 
   if (!server) {
     return (
-      <div className="alert alert-warn" role="status">
+      <p className="alert alert-warn" role="status">
         {t("brandinfo.questions.unavailable")}
-      </div>
+      </p>
     );
   }
 
   return (
     <>
-      <div className="card q-summary">
-        <p className="q-summary-count">{t.n("pages.q.total", enabled.length)}</p>
-        <Details>
-          <div className="kv">
-            <span className="kv-label">{t("pages.q.asked")}</span>
-            <span className="kv-value">{n(enabled.length)}</span>
-          </div>
-          <div className="kv">
-            <span className="kv-label">{t("pages.q.counted")}</span>
-            <span className="kv-value">{n(scored)}</span>
-          </div>
-          <div className="kv">
-            <span className="kv-label">{t("pages.q.notCounted")}</span>
-            <span className="kv-value">{n(unscored)}</span>
-          </div>
-          <div className="kv">
-            <span className="kv-label">{t("pages.q.off")}</span>
-            <span className="kv-value">{n(rows.length - enabled.length)}</span>
-          </div>
-        </Details>
-        <div className="q-summary-state">
-          {dirty ? (
-            <span className="badge badge-job-partial">{t("pages.q.unsaved")}</span>
-          ) : server.customized ? (
-            <span className="badge badge-accent">{t("pages.q.customized")}</span>
-          ) : (
-            <span className="badge badge-muted">{t("pages.q.suggested")}</span>
-          )}
-          <Details>{unchecked > 0 && <span className="muted small">{t.n("pages.q.unchecked", unchecked)}</span>}</Details>
-        </div>
-        <Details>
-          <div className="pg-tech small muted">
-            <code>{brandKey}</code>
-            {server.content_hash && <code title="content_hash">{server.content_hash.slice(0, 12)}</code>}
-          </div>
-        </Details>
-      </div>
-
-      <div className="alert alert-info small">{t("pages.q.baseline")}</div>
-      {experiments.status === "ready" && experiments.data.some(isActive) && <div className="alert alert-warn small">{t("experiments.questionsWarning")}</div>}
-
-      {unscored > 0 && (
-        <div className="q-why">
-          <button
-            type="button"
-            className="link-quiet q-why-btn"
-            aria-expanded={whyOpen}
-            aria-controls={whyId}
-            onClick={() => setWhyOpen((v) => !v)}
-          >
-            {t("pages.q.why")}
-          </button>
-          <Collapse open={whyOpen} id={whyId}>
-            <p className="lede q-named-note">{t("pages.q.namedNote")}</p>
-          </Collapse>
-        </div>
-      )}
-
-      {groups
-        .filter(([, list]) => list.some((r) => r.enabled))
-        .map(([intent, list]) => (
-          <section key={intent} className="q-group">
-            <h3>
-              {intentLabel(intent)}
-              <Details>
-                <span className="count">
-                  {t("pages.q.groupCount", { on: n(list.filter((r) => r.enabled).length), total: n(list.length) })}
-                </span>
-                <code className="pg-code-muted">{intent}</code>
-              </Details>
-            </h3>
-            <div className="card card-flush">
-              <ul className="q-list">{list.filter((r) => r.enabled).map(renderRow)}</ul>
-            </div>
-          </section>
-        ))}
-
-      {paused.length > 0 && (
-        <div className="q-paused">
-          <button
-            type="button"
-            className="q-paused-toggle"
-            aria-expanded={pausedOpen}
-            aria-controls={pausedId}
-            onClick={() => setPausedOpen((v) => !v)}
-          >
-            <span>{t("pages.q.pausedTitle", { n: fmt.number(paused.length) })}</span>
-            <DisclosureMark open={pausedOpen} />
-          </button>
-          <Collapse open={pausedOpen} id={pausedId}>
-            <div className="card card-flush">
-              <ul className="q-list">{paused.map(renderRow)}</ul>
-            </div>
-          </Collapse>
-        </div>
-      )}
-
-      <section>
-        <h3 id="q-add-title">{t("pages.q.addTitle")}</h3>
-        <p className="section-note">{t("pages.q.addNote")}</p>
-        <form
-          className="card q-add"
-          aria-labelledby="q-add-title"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
+      <form
+        className="name-form question-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input
+          value={newText}
+          maxLength={200}
+          onChange={(e) => {
+            setNewText(e.target.value);
+            if (error?.kind === "duplicate") setError(null);
           }}
-        >
-          <label className="pg-q-field">
-            <span className="pg-field-label">{t("pages.q.newLabel")}</span>
-            <input
-              value={newText}
-              maxLength={200}
-              onChange={(e) => {
-                setNewText(e.target.value);
-                if (error?.kind === "duplicate") setError(null);
-              }}
-              placeholder={t("pages.q.newPlaceholder")}
-              aria-invalid={error?.kind === "duplicate" ? true : undefined}
-              aria-describedby={error?.kind === "duplicate" ? "q-add-error" : undefined}
-            />
-          </label>
-          <label className="pg-q-type">
-            <span className="pg-field-label">{t("pages.q.typeLabel")}</span>
+          placeholder={t("pages.q.newPlaceholder")}
+          aria-label={t("pages.q.addTitle")}
+          aria-invalid={error?.kind === "duplicate" ? true : undefined}
+          aria-describedby="q-add-note"
+        />
+        <button type="submit" className="btn btn-primary" disabled={!newText.trim()}>
+          <Plus size={18} aria-hidden="true" />
+          {t("common.add")}
+        </button>
+      </form>
+      <p id="q-add-note" className={error?.kind === "duplicate" ? "field-error" : "field-hint question-note"} role={error?.kind === "duplicate" ? "alert" : undefined}>
+        {t(error?.kind === "duplicate" ? "pages.q.duplicate" : "pages.q.addNote")}
+      </p>
+
+      <Details>
+        <div className="card">
+          <label className="field">
+            <span className="field-label">{t("pages.q.typeLabel")}</span>
             <select value={newIntent} onChange={(e) => setNewIntent(e.target.value)}>
               {ADDABLE_INTENTS.map((i) => (
                 <option key={i} value={i}>
@@ -414,40 +342,84 @@ export function QuestionEditor() {
               ))}
             </select>
           </label>
-          <button type="submit" className="btn btn-secondary" disabled={!newText.trim()}>
-            {t("common.add")}
-          </button>
-          {error?.kind === "duplicate" && (
-            <span id="q-add-error" className="field-error pg-q-error">
-              {t("pages.q.duplicate")}
-            </span>
-          )}
-        </form>
-      </section>
+          <dl className="kvs">
+            {(
+              [
+                ["pages.q.asked", enabled.length],
+                ["pages.q.counted", scored],
+                ["pages.q.notCounted", unscored],
+                ["pages.q.off", rows.length - enabled.length],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt>{t(label)}</dt>
+                <dd className="num">{n(value)}</dd>
+              </div>
+            ))}
+          </dl>
+          {unchecked > 0 && <p className="small">{t.n("pages.q.unchecked", unchecked)}</p>}
+          {server.content_hash && <code title="content_hash">{server.content_hash.slice(0, 12)}</code>}
+        </div>
+      </Details>
 
       {error && error.kind !== "duplicate" && (
-        <div className="alert alert-error" role="alert">
+        <p className="alert alert-error" role="alert">
           {t(error.kind === "save" ? "pages.q.saveErrorPlain" : "pages.q.resetErrorPlain")}
           <Details>
             {" "}
             <T k={error.kind === "save" ? "pages.q.saveError" : "pages.q.resetError"} vars={{ message: error.message }} />
           </Details>
-        </div>
+        </p>
       )}
       {notice && (
-        <div className="alert alert-ok" role="status">
-          {t(`pages.q.${notice}`)}
-        </div>
+        <p className="alert" role="status">
+          {t(`pages.q.${notice}`)}{" "}
+          {notice === "resetDone" && beforeReset && (
+            <button type="button" className="link-quiet" onClick={undoReset} disabled={busy !== null}>
+              {t("pages.q.undo")}
+            </button>
+          )}
+        </p>
       )}
 
-      <div className="q-actions">
-        <button type="button" className="btn btn-secondary" onClick={reset} disabled={busy !== null}>
+      {groups
+        .filter(([, list]) => list.some((r) => r.enabled))
+        .map(([intent, list]) => (
+          <section key={intent} className="question-group">
+            <h2>{intentLabel(intent)}</h2>
+            <Details>
+              <p className="small muted">
+                {t("pages.q.groupCount", { on: n(list.filter((r) => r.enabled).length), total: n(list.length) })} <code>{intent}</code>
+              </p>
+            </Details>
+            <ul className="questions">{list.filter((r) => r.enabled).map(renderRow)}</ul>
+          </section>
+        ))}
+
+      {paused.length > 0 && (
+        <section className="collapsible">
+          <h2 className="collapsible-title">
+            <button type="button" className="collapsible-head" aria-expanded={pausedOpen} aria-controls={pausedId} onClick={() => setPausedOpen((v) => !v)}>
+              <span className="collapsible-name">{t("pages.q.pausedTitle", { n: fmt.number(paused.length) })}</span>
+              <span className="collapsible-summary" />
+              <DisclosureMark open={pausedOpen} />
+            </button>
+          </h2>
+          <Collapse open={pausedOpen} id={pausedId}>
+            <ul className="questions collapsible-body">{paused.map(renderRow)}</ul>
+          </Collapse>
+        </section>
+      )}
+
+      <div className="question-end">
+        <button type="button" className="btn btn-secondary btn-small" onClick={reset} disabled={busy !== null}>
           {busy === "reset" ? t("pages.q.resetting") : t("pages.q.reset")}
         </button>
-        <button type="button" className="btn btn-primary" onClick={save} disabled={!dirty || busy !== null}>
-          {busy === "save" ? t("common.saving") : t("pages.q.save")}
-        </button>
+        {unscored > 0 && <p className="small">{t("pages.q.namedNote")}</p>}
+        {experiments.status === "ready" && experiments.data.some(isActive) && <p className="small">{t("experiments.questionsWarning")}</p>}
       </div>
+
+      <SaveBar open={dirty} busy={busy === "save"} note={t("pages.q.baseline")} save={t("pages.q.save")} onSave={save} onUndo={revert} />
     </>
   );
 }

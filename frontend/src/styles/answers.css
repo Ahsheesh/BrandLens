@@ -1,0 +1,377 @@
+/* Answers: the chat your customer had. */
+
+.answers-wall {
+  display: contents;
+}
+
+.answers-tools,
+.answers-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* On a wide screen the filters and the search box share one row. */
+.answers-tools > .answers-controls {
+  display: contents;
+}
+
+.answers-controls > label:not(.check-line) {
+  flex: 1 1 200px;
+}
+
+.answers-tools .check-line {
+  order: 1;
+  flex: 1 1 100%;
+}
+
+.answers-active {
+  min-width: 24px;
+  padding: 2px 6px;
+  border-radius: var(--round-btn);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--fs-xs);
+}
+
+.answers-count {
+  flex: none;
+  padding-left: 8px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+/* ---- the talk ---- */
+.reader {
+  scroll-margin-top: 28px;
+}
+
+.talk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.talk > * {
+  animation: talk-in var(--dur-slow) var(--spring-soft) backwards;
+}
+
+.talk[data-from="-1"] {
+  --from: -34px;
+}
+
+.talk > :nth-child(2) {
+  animation-delay: var(--stagger);
+}
+
+.talk > :nth-child(n + 3) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+
+@keyframes talk-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, 34px));
+  }
+}
+
+.talk-ask {
+  justify-self: end;
+  max-width: min(92%, 620px);
+  padding: 18px 28px 24px;
+  border-radius: var(--round);
+  background: var(--paper);
+  color: var(--on-paper);
+}
+
+.talk-ask p {
+  font-size: var(--fs-sm);
+  font-weight: 560;
+}
+
+.talk-ask h2 {
+  margin-top: 6px;
+  font-size: var(--fs-3xl);
+  letter-spacing: var(--tight);
+  line-height: 1;
+}
+
+.talk-verdict {
+  max-width: 24em;
+  margin-top: 6px;
+  font-family: var(--title);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: -0.028em;
+  line-height: 1.1;
+  color: var(--text-h);
+}
+
+.talk-verdict .is-rival {
+  color: var(--rival-ink);
+}
+
+/* ---- one button per answer ---- */
+.tries {
+  display: grid;
+  gap: 8px;
+}
+
+.tries-ai {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.tries-ai b {
+  color: var(--text-h);
+}
+
+.tries .pick {
+  justify-self: start;
+}
+
+.pick > .is-faded {
+  opacity: 0.55;
+}
+
+.tries [aria-pressed="true"] .key-you {
+  box-shadow: none;
+}
+
+.tries [aria-pressed="true"] .key-nobody {
+  box-shadow: inset 0 0 0 2px var(--on-ink);
+}
+
+.tries-missing {
+  display: grid;
+  align-items: center;
+  padding: 0 18px;
+  color: var(--muted);
+}
+
+/* ---- what it said ---- */
+.talk-say {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: clamp(22px, 2.6vw, 38px);
+  border-radius: var(--round);
+  background: var(--sheet-2);
+}
+
+.talk-who {
+  font-weight: 660;
+  color: var(--text-h);
+}
+
+.order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.order li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 3px 15px 3px 5px;
+  border-radius: var(--pill);
+  background: var(--fill);
+  color: var(--text-h);
+  font-size: var(--fs-sm);
+  font-weight: 580;
+}
+
+.order li > .num {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: var(--sheet);
+  font-weight: 700;
+}
+
+.order .is-competitor {
+  background: var(--rival-soft);
+  color: var(--rival-ink);
+}
+
+.order .is-self {
+  background: var(--you);
+  color: var(--on-you);
+  font-weight: 700;
+}
+
+.order .is-self > .num {
+  background: var(--you);
+}
+
+/* A place with nobody in it: yours. */
+.order .is-missing {
+  padding: 3px 15px;
+  background: none;
+  outline: 1.5px dashed var(--line-strong);
+  outline-offset: -2px;
+}
+
+.words {
+  max-width: 64ch;
+  font-size: 18.5px;
+  overflow-wrap: anywhere;
+  color: var(--text-h);
+}
+
+.words > * + * {
+  margin-top: 0.85em;
+}
+
+.words h3 {
+  font-family: var(--serif);
+  font-size: 1.12em;
+  font-weight: 650;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.words > * + h3 {
+  margin-top: 1.4em;
+}
+
+.words :is(ul, ol) {
+  padding-left: 1.4em;
+}
+
+.words ul {
+  list-style: disc;
+}
+
+.words ol {
+  list-style: decimal;
+}
+
+.words li + li {
+  margin-top: 0.4em;
+}
+
+.words li::marker {
+  color: var(--faint);
+}
+
+.words li[data-depth="1"] {
+  margin-left: 1.2em;
+  list-style: circle;
+}
+
+.words li[data-depth="2"] {
+  margin-left: 2.4em;
+  list-style: square;
+}
+
+.words li[data-plain] {
+  list-style: none;
+}
+
+.words table {
+  font-size: 0.88em;
+  line-height: 1.45;
+}
+
+.words :is(th, td) {
+  min-width: 7em;
+  overflow-wrap: normal;
+}
+
+/* ---- turning the page: always in reach, and what scrolls under it fades into the sheet ---- */
+.pager-dock {
+  position: sticky;
+  z-index: 4;
+  bottom: 0;
+  padding: 64px 0 calc(18px + var(--tabbar-room));
+  background: linear-gradient(transparent, var(--sheet) 62%);
+  pointer-events: none;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 6px;
+  border-radius: var(--round-btn);
+  background: var(--sheet);
+  color: var(--text-h);
+  box-shadow: var(--pop);
+  font-weight: 620;
+  pointer-events: auto;
+}
+
+.pager > span {
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.pager .btn {
+  min-height: 44px;
+  margin-left: 6px;
+}
+
+.pager .icon-btn:disabled {
+  opacity: 0.35;
+}
+
+@media (max-width: 640px) {
+  .talk-ask {
+    padding: 14px 20px 18px;
+    border-radius: var(--round);
+  }
+
+  .talk-ask h2 {
+    font-size: 27px;
+  }
+
+  .tries-ai {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tries .pick {
+    justify-self: stretch;
+  }
+
+  .tries .pick > * {
+    flex: 1;
+    padding: 0 10px;
+  }
+
+  .talk-say {
+    margin: 0 calc(var(--gutter) * -1 + 8px);
+    padding: 20px 18px 26px;
+    border-radius: var(--round);
+  }
+
+  .answers-tools > .btn {
+    min-height: 50px;
+  }
+
+  .answers-controls > .pick {
+    border-radius: var(--round);
+  }
+
+  .pager-dock {
+    margin-inline: calc(var(--gutter) * -1);
+  }
+
+  .pager .btn {
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+}

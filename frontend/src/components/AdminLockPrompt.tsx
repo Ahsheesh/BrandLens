@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { setAdminLockHandler } from "../api/client";
 import { useT } from "../i18n";
 import { clearAdminToken, readAdminToken, saveAdminToken } from "./campaign/adminToken";
-import { TokenDialog } from "./campaign/useAdminGate";
+
+// The dialog is only needed once something is locked.
+const TokenDialog = lazy(() => import("./campaign/useAdminGate").then((m) => ({ default: m.TokenDialog })));
 
 interface Ask {
   rejected: boolean;
@@ -36,10 +38,12 @@ export function AdminLockPrompt() {
     setAsk(null);
   };
   return (
-    <TokenDialog
-      rejected={ask.rejected}
-      onClose={close}
-      text={{ title: t("common.lock.title"), hint: t("common.lock.hint"), hintDetail: t("common.lock.hintDetail") }}
-    />
+    <Suspense fallback={null}>
+      <TokenDialog
+        rejected={ask.rejected}
+        onClose={close}
+        text={{ title: t("common.lock.title"), hint: t("common.lock.hint"), hintDetail: t("common.lock.hintDetail") }}
+      />
+    </Suspense>
   );
 }

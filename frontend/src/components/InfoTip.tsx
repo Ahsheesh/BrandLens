@@ -19,9 +19,7 @@ export function InfoTip({ text, label, interactive = true }: { text: string; lab
   const place = useCallback(() => {
     const tip = tipRef.current;
     if (!tip) return;
-    // Measure from an unshifted box; the shift's own transition is paused so the read isn't taken
-    // mid-animation, then the new shift applies at once.
-    tip.style.transitionProperty = "opacity, transform";
+    // Measure from an unshifted box, then shift.
     tip.style.setProperty("--tip-shift", "0px");
     const { left, right } = tip.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
@@ -29,8 +27,6 @@ export function InfoTip({ text, label, interactive = true }: { text: string; lab
     if (right > vw - EDGE) shift = vw - EDGE - right;
     if (left + shift < EDGE) shift = EDGE - left;
     tip.style.setProperty("--tip-shift", `${Math.round(shift)}px`);
-    void tip.offsetWidth; // commit the jump before the transition comes back
-    tip.style.transitionProperty = "";
   }, []);
 
   useLayoutEffect(() => {

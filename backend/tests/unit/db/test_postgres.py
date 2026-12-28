@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -10,6 +11,7 @@ from sqlalchemy import text
 from app import db, paths
 from app.brands import facts, registry, rivals
 from app.collection import trace
+from app.db import tables
 from app.db.importer import import_files
 from app.interface.jobs import JobManager
 from app.orchestration import schedules
@@ -305,3 +307,15 @@ def test_an_experiment_lives_in_the_database(pg):
     # Read back exactly as decided.
     assert experiments.get(brand, e["experiment_id"])["state"]["result"] == decided["state"]["result"]
     assert weekly_brief(brand, [])["changed"]
+
+
+def test_deleting_a_business_forgets_its_jobs(pg):
+    manager = JobManager(lambda: None)
+    job = manager.submit_task("some_shop", kind="website_check", fn=lambda progress: {})
+    for _ in range(200):
+        if not manager.busy("some_shop"):
+            break
+        time.sleep(0.02)
+    manager.forget("some_shop")
+    assert manager.get(job["job_id"]) is None and tables.jobs() == []
+    assert db.works()

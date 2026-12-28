@@ -57,45 +57,32 @@ export function CompetitorBars({
 
   return (
     <>
-      <p className="section-note">{t.n("dashboard.who.intro", total)}</p>
-      <div>
-        {clearLeader && (
-          <p className="who-lead">
-            {leader.isSelf ? (
-              <T k="dashboard.who.youLead" />
-            ) : (
-              <T k="dashboard.who.leader" vars={{ name: leader.name }} />
-            )}
-          </p>
-        )}
-        <ul className="who-list">
-          {rows.map((r) => {
-            const frac = metrics ? (maxVi > 0 ? (r.vi ?? 0) / maxVi : 0) : Math.min(1, r.mentioning / Math.max(1, r.total));
-            return (
-              <li key={r.id} className={`who-row ${r.isSelf ? "is-self" : ""}`}>
-                <div className="who-row-top">
-                  <span className="who-name">{r.isSelf ? t("dashboard.who.you", { name: r.name }) : r.name}</span>
-                  <span className="who-count">
-                    {t(r.total === 1 ? "dashboard.who.count_one" : "dashboard.who.count_other", { m: r.mentioning, n: r.total })}
-                  </span>
-                </div>
-                <div className="who-track" aria-hidden="true">
-                  <div className="who-fill" style={{ width: `${frac * 100}%` }} />
-                </div>
-                {(r.first > 0 || r.vi !== undefined) && (
-                  <Details>
-                    <span className="who-first">
-                      {r.vi !== undefined && t("dashboard.v2.whoVi", { vi: fmt.number(r.vi, Math.abs(r.vi) < 10 ? 1 : 0) })}
-                      {r.vi !== undefined && r.first > 0 && " · "}
-                      {r.first > 0 && t.n("dashboard.who.first", r.first)}
-                    </span>
-                  </Details>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      <p className="lede">
+        {t.n("dashboard.who.intro", total)} {clearLeader && (leader.isSelf ? <T k="dashboard.who.youLead" /> : <T k="dashboard.who.leader" vars={{ name: leader.name }} />)}
+      </p>
+      <ul className="who">
+        {rows.map((r) => {
+          const frac = metrics ? (maxVi > 0 ? (r.vi ?? 0) / maxVi : 0) : Math.min(1, r.mentioning / Math.max(1, r.total));
+          return (
+            <li key={r.id} className={r.isSelf ? "is-you" : undefined}>
+              <b>{r.isSelf ? t("dashboard.who.you", { name: r.name }) : r.name}</b>
+              <span className="num">{t(r.total === 1 ? "dashboard.who.count_one" : "dashboard.who.count_other", { m: r.mentioning, n: r.total })}</span>
+              <span className="who-bar" aria-hidden="true">
+                <i style={{ width: `${frac * 100}%` }} />
+              </span>
+              {(r.first > 0 || r.vi !== undefined) && (
+                <Details>
+                  <small className="muted">
+                    {r.vi !== undefined && t("dashboard.v2.whoVi", { vi: fmt.number(r.vi, Math.abs(r.vi) < 10 ? 1 : 0) })}
+                    {r.vi !== undefined && r.first > 0 && " · "}
+                    {r.first > 0 && t.n("dashboard.who.first", r.first)}
+                  </small>
+                </Details>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }

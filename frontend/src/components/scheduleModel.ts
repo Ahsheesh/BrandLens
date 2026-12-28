@@ -49,6 +49,27 @@ export function lastOutcomeKey(s: Schedule): MessageKey | null {
   }
 }
 
+/** How a scheduled check that did start turned out, when there is nothing to warn about. */
+export function lastRanKey(s: Schedule): MessageKey | null {
+  if (s.last_outcome !== "started") return null;
+  switch (s.last_status) {
+    case "completed":
+      return "dashboard.schedule.last.done";
+    case "partial":
+      return "dashboard.schedule.last.partial";
+    case "queued":
+    case "running":
+      return "dashboard.schedule.last.running";
+    default:
+      return null;
+  }
+}
+
+/** "Monday 29 December, 9:00 am" in the schedule's own time zone. */
+export function dayAndTime(iso: string, timeZone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone }).format(new Date(iso));
+}
+
 /** Monday-first weekday name in a locale, e.g. (0, "en-IN") -> "Monday". */
 export function weekdayName(weekday: number, locale: string): string {
   // 1 January 2024 was a Monday.

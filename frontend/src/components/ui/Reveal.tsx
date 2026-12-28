@@ -1,29 +1,13 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useReducedMotion } from "../../settings/motion";
 import { useReveal } from "./useReveal";
 
-/**
- * Wraps a block so it rises into view once, the first time it scrolls into the viewport. Use it for
- * groups below the fold: above-the-fold content is already animated by `.page-enter`.
- */
-export function Reveal({
-  children,
-  delay = 0,
-  className = "",
-}: {
-  children: ReactNode;
-  /** Stagger delay in ms, applied as a CSS transition-delay. */
-  delay?: number;
-  className?: string;
-}) {
+/** Rises into place the first time it scrolls into view. For things below the first screen. */
+export function Reveal({ children, delay = 0, className = "" }: { children: ReactNode; /** Milliseconds to wait, for groups that arrive one after another. */ delay?: number; className?: string }) {
   const { ref, visible } = useReveal<HTMLDivElement>();
-  const reduced = useReducedMotion(); // the global CSS rule zeroes durations, not transition-delays
+  const reduced = useReducedMotion();
   return (
-    <div
-      ref={ref}
-      className={`reveal${visible ? " is-visible" : ""}${className ? ` ${className}` : ""}`}
-      style={delay && !reduced ? { transitionDelay: `${delay}ms` } : undefined}
-    >
+    <div ref={ref} className={`reveal${visible ? "" : " is-waiting"} ${className}`} style={{ "--wait": delay && !reduced ? `${delay}ms` : undefined } as CSSProperties}>
       {children}
     </div>
   );

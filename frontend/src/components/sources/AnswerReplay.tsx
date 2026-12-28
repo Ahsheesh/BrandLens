@@ -1,11 +1,12 @@
 import type { BrandFacts, SourceAnswer } from "../../api/types";
+import { asQuestion } from "../../brand/describe";
 import { useFormat, useT } from "../../i18n";
 import { KIND_KEY } from "../dashboard/answerHighlight";
 import { confirmedValue, factName } from "../truth/factsModel";
 import { ReadMore } from "../ui/ReadMore";
 import { citedPages, distinctWrongFacts, hostOf, isLinkable, replayPieces } from "./sourceModel";
 
-const LINES = 14;
+const LINES = 8;
 
 /** One answer the way a customer reads it: your name, rivals, wrong facts and cited pages marked. */
 export function AnswerReplay({ answer, facts, practice, selectedPage }: { answer: SourceAnswer; facts: BrandFacts | null; practice: boolean; selectedPage: string | null }) {
@@ -13,14 +14,12 @@ export function AnswerReplay({ answer, facts, practice, selectedPage }: { answer
   const fmt = useFormat();
   const pages = citedPages(answer.citations);
   const wrong = distinctWrongFacts(answer.wrong_facts);
-  const kinds = new Set(answer.mentions.map((m) => m.entity_kind));
 
   return (
-    <article className="card replay">
-      <p className="sample-label">{t("sources.replay.asked")}</p>
-      <h3 className="sample-question">{answer.query_text}</h3>
-      <p className="sample-label">{t(practice ? "sources.replay.practice" : "sources.replay.answered")}</p>
-      <ReadMore lines={LINES} className="sample-answer">
+    <article className="replay">
+      <h4>{asQuestion(answer.query_text)}</h4>
+      {practice && <p className="small muted">{t("sources.replay.practice")}</p>}
+      <ReadMore lines={LINES} className="ai-words replay-words">
         {replayPieces(answer).map((piece, i) => {
           if (piece.type === "cite") {
             const page = pages[piece.number - 1];
@@ -70,26 +69,12 @@ export function AnswerReplay({ answer, facts, practice, selectedPage }: { answer
               ) : (
                 p.title || hostOf(p.url)
               )}{" "}
-              <span className="muted small">{hostOf(p.url)}</span>
+              <span className="muted">{hostOf(p.url)}</span>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="muted small">{t("sources.replay.noPages")}</p>
-      )}
-
-      {(kinds.size > 0 || wrong.length > 0) && (
-        <p className="sample-legend small">
-          <span className="muted">{t("dashboard.sample.legend")}</span>
-          {(["self", "competitor", "discovered"] as const)
-            .filter((k) => kinds.has(k))
-            .map((k) => (
-              <mark key={k} className={`hl hl-${k}`}>
-                {t(KIND_KEY[k])}
-              </mark>
-            ))}
-          {wrong.length > 0 && <span className="replay-wrong">{t("sources.replay.wrong")}</span>}
-        </p>
+        <p className="small muted">{t("sources.replay.noPages")}</p>
       )}
     </article>
   );

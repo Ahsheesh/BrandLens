@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from app import tracing
 from app.analysis import website
 from app.brands import facts as facts_store
 from app.brands.registry import SELF_ENTITY_ID, get_brand
@@ -68,6 +69,7 @@ def _page(result: PageResult) -> tuple[website.Page, list[str]]:
     return page, detail_links(markup, result.final_url, MAX_EXTRA_PAGES)
 
 
+@tracing.traced("check.website")
 def run_website_check(
     brand_key: str, *, url: str | None = None, on_progress: ProgressFn | None = None, reader: _Reader | None = None
 ) -> dict:
@@ -109,6 +111,11 @@ def run_website_check(
 
     known = robots.state in ("found", "missing")
     allowed = {c.token: robots.allows(_target(home.final_url), c.token.lower()) for c in website.CRAWLERS} if known else None
+    with tracing.span("analysis.website"):
+        findings = website.check_site(
+            read_status=home.status, http_status=home.http_status, final_url=home.final_url, crawlers=allowed, pages=pages,
+            facts=facts_store.for_check(brand), alias_table=languages.alias_table(brand), self_id=SELF_ENTITY_ID,
+        )
     record = {
         "check_id": f"web-{uuid.uuid4().hex[:12]}",
         "brand_key": brand_key,
@@ -123,10 +130,7 @@ def run_website_check(
             for c in website.CRAWLERS
         ],
         "pages": read,
-        "findings": website.check_site(
-            read_status=home.status, http_status=home.http_status, final_url=home.final_url, crawlers=allowed, pages=pages,
-            facts=facts_store.for_check(brand), alias_table=languages.alias_table(brand), self_id=SELF_ENTITY_ID,
-        ),
+        "findings": findings,
     }
     progress("Saving", total, total)
     website_store.save(record, [])

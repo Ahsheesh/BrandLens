@@ -1,0 +1,33 @@
+#!/bin/bash
+# First start of the server. Holds no secret: the admin token and the encryption key are made here.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+%{ if lifetime_hours > 0 ~}
+
+# First, so that a failed set-up still ends.
+shutdown -h +${lifetime_hours * 60}
+%{ endif ~}
+
+fallocate -l 2G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+
+apt-get update
+apt-get install -y docker.io docker-compose-v2 docker-buildx git openssl
+
+git clone '${repo_url}' /opt/brandlens
+cd /opt/brandlens
+git checkout --detach '${git_ref}'
+
+umask 077
+{
+  echo "ADMIN_TOKEN=$(openssl rand -hex 24)"
+  echo "SECRET_KEY=$(openssl rand -hex 32)"
+  echo "PUBLIC_BASE_URL=https://${domain_name}/api"
+  echo "OAUTH_REDIRECT_BASE=https://${domain_name}/api"
+  echo "FRONTEND_BASE_URL=https://${domain_name}"
+} > .env.local
+echo 'DOMAIN=${domain_name}' > .env
+
+docker compose -f docker-compose.yml -f infra/aws/compose.server.yml up --build -d

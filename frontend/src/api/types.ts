@@ -988,6 +988,8 @@ export interface DeliverablePatch {
 /** POST /brands/{k}/campaigns/{cid}/regenerate-image */
 export interface RegenerateImageRequest {
   format: ImageFormat;
+  /** Words drawn on the picture, 48 characters at most; blank keeps the old ones. */
+  overlay_text?: string;
   prompt?: string;
   style?: string;
   seed?: number;

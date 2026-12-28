@@ -93,6 +93,35 @@ page for labellers) and `sheet.verdicts.json` (the detector's verdicts, hidden f
 - **All stored runs**, not only the latest, with identical answers counted once.
 - 50 answers sits inside the planned 45–65 (DESIGN_v1 §3.4).
 
+## The check in CI
+
+Every pull request runs `scripts/detector_gate.py`: the detector and the alias table in that change, against a
+labelled set of real answers. It fails when precision or recall falls below `backend/eval/detector_baseline.json`.
+
+- **The dataset is private.** This repository is public, so the answers are never committed, and the job prints only
+  counts and rates. It comes with a card (`DATASET_CARD.md`) saying who labelled it and that it covers one brand.
+- **Pinned.** The baseline holds the dataset's SHA-256; another version of the file is refused.
+- **Floors only go up.** CI compares the baseline with the one on the base branch and fails if any floor or the row
+  count went down. Lowering one is a decision for the owner, made in the open.
+- **First floors.** They are copied from the AI-labelled figures below (after the fix) and have not been re-measured,
+  because no packed dataset exists yet. `pin` refuses a dataset that measures below them.
+- **What it does not show.** Accuracy for other brands, for Hindi or Marathi, or against a human reader. The alias
+  fix was chosen from the same answers, so these figures are optimistic; the check guards against getting worse.
+
+**Setting it up** (until then the job skips with a notice):
+
+1. Make the dataset from a filled-in sheet, outside the repository:
+   `uv run python scripts/detector_gate.py pack --sheet labelling/sheet.csv --out ~/brandlens-dataset --labelled-by ai`
+2. Pin it and commit the baseline:
+   `uv run python scripts/detector_gate.py pin --dataset ~/brandlens-dataset/detector_dataset.csv`
+3. Put `detector_dataset.csv` and its card somewhere private, such as a private GitHub repository.
+4. Add the Actions secrets `DETECTOR_DATASET_URL` and `DETECTOR_DATASET_TOKEN` (a read-only token for that place
+   only). For GitHub the address is
+   `https://api.github.com/repos/<owner>/<repo>/contents/detector_dataset.csv?ref=<commit>`.
+
+A pull request from a fork gets no secrets, so it skips. Anyone who can push a branch here can change the script that
+reads the dataset, so give that access only to people who may read it.
+
 ## Interpreting the results
 
 ### Precision / recall / F1

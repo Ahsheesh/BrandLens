@@ -102,3 +102,9 @@ export function answersFor(answers: SourceAnswer[], page: SourcePage | null): So
   };
   return [...rows].sort((a, b) => weight(b) - weight(a));
 }
+
+/** The questions whose answers cite the page. */
+export function questionsOf(page: Pick<SourcePage, "observation_ids"> | undefined, answers: SourceAnswer[]): Set<string> {
+  const citing = new Set(page?.observation_ids);
+  return new Set(answers.filter((a) => citing.has(a.observation_id)).map((a) => a.query_id));
+}

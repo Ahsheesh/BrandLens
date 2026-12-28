@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Experiment, ExperimentResult, ImpactEntry } from "../../api/types";
-import { fixPins, resultCase, sortExperiments, steps, unpinnedPublishes } from "./experimentModel";
+import { fixPins, resultCase, sortExperiments, steps, unpinnedPublishes, plotAt, plotReach } from "./experimentModel";
 
 const result = (over: Partial<ExperimentResult>): ExperimentResult => ({
   verdict: "rose_after", reason: null, clear: false, everything_moved: false, primary: null, comparison: null,
@@ -72,4 +72,11 @@ it("lists running experiments first and pins a published campaign once", () => {
   expect(sortExperiments(list).map((e) => e.experiment_id)).toEqual(["2", "1", "3"]);
   const markers = [{ at: "", headline: "", campaignId: "a" }, { at: "", headline: "", campaignId: "b" }];
   expect(unpinnedPublishes(markers, [entry({ campaign_id: "a" })]).map((m) => m.campaignId)).toEqual(["b"]);
+});
+
+describe("the result picture", () => {
+  it("has room for every value and keeps zero in the middle", () => {
+    expect([plotReach([3, -4]), plotReach([21, null, -38]), plotReach([])]).toEqual([10, 40, 10]);
+    expect([plotAt(0, 40), plotAt(-40, 40), plotAt(99, 40)]).toEqual([50, 0, 100]);
+  });
 });

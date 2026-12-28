@@ -1,8 +1,8 @@
-import { useId } from "react";
 import type { ReactNode } from "react";
-import { getBrief } from "../../api/client";
 import type { BriefChange, BriefProblem, BriefStep, WeeklyBrief as Brief } from "../../api/types";
-import { useAsync } from "../../api/useAsync";
+import { brandPath } from "../../shell/paths";
+// The lines of the weekly brief. The backend picks and orders everything with fixed rules
+// (analysis/brief.py); these only word it. Home lays them out.
 import { T, useFormat, useT } from "../../i18n";
 import type { Formatter } from "../../i18n";
 import { useBrandData } from "../../pages/brand/BrandContext";
@@ -12,67 +12,9 @@ import { brandHref, experimentsHref, gapsHref, planHref, sourcesHref } from "../
 import { TransitionLink } from "../module/transition";
 import { hostOf } from "../sources/sourceModel";
 
-/**
- * The first thing in a brand: what changed, what is wrong, and the one thing to do next. The
- * backend picks and orders everything with fixed rules (analysis/brief.py); this only words it.
- * Hidden until there is a first check, because until then the setup checklist says what to do.
- */
-export function WeeklyBrief() {
-  const t = useT();
-  const id = useId();
-  const { brandKey, latest } = useBrandData();
-  const state = useAsync(() => getBrief(brandKey), [brandKey, latest?.run_id]);
-  if (!latest) return null;
-  // The brief is an extra: if it can't load, the modules below still say everything.
-  if (state.status === "error") return null;
-  const brief = state.status === "ready" ? state.data : null;
-  if (brief?.next.kind === "first_run") return null;
-
-  return (
-    <section className="card brief" aria-labelledby={`${id}-title`} aria-busy={brief === null}>
-      <div className="brief-head">
-        <h2 id={`${id}-title`}>{t("experiments.brief.title")}</h2>
-        {brief?.data_origin === "synthetic" && <span className="muted">{t("experiments.brief.practice")}</span>}
-      </div>
-      {brief && (
-        <div className="brief-cols">
-          <div>
-            <h3 className="eyebrow">{t("experiments.brief.changed")}</h3>
-            <ul>
-              {brief.changed.map((c, i) => (
-                <li key={i}>
-                  <Change c={c} />
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h3 className="eyebrow">{t("experiments.brief.wrong")}</h3>
-            {brief.wrong.length === 0 ? (
-              <p>{t("experiments.brief.nothingWrong")}</p>
-            ) : (
-              <ul>
-                {brief.wrong.map((w, i) => (
-                  <li key={i}>
-                    <Problem w={w} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="brief-next">
-            <h3 className="eyebrow">{t("experiments.brief.next")}</h3>
-            <Next brief={brief} />
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
 const points = (fmt: Formatter, x: number) => `${x > 0 ? "+" : ""}${fmt.number(x, 1)}`;
 
-function Change({ c }: { c: BriefChange }) {
+export function Change({ c }: { c: BriefChange }) {
   const t = useT();
   const fmt = useFormat();
   const { brandKey, latest } = useBrandData();
@@ -101,7 +43,7 @@ function Change({ c }: { c: BriefChange }) {
   }
 }
 
-function Problem({ w }: { w: BriefProblem }) {
+export function Problem({ w }: { w: BriefProblem }) {
   const t = useT();
   const fmt = useFormat();
   const { brandKey, latest, labelOf } = useBrandData();
@@ -134,7 +76,7 @@ function Step({ title, why, children }: { title: string; why: ReactNode; childre
   );
 }
 
-function Next({ brief }: { brief: Brief }) {
+export function Next({ brief }: { brief: Brief }) {
   const t = useT();
   const fmt = useFormat();
   const { brandKey, latest } = useBrandData();
@@ -148,6 +90,8 @@ function Next({ brief }: { brief: Brief }) {
   const nextCheck = (at: string | null) => at && <> {t("experiments.brief.next.nextCheck", { date: fmt.date(at) })}</>;
   const board = brandHref(brandKey, "recommendations");
   const analysis = brandHref(brandKey, "analysis");
+  // Autopilot opens on this very fix and writes it.
+  const auto = (recommendation: string) => `${brandPath(brandKey, "fixes")}?auto=1&fix=${encodeURIComponent(recommendation)}`;
 
   switch (step.kind) {
     case "first_run":
@@ -161,7 +105,8 @@ function Next({ brief }: { brief: Brief }) {
     case "correct_fact":
       return (
         <Step title={fixTitle(step)} why={t("experiments.brief.next.factWhy")}>
-          {go(board, t("experiments.brief.next.seeSuggestion"))}
+          {go(auto(step.recommendation_id), t("hub.next.auto"))}
+          {go(board, t("experiments.brief.next.seeSuggestion"), false)}
         </Step>
       );
     case "experiment_fix":
@@ -193,9 +138,17 @@ function Next({ brief }: { brief: Brief }) {
       );
       return (
         <Step title={fixTitle(step)} why={why}>
-          {step.page
-            ? go(`${sourcesHref(brandKey)}?page=${encodeURIComponent(step.page.page_id)}`, t("experiments.brief.next.seePage"))
-            : go(board, t("experiments.brief.next.seeSuggestion"))}
+          {step.page ? (
+            <>
+              {go(`${sourcesHref(brandKey)}?page=${encodeURIComponent(step.page.page_id)}`, t("experiments.brief.next.seePage"))}
+              {go(auto(step.recommendation_id), t("hub.next.auto"), false)}
+            </>
+          ) : (
+            <>
+              {go(auto(step.recommendation_id), t("hub.next.auto"))}
+              {go(board, t("experiments.brief.next.seeSuggestion"), false)}
+            </>
+          )}
           {go(planHref(brandKey, "answers", step.recommendation_id), t("experiments.test"), false)}
         </Step>
       );

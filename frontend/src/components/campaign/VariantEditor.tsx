@@ -1,26 +1,31 @@
-import { useId, useState } from "react";
+import { X } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { ChannelStatus, Variant, VariantPatch } from "../../api/types";
+import type { Variant, VariantPatch } from "../../api/types";
 import { useFormat, useT } from "../../i18n";
 import type { MessageKey } from "../../i18n";
 import { Details } from "../../settings/details";
-import { channelName, charBudget, isAdvisory, normalizeHashtag, parseHashtags } from "./campaignModel";
+import { Fold } from "../ui/Fold";
+import { appName } from "./appName";
+import { charBudget, isAdvisory, normalizeHashtag, parseHashtags } from "./campaignModel";
+import { markClaims } from "./claimMarks";
 import { IssueList } from "./IssueList";
-import { removeHashtag, removePhrase, variantIssues } from "./studioFlow";
+import { parseIssue, removeHashtag, removePhrase, variantIssues } from "./studioFlow";
 import type { SaveState } from "./useDraftSaver";
 
 export function SaveIndicator({ state }: { state: SaveState | undefined }) {
   const t = useT();
-  if (!state || state === "idle") return null;
-  const key: MessageKey =
-    state === "saving" || state === "pending"
-      ? "board.campaign.save.saving"
+  const key: MessageKey | null =
+    !state || state === "idle"
+      ? null
       : state === "saved"
         ? "board.campaign.save.saved"
-        : "board.campaign.save.error";
+        : state === "error"
+          ? "board.campaign.save.error"
+          : "board.campaign.save.saving";
   return (
-    <span className={`cs-save is-${state}`} role="status">
-      {t(key)}
+    <span className={state === "error" ? "field-error" : "small muted"} role="status">
+      {key && t(key)}
     </span>
   );
 }
@@ -46,16 +51,12 @@ function HashtagInput({ tags, onChange, labelId }: { tags: string[]; onChange: (
   };
 
   return (
-    <div className="cs-chips">
+    <div className="tags">
       {shown.map((tag, i) => (
-        <span key={`${tag}-${i}`} className="cs-chip">
+        <span key={`${tag}-${i}`} className="tag">
           #{tag}
-          <button
-            type="button"
-            aria-label={t("board.campaign.editor.removeTag", { tag })}
-            onClick={() => onChange(shown.filter((_, j) => j !== i))}
-          >
-            ×
+          <button type="button" aria-label={t("board.campaign.editor.removeTag", { tag })} onClick={() => onChange(shown.filter((_, j) => j !== i))}>
+            <X size={15} aria-hidden="true" />
           </button>
         </span>
       ))}
@@ -73,98 +74,94 @@ function HashtagInput({ tags, onChange, labelId }: { tags: string[]; onChange: (
 
 export interface VariantEditorProps {
   variant: Variant;
-  statuses: ChannelStatus[];
-  saveState: SaveState | undefined;
   locked: boolean;
   onChange: (patch: VariantPatch) => void;
+  /** The text box, so pressing the words on the wall can land in it. */
+  textId?: string;
 }
 
-/** Copy editor for one channel: on/off, text with a live counter, plain-language issues with
- * one-click fixes, hashtags, link and alt text. The image is picked in the strip below it. */
-export function VariantEditor({ variant, statuses, saveState, locked, onChange }: VariantEditorProps) {
+/** One app's words: the text with a live counter, what the claim check says (with one-press fixes),
+ * hashtags, link and picture description. */
+export function VariantEditor({ variant, locked, onChange, textId }: VariantEditorProps) {
   const t = useT();
   const fmt = useFormat();
-  const textId = useId();
+  const ownId = useId();
+  const boxId = textId ?? ownId;
   const counterId = useId();
   const tagsLabelId = useId();
   const issuesId = useId();
   const budget = charBudget(variant.channel, variant);
-  const name = channelName(variant.channel, statuses);
+  const name = appName(variant.channel, t);
   const issues = variantIssues(variant);
   const hugeLimit = budget.limit >= 100_000;
+  const claims = issues.map(parseIssue).flatMap((v) => ((v.kind === "claim" || v.kind === "hashtag_claim") && v.phrase ? [v.phrase] : []));
+  const mirror = useRef<HTMLSpanElement>(null);
 
   return (
-    <section className="cs-editor" aria-label={t("board.campaign.editor.label", { channel: name })}>
-      <div className="field-head">
-        <label className="cs-toggle">
-          <span className="switch">
-            <input type="checkbox" checked={variant.enabled} disabled={locked} onChange={(e) => onChange({ enabled: e.target.checked })} />
-            <span className="switch-track" aria-hidden="true" />
+    <fieldset className="panel" disabled={locked} aria-label={t("board.campaign.editor.label", { channel: name })}>
+      <div className="field">
+        <span className="field-top">
+          <label htmlFor={boxId}>{t("board.campaign.editor.text")}</label>
+          <span id={counterId} className="count num" data-state={budget.state} aria-live="polite">
+            {hugeLimit ? t("board.campaign.editor.countOnly", { n: fmt.number(budget.count) }) : t("board.campaign.editor.count", { n: fmt.number(budget.count), limit: fmt.number(budget.limit) })}
           </span>
-          <span>{variant.enabled ? t("board.campaign.editor.on", { channel: name }) : t("board.campaign.editor.off", { channel: name })}</span>
-        </label>
-        <SaveIndicator state={saveState} />
-      </div>
-
-      <fieldset className="field-group" disabled={locked || !variant.enabled}>
-        <div className="field">
-          <span className="field-head">
-            <label htmlFor={textId}>{t("board.campaign.editor.text")}</label>
-            <span id={counterId} className={`cs-counter is-${budget.state}`} aria-live="polite">
-              {hugeLimit
-                ? t("board.campaign.editor.countOnly", { n: fmt.number(budget.count) })
-                : t("board.campaign.editor.count", { n: fmt.number(budget.count), limit: fmt.number(budget.limit) })}
-            </span>
-          </span>
+        </span>
+        <span className="claim-field">
           <textarea
-            id={textId}
-            rows={variant.channel === "x" ? 4 : 8}
+            id={boxId}
+            onScroll={(e) => mirror.current && (mirror.current.scrollTop = e.currentTarget.scrollTop)}
+            rows={variant.channel === "x" ? 5 : 9}
             value={variant.text}
             aria-describedby={`${counterId}${issues.length ? ` ${issuesId}` : ""}`}
             aria-invalid={issues.some((m) => !isAdvisory(m)) || undefined}
             onChange={(e) => onChange({ text: e.target.value })}
           />
+          {claims.length > 0 && (
+            <span className="claim-mirror" ref={mirror} aria-hidden="true">
+              {markClaims(variant.text, claims).map((p, i) => (p.flagged ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+              {"\n "}
+            </span>
+          )}
+        </span>
+        <Details>
           <span className="field-hint">
             {t("board.campaign.editor.countHint")}
-            {variant.channel === "x" && (
-              <Details>
-                <span> {t("board.campaign.editor.countHintX")}</span>
-              </Details>
-            )}
+            {variant.channel === "x" && <> {t("board.campaign.editor.countHintX")}</>}
           </span>
-        </div>
+        </Details>
+      </div>
 
-        <IssueList
-          id={issuesId}
-          issues={issues}
-          text={variant.text}
-          hashtags={variant.hashtags}
-          limit={budget.limit}
-          disabled={locked}
-          onRemovePhrase={(phrase) => onChange({ text: removePhrase(variant.text, phrase) })}
-          onRemoveHashtag={(tag) => onChange({ hashtags: removeHashtag(variant.hashtags, tag) })}
-        />
+      <IssueList
+        id={issuesId}
+        issues={issues}
+        text={variant.text}
+        hashtags={variant.hashtags}
+        limit={budget.limit}
+        disabled={locked}
+        onRemovePhrase={(phrase) => onChange({ text: removePhrase(variant.text, phrase) })}
+        onRemoveHashtag={(tag) => onChange({ hashtags: removeHashtag(variant.hashtags, tag) })}
+      />
 
+      {/* Google posts carry no hashtags; show the box only if some need removing. */}
+      {(variant.channel !== "google_business" || variant.hashtags.length > 0) && (
         <div className="field">
-          <span id={tagsLabelId}>{t("board.campaign.editor.hashtags")}</span>
+          <span id={tagsLabelId} className="field-label">
+            {t("board.campaign.editor.hashtags")}
+          </span>
           <HashtagInput tags={variant.hashtags ?? []} onChange={(hashtags) => onChange({ hashtags })} labelId={tagsLabelId} />
         </div>
+      )}
 
-        <div className="field-pair">
-          <label className="field">
-            {t("board.campaign.editor.link")}
-            <input type="url" inputMode="url" placeholder="https://" value={variant.link ?? ""} onChange={(e) => onChange({ link: e.target.value || null })} />
-          </label>
-          <label className="field">
-            {t("board.campaign.editor.alt")}
-            <input
-              value={variant.alt_text ?? ""}
-              placeholder={t("board.campaign.editor.altPlaceholder")}
-              onChange={(e) => onChange({ alt_text: e.target.value || null })}
-            />
-          </label>
-        </div>
-      </fieldset>
-    </section>
+      <Fold small title={t("board.campaign.editor.more")}>
+        <label className="field">
+          <span className="field-label">{t("board.campaign.editor.link")}</span>
+          <input type="url" inputMode="url" placeholder="https://" value={variant.link ?? ""} onChange={(e) => onChange({ link: e.target.value || null })} />
+        </label>
+        <label className="field">
+          <span className="field-label">{t("board.campaign.editor.alt")}</span>
+          <input value={variant.alt_text ?? ""} placeholder={t("board.campaign.editor.altPlaceholder")} onChange={(e) => onChange({ alt_text: e.target.value || null })} />
+        </label>
+      </Fold>
+    </fieldset>
   );
 }

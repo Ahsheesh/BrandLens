@@ -186,3 +186,24 @@ def test_every_campaign_route_declares_a_response_model(api):
             content = op["responses"].get("200", op["responses"].get("202", {})).get("content", {})
             assert content, (method, path)
     assert "CampaignOut" in openapi["components"]["schemas"]
+
+
+def test_regenerate_image_with_the_owners_words(api):
+    client, _ = api
+    c = _create(client)
+    url = _path(c, "/regenerate-image")
+
+    def make(words):
+        body = {"format": "square", "seed": 1}
+        return client.post(url, json=body if words is None else {**body, "overlay_text": words})
+
+    r = make("  Hot and fresh  ")
+    assert r.status_code == 200 and r.json()["assets"][-1]["overlay_text"] == "Hot and fresh"
+    for blank in (None, "   "):
+        assert make(blank).json()["assets"][-1]["overlay_text"] == "Hot and fresh"
+
+    before = len(make(None).json()["assets"])
+    refused = make("Best in Mumbai")
+    assert refused.status_code == 422 and "Best" in refused.json()["detail"]
+    assert make("x" * 49).status_code == 422
+    assert len(make(None).json()["assets"]) == before + 1

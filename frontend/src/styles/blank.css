@@ -1,0 +1,118 @@
+/* Nothing here yet, or something went wrong (components/EmptyState.tsx). */
+.blank {
+  position: relative; /* above the wall */
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  align-items: center;
+  gap: 20px clamp(20px, 3vw, 44px);
+  padding: 34px clamp(20px, 3vw, 44px);
+  border-radius: var(--round-sheet);
+  background: var(--paper);
+  color: var(--on-paper);
+  overflow: hidden;
+}
+
+.blank-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+}
+
+/* Its glow may reach past the square it stands in. */
+.blank-art > .portrait {
+  inset: -14%;
+}
+
+.blank-text {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.blank-title {
+  max-width: 17em;
+  font-family: var(--title);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+}
+
+.blank-body {
+  max-width: 34em;
+}
+
+.blank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.blank .btn:not(.btn-primary) {
+  background: var(--paper-fill);
+  color: var(--on-paper);
+}
+
+.blank.is-compact {
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px 22px;
+  border-radius: var(--round-l);
+  background: var(--sheet-2);
+  color: var(--text);
+}
+
+.blank.is-compact .blank-title {
+  font-size: var(--fs-lg);
+  color: var(--text-h);
+}
+
+.blank.is-compact .btn:not(.btn-primary) {
+  background: var(--fill-2);
+  color: var(--text-h);
+}
+
+/* With no page around it, it stands on the bare wall. */
+:is(.blank.on-wall, #root > .blank, #main > .blank) {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: none;
+  text-align: center;
+}
+
+:is(.blank.on-wall, #root > .blank, #main > .blank) > .blank-art {
+  width: min(42vh, 60vw);
+}
+
+:is(.blank.on-wall, #root > .blank, #main > .blank) > .blank-text {
+  justify-items: center;
+}
+
+:is(.blank.on-wall, #root > .blank, #main > .blank) .blank-title {
+  font-size: var(--fs-big);
+}
+
+@media (max-width: 640px) {
+  .blank {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .blank-art {
+    width: 130px;
+  }
+
+  .blank.is-compact {
+    grid-template-columns: 52px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .blank.is-compact .blank-art {
+    width: auto;
+  }
+}

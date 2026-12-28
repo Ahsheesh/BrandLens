@@ -61,11 +61,18 @@ export function ChannelIcon({ channel, size = 22 }: { channel: ChannelId; size?:
           <path d="M9.5 10.5c.3 1.6 1.9 3.2 3.5 3.5" />
         </svg>
       );
-    default: // share arrow
+    case "sandbox": // a stitched circle: only a rehearsal
       return (
         <svg {...common}>
-          <path d="M12 4v11M8 8l4-4 4 4" />
-          <path d="M5 13v6h14v-6" />
+          <circle cx="12" cy="12" r="8.4" strokeDasharray="3.1 3.05" />
+          <path d="M10.3 9l4.6 3-4.6 3z" />
+        </svg>
+      );
+    default: // into the tray: a download
+      return (
+        <svg {...common}>
+          <path d="M12 4v10.5M8 11l4 4 4-4" />
+          <path d="M4.5 14.5V20h15v-5.5" />
         </svg>
       );
   }

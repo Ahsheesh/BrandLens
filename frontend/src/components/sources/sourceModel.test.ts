@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Citation, Mention, SourceAnswer, SourcePage } from "../../api/types";
-import { answersFor, citedPages, distinctWrongFacts, hostOf, isLinkable, replayPieces } from "./sourceModel";
+import { answersFor, citedPages, distinctWrongFacts, hostOf, isLinkable, questionsOf, replayPieces } from "./sourceModel";
 
 const cite = (page_id: string, start: number | null, end: number | null): Citation => ({ page_id, url: `https://${page_id}.test/`, title: page_id, start, end });
 const mention = (entity_kind: Mention["entity_kind"], char_start: number, char_end: number) => ({ entity_kind, char_start, char_end }) as Mention;
@@ -60,4 +60,11 @@ it("shows answers with something to act on first, and narrows to one page", () =
 it("lists a repeated wrong statement once", () => {
   const w = { fact: "hours", said: "1 pm", start: 0, end: 5 };
   expect(distinctWrongFacts([w, { ...w, start: 9, end: 14 }, { ...w, said: "2 pm" }])).toHaveLength(2);
+});
+
+it("knows which questions a page is behind", () => {
+  const answer = (observation_id: string, query_id: string) => ({ observation_id, query_id }) as never;
+  const answers = [answer("b", "q10"), answer("a", "q2"), answer("c", "q10")];
+  expect([...questionsOf({ observation_ids: ["b", "c"] }, answers)]).toEqual(["q10"]);
+  expect(questionsOf(undefined, answers).size).toBe(0);
 });

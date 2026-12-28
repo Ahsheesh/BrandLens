@@ -71,9 +71,9 @@ Render set:
 
 ## 4. Verify
 
-- `https://<render-url>/health` returns `{"status": "ok"}`.
+- `https://<render-url>/health` returns `"status": "ok"` (503 if storage is broken).
 - `https://<render-url>/docs` loads the Swagger UI.
-- `https://<vercel-url>/api/health` returns `{"status": "ok"}` too (the rewrite reaches Render).
+- `https://<vercel-url>/api/health` returns the same (the rewrite reaches Render).
 - The Vercel URL's landing page loads and shows the 3 pilot brands (Gajanan Vada Pav, the
   perfume brand, V.A. Mayekar Opticians) with synthetic demo data — confirms the frontend
   reached the backend. The first load after Render has idled can take ~30s; the app shows a
@@ -102,6 +102,47 @@ of the provider keys from step 1 (all documented in `.env.example` and [docs/CHA
 
 For a local demo instead of a hosted one, `docker-compose.yml` has a commented-out `cloudflared` service that gives
 `PUBLIC_BASE_URL` a real public hostname without deploying anywhere — see the comment above it for setup.
+
+For a link that lasts only while you are showing something, `make share` needs no file edits or account
+([RUNNING.md](RUNNING.md), "Sharing a temporary link").
+
+## 6. A temporary AWS server (optional, not applied)
+
+`infra/aws/` is Terraform for one small server running the Docker Compose setup over HTTPS. **It has never been
+applied**: it passes `terraform validate`, nothing more.
+
+**Applying it costs money** (the server, its disk and its public IPv4 address are billed while they exist), so it needs
+the owner's OK first. Check the current prices in the AWS calculator.
+
+- The firewall lets in ports **80 and 443** only. There is no SSH and no key pair; a shell is opened through AWS
+  Session Manager.
+- Run Terraform from your own computer with your own credentials (`aws configure sso` or similar). **Never put AWS
+  keys in this repository or in GitHub**; there is no deploy workflow.
+- The admin token and encryption key are generated on the server, so they are not in Terraform's state. State and
+  `.tfvars` files are git-ignored.
+- You need a domain name, so that the admin token is never sent over plain HTTP.
+- It deletes itself after `lifetime_hours` (24 by default). Its public address stays reserved, and billed, until you
+  run `terraform destroy`.
+- Its data is on the server's disk and goes with it. Changing any variable also replaces the server.
+
+```bash
+cd infra/aws
+terraform init
+terraform plan  -var domain_name=demo.example.com -var repo_url=https://github.com/<owner>/<repo> -var git_ref=<commit>
+# Only with the owner's OK, because it costs money:
+terraform apply -var domain_name=demo.example.com -var repo_url=https://github.com/<owner>/<repo> -var git_ref=<commit>
+terraform destroy -var domain_name=demo.example.com -var repo_url=https://github.com/<owner>/<repo> -var git_ref=<commit>
+```
+
+1. After `apply`, point the domain's DNS A record at `public_ip`. The server takes several minutes to build the app.
+2. Open a shell with the `shell` output's command. `sudo grep ADMIN_TOKEN /opt/brandlens/.env.local` shows the token.
+   Add provider keys to the same file, then in `/opt/brandlens` run
+   `sudo docker compose -f docker-compose.yml -f infra/aws/compose.server.yml up -d`.
+3. If something is wrong: `sudo cat /var/log/cloud-init-output.log`.
+4. `terraform destroy` when you are done.
+
+The same caution as for a shared link applies: without the token, visitors can still see everything, add and edit
+businesses and run practice checks.
 
 ## Alternatives to Render/Vercel
 

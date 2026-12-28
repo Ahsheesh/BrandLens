@@ -14,15 +14,15 @@ export function RunRequests({ brandKey, runId }: { brandKey: string; runId: stri
   const seconds = (ms: number | null) => (ms === null ? "—" : `${fmt.number(ms / 1000, 1)} s`);
   return (
     <>
-      <h3 className="dash-sub">{t("dashboard.requests.title")}</h3>
+      <h3>{t("dashboard.requests.title")}</h3>
       {state.status === "error" ? (
         <p className="muted small">{t("dashboard.requests.loadError")}</p>
       ) : rows.length === 0 ? (
         <p className="muted small">{t("dashboard.requests.empty")}</p>
       ) : (
         <>
-          <div className="card card-flush">
-            <table className="table">
+          <div className="table-scroll">
+            <table>
               <thead>
                 <tr>
                   <th scope="col">{t("dashboard.providers.ai")}</th>
@@ -41,9 +41,7 @@ export function RunRequests({ brandKey, runId }: { brandKey: string; runId: stri
                     <th scope="row">
                       {r.label}
                       {r.models.map((m) => (
-                        <code key={m} className="provider-id">
-                          {m}
-                        </code>
+                        <code key={m}>{m}</code>
                       ))}
                     </th>
                     <td className="num">{fmt.number(r.requests)}</td>

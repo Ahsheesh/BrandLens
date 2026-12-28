@@ -1,10 +1,10 @@
-"""Offline template scenes: layered gradients, soft light, one geometric motif and film grain.
+"""Offline scenes: evening light through a window, falling on a plain wall, with the shadow of a branch across it.
 
-Always available, needs no network or key, and is fully deterministic: the same (brand, style,
-seed, size) gives byte-identical PNGs. Used last in the fallback chain, for demos and tests.
+Always available, needs no network or key, and is fully deterministic: the same (brand, style, seed, size) gives
+byte-identical PNGs. Used last in the fallback chain, for demos and tests. It fits any trade, because it shows none.
 
-Layout awareness: the compositor puts text at the bottom (square/portrait/story/gbp) or on the left
-(landscape), so the motif and brightest light sit top/right and the text zone stays calm.
+Layout awareness: the compositor puts text at the bottom (square/portrait/story/gbp) or on the left (landscape), so
+the light falls at the top right and the wall behind the words stays dark and calm.
 """
 
 from __future__ import annotations
@@ -15,139 +15,154 @@ import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from app.distribution.imagegen.palette import RGB, Palette, brand_palette
+from app.distribution.imagegen.palette import Palette, brand_palette
 
-MOTIFS = ("orbits", "arches", "waves", "sun")
+WINDOWS = ("panes", "arch", "slats", "tall")
+_HALF = 2  # shadows and light are soft, so they are drawn at half size
 
 
-def _linear_gradient(size: tuple[int, int], a: RGB, b: RGB, angle_deg: float) -> Image.Image:
+def _down(size: tuple[int, int], top: int, bottom: int) -> Image.Image:
+    """A mask that goes from `top` to `bottom` down the picture."""
     w, h = size
-    # Pillow's linear_gradient is a 256×256 vertical ramp; rotate/scale it to the requested angle.
-    ramp = Image.linear_gradient("L").resize((256, 256))
-    diag = int(math.hypot(w, h)) + 4
-    ramp = ramp.resize((diag, diag), Image.Resampling.BILINEAR).rotate(angle_deg, resample=Image.Resampling.BILINEAR)
-    left, top = (diag - w) // 2, (diag - h) // 2
-    mask = ramp.crop((left, top, left + w, top + h))
-    return Image.composite(Image.new("RGB", size, b), Image.new("RGB", size, a), mask)
+    col = Image.new("L", (1, h))
+    col.putdata([round(top + (bottom - top) * y / max(1, h - 1)) for y in range(h)])
+    return col.resize(size)
 
 
-def _glows(size: tuple[int, int], pal: Palette, rng: random.Random, landscape: bool) -> Image.Image:
-    """Big blurred colour blobs, rendered at 1/4 scale (the blur hides it) for speed."""
-    w, h = size
-    sw, sh = max(1, w // 4), max(1, h // 4)
-    layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-    # Anchor points biased away from the text zone.
-    if landscape:
-        anchors = [(0.78, 0.3), (0.95, 0.85), (0.5, 0.05), (0.2, 0.95)]
-    else:
-        anchors = [(0.8, 0.18), (0.15, 0.08), (0.95, 0.55), (0.3, 0.7)]
-    for i, (ax, ay) in enumerate(anchors):
-        colour = pal.glows[i % len(pal.glows)]
-        cx = (ax + rng.uniform(-0.1, 0.1)) * sw
-        cy = (ay + rng.uniform(-0.08, 0.08)) * sh
-        r = rng.uniform(0.28, 0.45) * max(sw, sh) * (0.7 if i == 3 else 1.0)
-        alpha = int(rng.uniform(150, 210) if i < 3 else 90)
-        draw.ellipse((cx - r, cy - r * 0.85, cx + r, cy + r * 0.85), fill=(*colour, alpha))
-    layer = layer.filter(ImageFilter.GaussianBlur(radius=max(sw, sh) * 0.09))
-    return layer.resize(size, Image.Resampling.BICUBIC)
+def _panes(window: str) -> list[list[tuple[float, float]]]:
+    """The openings of a window, in a square from (0, 0) to (1, 1)."""
+    if window == "slats":
+        n, gap = 9, 0.32
+        return [[(0, i / n), (1, i / n), (1, (i + 1 - gap) / n), (0, (i + 1 - gap) / n)] for i in range(n)]
+    if window == "tall":
+        return [[(0.0, 0), (0.44, 0), (0.44, 1), (0.0, 1)], [(0.54, 0), (0.98, 0), (0.98, 1), (0.54, 1)]]
+    rows, cols, bar = (3, 2, 0.05) if window == "panes" else (2, 2, 0.045)
+    panes = []
+    for r in range(rows):
+        for c in range(cols):
+            x0, x1 = c / cols + (bar / 2 if c else 0), (c + 1) / cols - (bar / 2 if c < cols - 1 else 0)
+            y0, y1 = r / rows + (bar / 2 if r else 0), (r + 1) / rows - (bar / 2 if r < rows - 1 else 0)
+            if window == "arch" and r == 0:
+                # The two top panes meet in a round arch.
+                turn = [math.pi - k / 14 * math.pi / 2 for k in range(15)] if c == 0 else [math.pi / 2 - k / 14 * math.pi / 2 for k in range(15)]
+                arc = [(0.5 + 0.5 * math.cos(t), 0.42 - 0.42 * math.sin(t)) for t in turn]
+                panes.append([(x0, y1), *((min(x, x1) if c == 0 else max(x, x0), y) for x, y in arc), (x1, y1)])
+            else:
+                panes.append([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+    return panes
 
 
-def _motif(size: tuple[int, int], pal: Palette, rng: random.Random, motif: str, landscape: bool) -> Image.Image:
-    """Crisp line work, supersampled 2× for anti-aliasing."""
-    ss = 2
-    w, h = size[0] * ss, size[1] * ss
-    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
+def _branch(d: ImageDraw.ImageDraw, rng: random.Random, x: float, y: float, turn: float, unit: float, long: float, size: float) -> None:
+    """A twig with leaves on both sides, drawn in full dark."""
+    step = unit * 0.035
+    side = 1
+    for k in range(int(long / 0.035)):
+        nx, ny = x + step * math.cos(turn), y + step * math.sin(turn)
+        d.line((x, y, nx, ny), fill=255, width=max(1, round(unit * 0.006 * (1 - k * 0.035 / long) + 1)))
+        x, y = nx, ny
+        turn += rng.uniform(-0.09, 0.13)
+        if k < 1:
+            continue
+        side = -side
+        leaf = unit * size * rng.uniform(0.75, 1.15) * (1.15 - 0.5 * k * 0.035 / long)
+        way = turn + side * rng.uniform(0.6, 1.05)
+        wide = leaf * rng.uniform(0.17, 0.25)
+        tip = (x + leaf * math.cos(way), y + leaf * math.sin(way))
+        nose = []
+        for s in (1, -1):
+            row = []
+            for i in range(1, 9):
+                t = i / 9
+                out = wide * math.sin(math.pi * t**0.8) * s
+                row.append((x + leaf * t * math.cos(way) - out * math.sin(way), y + leaf * t * math.sin(way) + out * math.cos(way)))
+            nose.append(row)
+        d.polygon([(x, y), *nose[0], tip, *reversed(nose[1])], fill=255)
+
+
+def _light(size: tuple[int, int], rng: random.Random, window: str, landscape: bool) -> Image.Image:
+    """How much light falls where: the window's panes, slanted, softer the further they reach, behind a branch."""
+    w, h = size[0] // _HALF, size[1] // _HALF
     unit = min(w, h)
-    line = (*pal.motif, 120)
-    faint = (*pal.motif, 60)
-    accent = (*pal.accent, 235)
-    cx, cy = (w * 0.74, h * 0.4) if landscape else (w * 0.72, h * 0.26)
+    tall = h > w * 1.3
+    wide_at = unit * rng.uniform(0.5, 0.6)
+    high = unit * (rng.uniform(0.78, 0.9) if tall else rng.uniform(0.62, 0.74))
+    x0 = w * (0.62 if landscape else 0.42) + unit * rng.uniform(-0.03, 0.05)
+    y0 = h * (0.08 if tall else 0.03) - unit * 0.02
+    lean, drop = rng.uniform(0.2, 0.34) * -1, rng.uniform(0.1, 0.2)
+    if landscape:
+        high = h * rng.uniform(0.86, 0.98)
+        y0 = -h * 0.04
 
-    if motif == "orbits":
-        base = unit * rng.uniform(0.2, 0.26)
-        for i in range(4):
-            r = base * (1 + i * 0.42)
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=line if i % 2 == 0 else faint, width=int(ss * 2.5))
-        t = rng.uniform(0, math.tau)
-        r = base * 1.42
-        px, py = cx + r * math.cos(t), cy + r * math.sin(t)
-        dot = unit * 0.022
-        d.ellipse((px - dot, py - dot, px + dot, py + dot), fill=accent)
-        d.ellipse((cx - base * 0.5, cy - base * 0.5, cx + base * 0.5, cy + base * 0.5), fill=(*pal.accent, 40))
-    elif motif == "arches":
-        aw = unit * 0.34
-        ah = aw * 1.55
-        x0 = cx - aw * 0.9
-        for i in range(3):
-            x = x0 + i * aw * 0.42
-            y = cy - ah * 0.55 + i * aw * 0.12
-            box = (x, y, x + aw, y + ah)
-            if i == 2:
-                d.rounded_rectangle(box, radius=aw / 2, fill=(*pal.accent, 70))
-            d.rounded_rectangle(box, radius=aw / 2, outline=line, width=int(ss * 2.5))
-    elif motif == "waves":
-        amp = unit * 0.03
-        period = unit * rng.uniform(0.45, 0.6)
-        top = h * (0.12 if not landscape else 0.2)
-        for i in range(7):
-            y0 = top + i * unit * 0.045
-            pts = [(x, y0 + amp * math.sin(x / period * math.tau + i * 0.5)) for x in range(int(w * 0.35), w + 20, 12)]
-            d.line(pts, fill=line if i % 3 == 0 else faint, width=int(ss * 2.5), joint="curve")
-        r = unit * 0.05
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=accent)
-    else:  # "sun": a half disc with rays, a warm nod to signage
-        r = unit * 0.2
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(*pal.accent, 90))
-        for k in range(24):
-            t = k / 24 * math.tau
-            r1, r2 = r * 1.25, r * (1.55 if k % 2 == 0 else 1.4)
-            d.line(
-                (cx + r1 * math.cos(t), cy + r1 * math.sin(t), cx + r2 * math.cos(t), cy + r2 * math.sin(t)),
-                fill=line,
-                width=int(ss * 2.5),
-            )
+    def on_wall(p: tuple[float, float]) -> tuple[float, float]:
+        u, v = p
+        far = 1 + 0.16 * v  # it spreads a little on its way down
+        return x0 + (u * far + lean * v) * wide_at + 0.1 * unit, y0 + (v + drop * u) * high
 
-    # A small dot grid, a common print-design accent, in a corner away from the text.
-    gx, gy = (w * 0.06, h * 0.08) if not landscape else (w * 0.58, h * 0.08)
-    step = unit * 0.028
-    dot = ss * 2.4
-    for i in range(5):
-        for j in range(4):
-            x, y = gx + i * step, gy + j * step
-            d.ellipse((x - dot, y - dot, x + dot, y + dot), fill=faint)
-    return layer.resize(size, Image.Resampling.LANCZOS)
+    panes = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(panes)
+    for pane in _panes(window):
+        d.polygon([on_wall(p) for p in pane], fill=255)
+    near = panes.filter(ImageFilter.GaussianBlur(unit * 0.005))
+    far = panes.filter(ImageFilter.GaussianBlur(unit * 0.02))
+    light = Image.composite(near, far, _down((w, h), 255, 0))
+
+    leaves = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(leaves)
+    for _ in range(rng.choice((2, 3))):
+        _branch(d, rng, w * rng.uniform(0.96, 1.04), h * rng.uniform(0.02, 0.34), math.pi * rng.uniform(0.86, 1.02), unit, rng.uniform(0.42, 0.62), rng.uniform(0.1, 0.14))
+    leaves = Image.blend(leaves.filter(ImageFilter.GaussianBlur(unit * 0.007)), leaves.filter(ImageFilter.GaussianBlur(unit * 0.022)), 0.45)
+    light = ImageChops.multiply(light, leaves.point(lambda v: 255 - round(v * 0.86)))
+    # It gives out towards the floor.
+    light = ImageChops.multiply(light, _down((w, h), 255, 96 if tall or landscape else 70))
+    return light
 
 
-def _vignette(size: tuple[int, int], strength: int) -> Image.Image:
-    mask = Image.radial_gradient("L").resize(size, Image.Resampling.BICUBIC)
-    return mask.point(lambda v: min(255, int(max(0, v - 70) * strength / 185)))
+def _plaster(size: tuple[int, int], rng: random.Random) -> Image.Image:
+    """A wall is never quite even: two sizes of soft unevenness round the middle grey."""
+    out = Image.new("L", size, 128)
+    for cells, amount in ((7, 5.0), (90, 2.2)):
+        w = cells
+        h = max(2, round(cells * size[1] / size[0]))
+        noise = Image.new("L", (w, h))
+        noise.putdata([max(0, min(255, int(128 + rng.gauss(0, amount)))) for _ in range(w * h)])
+        out = ImageChops.add(out, noise.resize(size, Image.Resampling.BICUBIC), scale=1.0, offset=-128)
+    return out
 
 
-def _grain(img: Image.Image, rng: random.Random, amount: float = 5.0) -> Image.Image:
+def _over(img: Image.Image, grey: Image.Image) -> Image.Image:
+    return ImageChops.add(img, Image.merge("RGB", (grey, grey, grey)), scale=1.0, offset=-128)
+
+
+def _grain(size: tuple[int, int], rng: random.Random, amount: float = 4.0) -> Image.Image:
     tile = Image.new("L", (256, 256))
     tile.putdata([max(0, min(255, int(128 + rng.gauss(0, amount)))) for _ in range(256 * 256)])
-    noise = Image.new("L", img.size)
-    for x in range(0, img.size[0], 256):
-        for y in range(0, img.size[1], 256):
+    noise = Image.new("L", size)
+    for x in range(0, size[0], 256):
+        for y in range(0, size[1], 256):
             noise.paste(tile, (x, y))
-    noise_rgb = Image.merge("RGB", (noise, noise, noise))
-    return ImageChops.add(img, noise_rgb, scale=1.0, offset=-128)
+    return noise
+
+
+def _corners(size: tuple[int, int], pal: Palette) -> Image.Image:
+    mask = Image.radial_gradient("L").resize(size, Image.Resampling.BICUBIC)
+    strength = 60 if pal.light_scene else 150
+    return mask.point(lambda v: min(255, max(0, v - 90) * strength // 165))
 
 
 def render_scene(size: tuple[int, int], *, brand_name: str, style: str | None, seed: int) -> Image.Image:
     rng = random.Random(seed)
     pal = brand_palette(brand_name, style)
     landscape = size[0] > size[1] * 1.4
-    angle = rng.uniform(20, 70) if not landscape else rng.uniform(-20, 20)
-    img = _linear_gradient(size, pal.bg_a, pal.bg_b, angle).convert("RGBA")
-    img.alpha_composite(_glows(size, pal, rng, landscape))
-    motif = MOTIFS[rng.randrange(len(MOTIFS))]
-    img.alpha_composite(_motif(size, pal, rng, motif, landscape))
-    img = img.convert("RGB")
-    img = Image.composite(Image.new("RGB", size, pal.shade), img, _vignette(size, 110 if not pal.light_scene else 50))
-    return _grain(img, rng)
+    light = _light(size, rng, WINDOWS[rng.randrange(len(WINDOWS))], landscape)
+
+    # What the light throws back lies over the wall round it.
+    small = light.resize((64, max(2, round(64 * size[1] / size[0]))), Image.Resampling.BOX)
+    bounce = small.filter(ImageFilter.GaussianBlur(9)).resize(size, Image.Resampling.BICUBIC)
+    img = Image.composite(Image.new("RGB", size, pal.wall_near), Image.new("RGB", size, pal.wall), bounce.point(lambda v: min(255, round(v * 2.1))))
+    img = _over(img, _plaster(size, rng))
+    img = Image.composite(Image.new("RGB", size, pal.lit), img, light.resize(size, Image.Resampling.BICUBIC).point(lambda v: round(v * 0.94)))
+    img = Image.composite(Image.new("RGB", size, pal.shade), img, _corners(size, pal))
+    return _over(img, _grain(size, rng))
 
 
 class TemplateProvider:

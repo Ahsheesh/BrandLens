@@ -25,6 +25,7 @@ import {
   removePhrase,
   sendList,
   stepForCampaign,
+  refusedPhrase,
 } from "./studioFlow";
 
 const variant = (over: Partial<Variant> = {}): Variant => ({
@@ -320,5 +321,13 @@ describe("preflight", () => {
     expect(sendable(list, null)).toHaveLength(3);
     expect(eventNote(ev({ note: " Share link only " } as Partial<DistributionEvent>))).toBe("Share link only");
     expect(eventNote(ev())).toBeNull();
+  });
+});
+
+describe("refusedPhrase", () => {
+  it("reads the refused words in either quoting", () => {
+    expect(refusedPhrase("Unsupported claim — “best” — not in the profile")).toBe("best");
+    expect(refusedPhrase("These words can't go on the picture: unsupported claim, superlative 'best' (\"Best\")")).toBe("Best");
+    expect(refusedPhrase("Something else")).toBeNull();
   });
 });

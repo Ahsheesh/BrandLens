@@ -1,0 +1,456 @@
+/* The wall, the tree on it, and the flat tree for where there is no 3D. */
+
+/* Where in a tree's square its trunk meets the ground, from the top (FOOT in tree/shape.ts). */
+:root {
+  --foot: 0.771;
+}
+
+.wall {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--paper) 82%, var(--ink) 5%), color-mix(in srgb, var(--paper) 50%, var(--focus-gap)) 78%);
+  pointer-events: none;
+}
+
+/* A page that scrolls takes its wall along, so nothing swims behind it (the hub). */
+:root[data-flow] .wall {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100svh;
+}
+
+:root[data-flow="long"] .wall {
+  mask-image: linear-gradient(var(--ink) calc(100% - 130px), transparent);
+}
+
+.wall canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+:root[data-live] .wall canvas {
+  opacity: 1;
+}
+
+/* ---- where the tree stands ---- */
+.tree {
+  position: relative;
+}
+
+.tree-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 40% 40% 24px 24px;
+  touch-action: pan-y;
+}
+
+.tree.is-live .tree-box {
+  cursor: pointer;
+}
+
+.tree .flat {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- the flat tree: wood, a vein of light in it, leaves ---- */
+.flat {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+/* While the 3D one is on its way, this one waits behind the curtain (StageCanvas.tsx). */
+:root[data-soon] :is(.tree, .portrait-flat) > .flat,
+:root[data-soon] .tree-box > .flat {
+  opacity: 0;
+}
+
+.flat path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Further back it is darker, and a dark edge keeps the strands of the trunk apart. */
+.flat-wood {
+  fill: color-mix(in srgb, var(--bark-light) calc(46% + var(--near) * 50%), var(--bark));
+  stroke: color-mix(in srgb, var(--bark) 80%, var(--coal));
+  stroke-width: 0.012;
+  paint-order: stroke;
+}
+
+.flat:not(.is-large) .flat-wood {
+  fill: color-mix(in srgb, var(--bark-light) 86%, var(--ink) 8%);
+  stroke: none;
+}
+
+.flat-branch {
+  transition: opacity var(--dur-med) var(--ease);
+}
+
+.flat-branch.is-aside {
+  opacity: 0.36;
+}
+
+.flat-branch.is-gone {
+  opacity: 0.3;
+}
+
+.flat-leaf {
+  fill: color-mix(in srgb, var(--leaf-light) calc(34% + var(--near) * 34%), var(--leaf));
+}
+
+.flat-leaf.is-pale {
+  fill: color-mix(in srgb, var(--leaf-light) calc(58% + var(--near) * 42%), var(--leaf));
+}
+
+.flat:not(.is-large) .flat-leaf {
+  fill: var(--leaf-light);
+}
+
+.flat-leaf.is-lit,
+.flat:not(.is-large) .flat-leaf.is-lit {
+  fill: color-mix(in srgb, var(--glow) 62%, var(--glow-deep));
+}
+
+.flat-leaf.is-lit.is-pale {
+  fill: var(--glow);
+}
+
+.is-rival .flat-leaf {
+  fill: color-mix(in srgb, var(--leaf) 60%, var(--cool-deep));
+}
+
+.is-rival .flat-leaf.is-lit {
+  fill: color-mix(in srgb, var(--cool) 62%, var(--cool-deep));
+}
+
+.is-rival .flat-leaf.is-lit.is-pale {
+  fill: var(--cool);
+}
+
+/* Pointed at but dark: greener. Where it could light up: amber. Answers in, but not read: pale. */
+.is-near .flat-leaf:not(.is-lit) {
+  fill: var(--leaf-light);
+}
+
+.is-hoped .flat-leaf:not(.is-lit) {
+  fill: color-mix(in srgb, var(--glow-deep) 78%, var(--leaf-light));
+}
+
+.is-heard .flat-leaf:not(.is-lit) {
+  fill: color-mix(in srgb, var(--sap) 62%, var(--leaf));
+}
+
+.flat-lit,
+.flat-hope {
+  fill: none;
+  stroke-width: var(--vein);
+}
+
+.flat-lit {
+  stroke-dasharray: var(--share) 1.2;
+  transition: stroke-dasharray var(--dur-scene) var(--ease);
+}
+
+.flat-lit.is-wide {
+  stroke-width: calc(var(--vein) * 4);
+  opacity: 0.2;
+}
+
+/* A branch that could light up: a spark climbing it. */
+.flat-hope {
+  stroke: var(--glow);
+  stroke-dasharray: 0.09 0.91;
+  animation: spark var(--dur-breath) linear infinite;
+  animation-delay: calc(var(--i) * var(--stagger) * -6);
+}
+
+@keyframes spark {
+  from {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+
+  45% {
+    opacity: 1;
+  }
+
+  to {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+
+/* An answer: a point of light with a little round it. */
+.flat-light path {
+  fill: var(--glow-hot);
+}
+
+.flat-light path:first-child {
+  fill: var(--glow);
+  opacity: 0.5;
+  filter: blur(0.05px); /* in tree units */
+}
+
+.flat-light.is-heard path {
+  fill: var(--sap);
+}
+
+.flat.is-asleep .flat-wood {
+  fill: color-mix(in srgb, var(--asleep) 55%, var(--bark-light));
+}
+
+.flat.is-asleep .flat-leaf {
+  fill: color-mix(in srgb, var(--asleep) 80%, var(--leaf));
+}
+
+.flat.is-unfolding .flat-lit {
+  animation: climb var(--dur-scene) var(--ease) backwards;
+  animation-delay: calc(var(--dur-med) + var(--i) * var(--stagger));
+}
+
+.flat.is-unfolding .flat-leaf.is-lit {
+  animation: fade-in var(--dur-med) var(--ease) backwards;
+  animation-delay: calc(var(--dur-scene) + var(--i) * var(--stagger));
+}
+
+@keyframes climb {
+  from {
+    stroke-dasharray: 0 1.2;
+  }
+}
+
+/* ---- live roots without 3D (FlatRoots.tsx) ---- */
+.flat-roots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+:root[data-soon] .flat-roots {
+  opacity: 0;
+}
+
+.flat-soil {
+  fill: var(--soil);
+}
+
+.flat-root.is-gone {
+  display: none;
+}
+
+.flat-root path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: var(--grown) 1.2;
+}
+
+.flat-root-edge {
+  stroke: color-mix(in srgb, var(--bark) 80%, var(--coal));
+  stroke-width: 6;
+}
+
+.flat-root-wood {
+  stroke: var(--bark-light);
+  stroke-width: 3.4;
+}
+
+.flat-root-wood:not([data-nth="0"]) {
+  stroke: color-mix(in srgb, var(--bark-light) 70%, var(--bark));
+  stroke-width: 2.6;
+}
+
+.flat-root-vein {
+  stroke: var(--glow-deep);
+  stroke-width: 1.1;
+  opacity: 0.55;
+  transition: opacity var(--dur-med) var(--ease);
+}
+
+.flat-root.is-lit .flat-root-vein {
+  stroke: var(--glow);
+  opacity: 1;
+}
+
+/* A light that runs along it, towards the tree or away from it. */
+.flat-root .flat-root-bead {
+  stroke: var(--glow-hot);
+  stroke-width: 5;
+  stroke-dasharray: 0.001 1.2;
+  opacity: 0;
+}
+
+.flat-root.is-grown .flat-root-bead {
+  animation: run-along var(--dur-breath) linear infinite;
+  animation-delay: calc(var(--i) * var(--stagger) * -9);
+}
+
+.flat-root:not(.is-lit) .flat-root-bead:not([data-nth="0"]) {
+  display: none;
+}
+
+.flat-root.is-inward .flat-root-bead {
+  animation-direction: reverse;
+}
+
+@keyframes run-along {
+  from {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+
+  8%,
+  92% {
+    opacity: 1;
+  }
+
+  to {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+
+/* ---- small ones ---- */
+.mini-tree {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  aspect-ratio: 1;
+  flex: none;
+}
+
+.mini-tree.is-waiting .flat-lit:not(.is-wide) {
+  animation: rise-and-fade var(--dur-wait) var(--ease-in-out) infinite;
+  animation-delay: calc(var(--i) * var(--stagger) * 2);
+}
+
+.mini-tree.is-waiting :is(.flat-leaf.is-lit, .flat-lit.is-wide, .flat-halo) {
+  opacity: 0;
+}
+
+@keyframes rise-and-fade {
+  0% {
+    stroke-dasharray: 0 1.2;
+    opacity: 1;
+  }
+
+  55% {
+    stroke-dasharray: 1 1.2;
+    opacity: 1;
+  }
+
+  100% {
+    stroke-dasharray: 1 1.2;
+    opacity: 0;
+  }
+}
+
+/* ---- a page that is still on its way ---- */
+.page-state {
+  position: relative; /* above the wall */
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 18px;
+  min-height: 56vh;
+  font-weight: 580;
+  animation: appear var(--dur) var(--ease) var(--dur) backwards;
+}
+
+/* Only when it takes a moment. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.page-state .mini-tree {
+  width: 108px;
+}
+
+/* ---- what the colours mean ---- */
+.tree-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: var(--fs-sm);
+}
+
+.tree-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- a tree in a picture of its own ---- */
+.portrait {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  container-type: size;
+  pointer-events: none;
+}
+
+/* A small one fades out before its edge, so its glow is never cut into a square. */
+:is(.tongue-tree, .past-tree, .blank-art) > .portrait {
+  mask-image: radial-gradient(farthest-side, var(--ink) 66%, transparent);
+}
+
+.portrait canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.portrait-flat {
+  position: absolute;
+  top: calc(var(--y) * 100%);
+  left: calc(var(--x) * 100%);
+  width: calc(var(--spread) * min(100cqw, 100cqh));
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+
+/* ---- the mark ---- */
+.logo {
+  overflow: visible;
+}
+
+/* It hovers, and beats its wings when you reach for it. */
+.logo-wing {
+  transform-origin: 3px -1px;
+}
+
+@media (hover: hover) {
+  :is(a, button):hover > .logo .logo-wing {
+    animation: beat var(--dur-press) linear infinite alternate;
+  }
+
+  :is(a, button) > .logo {
+    transition: translate var(--dur-slow) var(--spring);
+  }
+
+  :is(a, button):hover > .logo {
+    translate: -4px -2px;
+  }
+}
+
+@keyframes beat {
+  to {
+    transform: scaleY(0.72) rotate(7deg);
+  }
+}
+

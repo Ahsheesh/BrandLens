@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # PostgreSQL (app.db). Unset: brands, runs, jobs and schedules are files under DATA_DIR.
     database_url: str | None = None
 
+    # OpenTelemetry spans (app.tracing), e.g. http://localhost:6006 for a local Phoenix. Unset: nothing is sent.
+    tracing_endpoint: str | None = None
+
     # Requests a day each provider allows this account, where that differs from the published free
     # tier in collection/usage.py: "groq=14400,gemini=none". Schedules never plan past it.
     daily_request_limits: str | None = None

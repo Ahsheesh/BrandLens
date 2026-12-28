@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderInfo, Schedule } from "../api/types";
-import { formFrom, hourName, isPractice, lastOutcomeKey, schedulable, sourceCount, weekdayName } from "./scheduleModel";
+import { formFrom, hourName, isPractice, lastOutcomeKey, schedulable, sourceCount, weekdayName, dayAndTime, lastRanKey } from "./scheduleModel";
 
 const ai = (provider_id: string, kind: "live" | "offline", configured = true): ProviderInfo => ({
   provider_id,
@@ -73,5 +73,22 @@ describe("schedule wording", () => {
     expect(lastOutcomeKey({ ...saved, last_outcome: "skipped_quota" })).toBe("dashboard.schedule.last.quota");
     expect(lastOutcomeKey({ ...saved, last_outcome: "started", last_status: "completed" })).toBeNull();
     expect(lastOutcomeKey({ ...saved, last_outcome: "started", last_status: "failed" })).toBe("dashboard.schedule.last.unfinished");
+  });
+});
+
+describe("lastRanKey", () => {
+  const ran = (last_status: string) => lastRanKey({ last_outcome: "started", last_status } as Parameters<typeof lastRanKey>[0]);
+
+  it("says how a check that started turned out", () => {
+    expect(ran("completed")).toBe("dashboard.schedule.last.done");
+    expect(ran("partial")).toBe("dashboard.schedule.last.partial");
+    expect(ran("running")).toBe("dashboard.schedule.last.running");
+    expect(ran("failed")).toBeNull();
+  });
+});
+
+describe("dayAndTime", () => {
+  it("reads in the schedule's time zone", () => {
+    expect(dayAndTime("2026-12-28T03:30:00Z", "Asia/Kolkata", "en-IN")).toMatch(/Monday.*28 December.*9:00/);
   });
 });

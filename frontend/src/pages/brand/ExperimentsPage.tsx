@@ -1,22 +1,28 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { getSchedule, listExperiments } from "../../api/client";
 import type { Experiment } from "../../api/types";
 import { useAsync } from "../../api/useAsync";
-import { EmptyState } from "../../components/EmptyState";
 import { ExperimentCard } from "../../components/experiments/ExperimentCard";
-import { sortExperiments } from "../../components/experiments/experimentModel";
+import { isActive, sortExperiments, verdictPill } from "../../components/experiments/experimentModel";
+import { PickFix } from "../../components/experiments/PickFix";
 import { PlanForm } from "../../components/experiments/PlanForm";
+import { TestLine } from "../../components/experiments/TestLine";
+import { useFixTitle } from "../../components/experiments/useFixTitle";
+import { experimentsHref } from "../../components/module/modules";
 import { ModuleShell } from "../../components/module/ModuleShell";
-import { brandHref } from "../../components/module/modules";
-import { TransitionLink } from "../../components/module/transition";
+import { Fold } from "../../components/ui/Fold";
 import { useT } from "../../i18n";
-import { scrollBehavior } from "../../settings/motion";
+import { brandPath } from "../../shell/paths";
+import { PageLoading } from "../PageState";
 import { useBrandData } from "./BrandContext";
+import "../../styles/experiments.css";
+
+const PICKS = 5;
 
 /**
- * Planned experiments: one fix each, checked before and after on locked questions. The URL is the
- * state: ?plan=<recommendation>&surface=answers|web plans a new one, ?show=<id> points at one.
+ * Tests of one fix each, checked before and after on locked questions. The address is the state:
+ * ?plan=<recommendation>&surface=answers|web plans a new one, ?show=<id> opens one.
  */
 export function ExperimentsPage() {
   const t = useT();
@@ -28,71 +34,100 @@ export function ExperimentsPage() {
   const [version, setVersion] = useState(0);
   const loaded = useAsync(() => listExperiments(brandKey), [brandKey, version]);
   const schedule = useAsync(() => getSchedule(brandKey), [brandKey]);
-  // What the buttons on a card sent back, newer than the loaded list.
+  // What the buttons on a test sent back, newer than the loaded list.
   const [changed, setChanged] = useState<Record<string, Experiment>>({});
-  const list = loaded.status === "ready" ? loaded.data.map((e) => changed[e.experiment_id] ?? e) : null;
-  const ready = list !== null;
-  useEffect(() => {
-    if (ready && show) document.getElementById(show)?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
-  }, [ready, show]);
-
+  const [kept, setKept] = useState<Experiment[] | null>(null);
+  if (loaded.status === "ready" && loaded.data !== kept) setKept(loaded.data);
+  const list = kept ? sortExperiments(kept.map((e) => changed[e.experiment_id] ?? e)) : null;
+  const open = list?.find((e) => e.experiment_id === show) ?? list?.[0];
   const entities = latest?.entities;
+  // A fix already under test can't be planned a second time.
+  const testing = new Set(list?.filter(isActive).map((e) => e.recommendation_id));
+  // One row per kind of fix and rival: the first is the one the check ranked highest.
+  const kinds = new Map(
+    [...(latest?.recommendations ?? [])]
+      .reverse()
+      .filter((r) => !testing.has(r.recommendation_id))
+      .map((r) => [`${r.action}|${String(latest!.gaps.find((g) => g.gap_id === r.gap_id)?.detail.competitor_id ?? "")}`, r]),
+  );
+  const fixes = [...kinds.values()].reverse().slice(0, PICKS);
+  const pick = (lead: boolean) => <PickFix brandKey={brandKey} fixes={fixes} gaps={latest?.gaps ?? []} entities={entities} lead={lead} />;
+
+  if (planFor)
+    return (
+      <PlanForm
+        key={`${surface}|${planFor}`}
+        brandKey={brandKey}
+        surface={surface}
+        recommendationId={planFor}
+        entities={entities}
+        onStarted={(id) => {
+          setVersion((v) => v + 1);
+          setParams({ show: id }, { replace: true });
+        }}
+        onCancel={() => setParams({}, { replace: true })}
+      />
+    );
+
+  if (open)
+    return (
+      <ExperimentCard
+        key={open.experiment_id}
+        e={open}
+        brandKey={brandKey}
+        entities={entities}
+        labelOf={labelOf}
+        scheduled={schedule.status === "ready" ? !!schedule.data?.enabled : null}
+        onChange={(next) => setChanged((c) => ({ ...c, [next.experiment_id]: next }))}
+      >
+        {list!.length > 1 && <Others brandKey={brandKey} list={list!.filter((e) => e !== open)} entities={entities} />}
+        {fixes.length > 0 && <Fold title={t("experiments.another")}>{pick(false)}</Fold>}
+      </ExperimentCard>
+    );
 
   return (
-    <ModuleShell id="recommendations" sub={{ title: t("experiments.title"), blurb: t("experiments.blurb") }}>
-      {planFor && (
-        <PlanForm
-          key={`${surface}|${planFor}`}
-          brandKey={brandKey}
-          surface={surface}
-          recommendationId={planFor}
-          entities={entities}
-          onStarted={(id) => {
-            setVersion((v) => v + 1);
-            setParams({ show: id }, { replace: true });
-          }}
-          onCancel={() => setParams({}, { replace: true })}
-        />
-      )}
+    <ModuleShell section="fixes" title={t("experiments.title")} blurb={t("experiments.blurb")}>
       {loaded.status === "error" && (
-        <div className="alert alert-error" role="alert">
+        <p className="alert alert-error" role="alert">
           {t("experiments.loadError")}
-        </div>
+        </p>
       )}
-      {loaded.status === "loading" && <p className="status">{t("experiments.loading")}</p>}
-      {list?.length === 0 && !planFor && (
-        <EmptyState
-          title={t("experiments.empty.title")}
-          body={t("experiments.empty.body")}
-          primary={
-            <TransitionLink to={brandHref(brandKey, "recommendations")} className="btn btn-primary">
-              {t("experiments.empty.cta")}
-            </TransitionLink>
-          }
-        />
-      )}
-      {list && list.length > 0 && (
-        <section aria-labelledby="experiments-list">
-          <h2 id="experiments-list" className="exp-list-title">
-            {t("experiments.list.title")}
-          </h2>
-          {list.some((e) => e.surface === "web") && <p className="muted small">{t("experiments.webNote")}</p>}
-          <ul className="exp-list">
-            {sortExperiments(list).map((e) => (
-              <ExperimentCard
-                key={e.experiment_id}
-                e={e}
-                brandKey={brandKey}
-                entities={entities}
-                labelOf={labelOf}
-                scheduled={schedule.status === "ready" ? !!schedule.data?.enabled : null}
-                highlight={e.experiment_id === show}
-                onChange={(next) => setChanged((c) => ({ ...c, [next.experiment_id]: next }))}
-              />
-            ))}
-          </ul>
-        </section>
+      {!list && loaded.status === "loading" && <PageLoading words={t("experiments.loading")} />}
+      {list && (
+        <>
+          <TestLine label={t("experiments.empty.example")} steps={(["before", "fix", "wait", "after"] as const).map((id) => ({ id, state: "todo", detail: t(`experiments.empty.${id}`) }))} />
+          <section className="panel" aria-labelledby="test-pick-title">
+            <h2 id="test-pick-title">{t(fixes.length ? "experiments.empty.pick" : "experiments.empty.first")}</h2>
+            {fixes.length ? (
+              pick(true)
+            ) : (
+              <Link to={brandPath(brandKey, "check")} className="btn btn-primary btn-big">
+                {t("experiments.empty.check")}
+              </Link>
+            )}
+          </section>
+          <p className="lede">{t("experiments.why")}</p>
+        </>
       )}
     </ModuleShell>
+  );
+}
+
+function Others({ brandKey, list, entities }: { brandKey: string; list: Experiment[]; entities?: Record<string, string> }) {
+  const t = useT();
+  const fixTitle = useFixTitle(entities);
+  return (
+    <Fold title={t("experiments.list.title")}>
+      <ul className="rows">
+        {list.map((e) => (
+          <li key={e.experiment_id}>
+            <Link to={experimentsHref(brandKey, e.experiment_id)} className="row">
+              <span>{fixTitle(e)}</span>
+              <span className="chip">{t(e.state.result ? verdictPill(e.state.result.verdict) : `experiments.phase.${e.state.phase}`)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Fold>
   );
 }

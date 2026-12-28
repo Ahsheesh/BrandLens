@@ -96,7 +96,7 @@ export function ManualEntryDialog({
     <AccountDialog title={t("brandinfo.accounts.manual.title", { platform })} onClose={onClose} wide fallbackFocus={fallbackFocus}>
       {phase.kind === "ok" ? (
         <div className="acc-form">
-          <p className="alert alert-ok" role="status">
+          <p className="acc-note acc-note-ok" role="status">
             {t("brandinfo.accounts.manual.savedOk")}
           </p>
           <div className="sheet-actions">
@@ -168,7 +168,7 @@ export function ManualEntryDialog({
             </p>
           )}
           {phase.kind === "testFailed" && (
-            <p className="alert alert-warn" role="alert">
+            <p className="acc-note acc-note-err" role="alert">
               {t("brandinfo.accounts.manual.savedFail", { detail: phase.detail.replace(/[.\s]+$/, "") })}
             </p>
           )}

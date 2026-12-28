@@ -2,28 +2,6 @@
    product now reuses — reveal-on-scroll, collapse, read-more, quiet links, eyebrows and display
    headings, the scroll progress bar. Tokens only (tokens.css / scale.css). */
 
-/* ---------- reveal on scroll ---------- */
-
-.reveal {
-  opacity: 0;
-  transform: translateY(16px);
-  transition:
-    opacity var(--dur-slow) var(--ease),
-    transform var(--dur-slow) var(--ease);
-}
-
-.reveal.is-visible {
-  opacity: 1;
-  transform: none;
-}
-
-/* During a view transition the morph is the entrance (like .page-enter / .stagger). */
-:root[data-vt] .reveal {
-  opacity: 1;
-  transform: none;
-  transition: none;
-}
-
 /* ---------- collapse (grid rows 0fr → 1fr) ---------- */
 
 .collapse {
@@ -116,24 +94,24 @@
 
 .link-quiet {
   display: inline;
-  padding: 0 0 4px;
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: none;
   color: var(--text-h);
   font: inherit;
   font-size: 0.95rem;
-  text-decoration: none;
+  text-decoration: underline 1px var(--line-strong);
+  text-underline-offset: 0.35em;
   cursor: pointer;
   transition:
-    border-color var(--dur) var(--ease),
+    text-decoration-color var(--dur) var(--ease),
     color var(--dur) var(--ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .link-quiet:hover {
-    border-bottom-color: var(--accent);
+    text-decoration-color: var(--accent);
   }
 }
 
@@ -150,55 +128,7 @@
   color: var(--muted);
 }
 
-.h-display {
-  display: block;
-  margin: 0;
-  font-family: var(--display);
-  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
-  font-size: clamp(1.9rem, 3.6vw, 3rem);
-  line-height: 1.12;
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  max-width: 20ch;
-  color: var(--text-h);
-}
-
 /* ---------- scroll progress ---------- */
-
-.scroll-progress {
-  position: fixed;
-  left: 0;
-  right: 0;
-  height: 2px;
-  z-index: 39;
-  pointer-events: none;
-  background: transparent;
-}
-
-.scroll-progress-fill {
-  height: 100%;
-  width: 100%;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  will-change: transform;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .scroll-progress {
-    display: none;
-  }
-}
 
 /* Phones: the quiet text toggles are the only way into their sections, so give each a thumb-sized
    hit area (44px) without changing how they look. */
-@media (max-width: 640px) {
-  .link-quiet.run-options-toggle,
-  .link-quiet.evidence-filter-toggle,
-  .link-quiet.rec-more-toggle,
-  .link-quiet.rec-how-toggle,
-  .link-quiet.cs-code-toggle,
-  .link-quiet.cs-log-toggle {
-    min-height: 44px;
-  }
-}

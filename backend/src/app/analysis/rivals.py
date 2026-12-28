@@ -26,9 +26,10 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from functools import lru_cache
 
 from app.analysis.list_parser import OptionItem, parse_option_items
-from app.analysis.mention_detector import find_spans
+from app.analysis.mention_detector import find_spans, may_name
 from app.analysis.places import find_places, is_region_head
 from app.analysis.stats import r6, wilson_interval
 from app.analysis.types import EntityAlias
@@ -82,6 +83,7 @@ def _words(text: str) -> list[str]:
     return [w.replace("’", "'") for w in _WORD.findall(text)]
 
 
+@lru_cache(maxsize=8192)
 def _stem(word: str) -> str:
     w = word.casefold()
     return w[:-2] if w.endswith("'s") else w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
@@ -97,7 +99,8 @@ def _carries_category(name: str, category: Collection[str]) -> bool:
     return bool(sold) and sold <= {_stem(w) for part in _words(name) for w in re.split(r"[-‑]", part)}
 
 
-def name_core(name: str, category: Collection[str]) -> str:
+@lru_cache(maxsize=8192)
+def name_core(name: str, category: frozenset[str]) -> str:
     """The distinctive part of a name: casefolded, without category words, "the" or possessives."""
     kept = [_HONORIFIC.get(w.casefold(), _stem(w)) for w in _words(name) if _stem(w) not in category]
     return " ".join(w for w in kept if w not in ("the", "and"))
@@ -247,7 +250,8 @@ def discover_rivals(
         table = (*alias_table, EntityAlias(_CANDIDATE, "discovered", (name,), rule))
         hits = [
             o for o in scored
-            if _CANDIDATE in find_spans(o["response_text"], table)
+            if may_name(o["response_text"], (name,))  # only skips answers that can't match
+            and _CANDIDATE in find_spans(o["response_text"], table)
             and _CANDIDATE not in find_spans(str(o.get("query_text") or ""), table)
         ]
         if not hits:

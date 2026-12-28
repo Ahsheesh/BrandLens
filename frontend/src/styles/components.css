@@ -1,172 +1,9 @@
 /* Shared component classes. Page-specific styling for the dashboard lives in
    dashboard.css (agent D) and for the other pages in pages.css (agent P). */
 
-/* =========================================================
-   App header: wordmark left; theme, language, numbers, then the round Connections button.
-   ========================================================= */
-
-.app-header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  /* Clear of the notch / status bar when installed to the home screen (viewport-fit=cover). The
-     header's full height, inset included, is --header-h (base.css), for things that stick under it. */
-  padding-top: env(safe-area-inset-top);
-  /* Transparent at the top of the page; frosts (with an 80% hairline) once content scrolls under it. */
-  background: transparent;
-  transition: background var(--dur-slow) var(--ease);
-}
-
-.app-header.is-scrolled {
-  background:
-    var(--rule) bottom center / var(--rule-w) 1px no-repeat,
-    color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-}
-
 /* Analytical view: a small accent dot + label by the icons (.header-tools: outranks ui.css's .eyebrow). */
-.header-tools .analyst-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 4px 0 0;
-  color: var(--accent-text);
-  white-space: nowrap;
-  animation: fade var(--dur-med) var(--ease);
-}
-
-.header-tools .analyst-tag::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-@media (max-width: 640px) {
-  .header-tools .analyst-tag {
-    display: none;
-  }
-}
-
-.app-header-inner {
-  max-width: var(--maxw);
-  min-height: var(--header-bar);
-  margin: 0 auto;
-  padding: 20px var(--gutter);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.brand-mark {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  text-decoration: none;
-  color: var(--text-h);
-  line-height: 1.2;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .brand-mark:hover {
-    color: var(--text-h);
-  }
-}
-
-.brand-mark svg {
-  flex: none;
-  transition: transform var(--dur-slow) var(--ease-spring);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .brand-mark:hover svg {
-    transform: rotate(-8deg) scale(1.06);
-  }
-}
-
-.brand-mark-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.brand-mark-name {
-  font-family: var(--display);
-  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
-  font-size: calc(18px * var(--z));
-  font-weight: 700;
-  letter-spacing: -0.05em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.brand-mark-sub {
-  margin-top: 2px;
-  font-size: var(--fs-2xs);
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.header-tools {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex: none;
-}
 
 /* Landing: section anchors in a pill between the logo and the tools. */
-.header-links {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0;
-  padding: 5px;
-  list-style: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface-solid) 60%, transparent);
-}
-
-.header-links a {
-  display: block;
-  padding: 6px 14px;
-  border-radius: var(--radius-xs);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    color var(--dur) var(--ease),
-    background var(--dur) var(--ease);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .header-links a:hover {
-    color: var(--text-h);
-    background: color-mix(in srgb, var(--text-h) 10%, transparent);
-  }
-}
-
-.header-cta {
-  margin-left: 6px;
-  min-height: 38px;
-  padding: 8px 16px;
-}
-
-@media (max-width: 900px) {
-  .header-links {
-    display: none;
-  }
-}
 
 /* Flat square control (theme, language, Analytical view): a hairline, nothing else. */
 .icon-btn {
@@ -215,84 +52,21 @@
 }
 
 /* Icon that swaps (sun/moon) spins in; keyed on the theme so it replays. */
-.icon-swap {
-  display: inline-flex;
-  animation: spin-in var(--dur-slow) var(--ease-spring);
-}
 
 /* The Connections toggle: square, like the other icon buttons, just set apart from them. */
-.icon-btn-round {
-  border-radius: var(--radius-sm);
-  margin-left: 20px;
-}
-
-.icon-btn-round svg {
-  transition: transform var(--dur-slow) var(--ease);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .icon-btn-round:hover svg {
-    transform: rotate(90deg);
-  }
-}
 
 /* The phone header's "⋯" (AppHeader): replaces the tool buttons below 641px. */
-.icon-btn.header-more {
-  display: none;
-}
-
-.header-tools-full {
-  display: contents;
-}
-
-@media (max-width: 640px) {
-  .app-header-inner {
-    padding: 10px var(--gutter);
-  }
-
-  /* App header: the logo mark alone on the left, one "⋯" button on the right. The landing header
-     keeps its wordmark and buttons (landing.css). */
-  .app-header-app .brand-mark-text,
-  .app-header-app .header-tools-full {
-    display: none;
-  }
-
-  .app-header-app .icon-btn.header-more {
-    display: inline-flex;
-  }
-}
 
 @media (max-width: 480px) {
-  .brand-mark-name {
-    font-size: calc(16px * var(--z));
-  }
-
-  .brand-mark-sub {
-    display: none;
-  }
-
-  .header-tools {
-    gap: 8px;
-  }
 
   .icon-btn {
     width: 36px;
     height: 36px;
   }
-
-  .icon-btn-round {
-    margin-left: 8px;
-  }
 }
 
 /* Footer: a shade darker than the page (like .lp-footer), an 80% hairline on top. Overrides the
    plain base.css rule, which is only the padding/size fallback. */
-.app-footer {
-  border-top: 0;
-  background:
-    var(--rule) top center / var(--rule-w) 1px no-repeat,
-    color-mix(in srgb, black 9%, var(--bg));
-}
 
 /* =========================================================
    Switch (details toggle, question on/off)
@@ -333,8 +107,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  background: var(--knob);
+  box-shadow: var(--knob-shadow);
   transition: transform var(--dur);
 }
 
@@ -430,9 +204,6 @@
 }
 
 /* BackLink (ModuleShell.tsx): the chevron only shows on phones, where the crumb is a back button. */
-.crumbs-chevron {
-  display: none;
-}
 
 @media (max-width: 640px) {
   /* A 44px tap target, nudged left so the chevron / text still lines up with the page edge. */
@@ -451,31 +222,7 @@
     background: var(--surface-2);
   }
 
-  .crumbs-back .crumbs-arrow {
-    display: none;
-  }
-
-  .crumbs-chevron {
-    display: block;
-    flex: none;
-  }
-
-  .crumbs-icon-only a {
-    justify-content: center;
-    width: 44px;
-    padding: 0;
-    margin-left: -12px;
-  }
-
   /* The label stays the link's accessible name. */
-  .crumbs-icon-only .crumbs-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
 }
 
 .section-note {
@@ -514,96 +261,8 @@
   margin: 0;
 }
 
-.empty-state {
-  text-align: left;
-}
-
-.empty-state h3 {
-  margin-bottom: var(--space-1);
-}
-
 /* EmptyState (components/EmptyState.tsx): icon tile beside title, body and actions. Scoped with
    :has() so older hand-rolled `.empty-state` cards (plain h2 + p) keep their own layout. */
-.empty-state:has(> .empty-state-text) {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-}
-
-.empty-state.is-compact {
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-}
-
-.empty-state-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-}
-
-.empty-state.is-compact .empty-state-icon {
-  width: 36px;
-  height: 36px;
-}
-
-.empty-state.is-error .empty-state-icon {
-  color: var(--err);
-  border-color: var(--err-border);
-  background: color-mix(in srgb, var(--err) 9%, var(--surface));
-}
-
-.empty-state-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.empty-state-title {
-  margin: 0;
-  font-family: var(--display);
-  font-size: var(--fs-xl);
-  word-spacing: normal; /* base.css tightens hi/mr word gaps for the mono body font only */
-  color: var(--text-h);
-}
-
-.empty-state.is-compact .empty-state-title {
-  font-family: inherit;
-  font-size: var(--fs-md);
-  font-weight: 600;
-}
-
-.empty-state-body {
-  max-width: 64ch;
-  margin: 0;
-  color: var(--muted);
-}
-
-.empty-state-text > :where(details, .details) {
-  margin: 0;
-}
-
-.empty-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
-@media (max-width: 480px) {
-  .empty-state:has(> .empty-state-text) {
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-}
 
 @media (max-width: 640px) {
   .page-head-actions {
@@ -719,63 +378,30 @@ a.card:active {
   margin-left: var(--space-2);
 }
 
-.badge-accent,
-.pill-accent {
-  color: var(--accent-text);
-}
-
-.badge-muted,
-.badge-offline,
-.badge-job-cancelled,
-.badge-provider-queued,
-.badge-provider-skipped {
+.badge-muted {
   color: var(--muted);
 }
 
 /* Hollow square for "nothing here" states. */
-.badge-muted::before,
-.badge-offline::before,
-.badge-job-cancelled::before,
-.badge-provider-skipped::before {
+.badge-muted::before {
   background: none;
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
-.badge-ok,
-.pill-ok,
-.badge-job-completed,
-.badge-provider-done {
+.badge-ok {
   color: var(--ok);
 }
 
-.badge-warn,
-.badge-synthetic {
+.badge-warn {
   color: var(--synthetic-text);
 }
 
-.badge-synthetic::before,
 .badge-warn::before {
   background: var(--synthetic-border);
 }
 
-.pill-warn,
-.badge-job-partial,
-.badge-provider-waiting {
+.badge-job-partial {
   color: var(--warn);
-}
-
-.pill-err,
-.badge-job-failed {
-  color: var(--err);
-}
-
-.pill-info,
-.badge-replay,
-.badge-live,
-.badge-job-queued,
-.badge-job-running,
-.badge-provider-running {
-  color: var(--info);
 }
 
 /* =========================================================
@@ -810,25 +436,6 @@ a.card:active {
   background: var(--err-bg);
   border-color: var(--err-border);
   color: var(--err);
-}
-
-.alert-info,
-.alert-replay {
-  background: var(--info-bg);
-  border-color: var(--info-border);
-}
-
-.alert-replay {
-  color: var(--info);
-}
-
-/* Striped "practice / synthetic data" banner — deliberately loud. */
-.alert-synthetic {
-  background:
-    repeating-linear-gradient(-45deg, var(--synthetic-stripe) 0 10px, transparent 10px 20px),
-    var(--synthetic-bg);
-  border-color: var(--synthetic-border);
-  color: var(--synthetic-text);
 }
 
 /* =========================================================
@@ -960,12 +567,6 @@ a.card:active {
   transform: none;
 }
 
-.btn-large {
-  font-size: calc(16px * var(--z));
-  padding: 11px 22px;
-  min-height: 44px;
-}
-
 /* =========================================================
    Forms
    ========================================================= */
@@ -978,7 +579,6 @@ a.card:active {
 }
 
 .form label,
-.run-controls label,
 .filters label,
 .field {
   display: flex;
@@ -1014,23 +614,7 @@ a.card:active {
   margin-top: 14px;
 }
 
-.search-input {
-  width: 100%;
-  padding-left: 34px;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E")
-      11px 50% no-repeat,
-    var(--field-bg);
-}
-
-.search-input:focus {
-  background-color: var(--surface-solid);
-}
-
 /* Inline search in a filter bar: takes the spare width. */
-.search-inline {
-  min-width: 300px;
-}
 
 .filters label:has(.search-inline) {
   flex: 1 1 300px;
@@ -1039,10 +623,6 @@ a.card:active {
 @media (max-width: 640px) {
   .form-grid {
     grid-template-columns: 1fr;
-  }
-
-  .search-inline {
-    min-width: 0;
   }
 }
 
@@ -1118,34 +698,6 @@ a.card:active {
    Status dots
    ========================================================= */
 
-.status-dot {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-.status-dot::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-right: var(--space-2);
-  background: var(--muted);
-  vertical-align: 1px;
-}
-
-.status-dot-ok::before {
-  background: var(--ok-dot);
-}
-
-.status-dot-warn::before {
-  background: var(--warn-border);
-}
-
-.status-dot-err::before {
-  background: var(--err);
-}
-
 /* =========================================================
    Run panel + progress
    ========================================================= */
@@ -1167,11 +719,6 @@ a.card:active {
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform var(--dur-slow) var(--ease);
-}
-
-.progress-mini {
-  margin-top: 0;
-  height: calc(6px * var(--z));
 }
 
 /* segmented control (Quick / Standard / Thorough) */
@@ -1225,12 +772,6 @@ a.card:active {
 .segmented button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
-}
-
-.segmented-sub {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  color: var(--muted);
 }
 
 /* =========================================================
@@ -1613,34 +1154,6 @@ a.card:active {
    Evidence (AI answers)
    ========================================================= */
 
-.filter-note {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.legend-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) 20px;
-  font-size: var(--fs-sm);
-  padding: 10px var(--space-4);
-}
-
-.legend-title {
-  font-weight: 700;
-  color: var(--text-h);
-}
-
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -1656,95 +1169,6 @@ a.card:active {
   gap: var(--space-2);
   font-weight: 500;
   padding-bottom: var(--space-2);
-}
-
-.filters-count {
-  margin-left: auto;
-  padding-bottom: var(--space-2);
-}
-
-.obs-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.obs-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.obs-query {
-  min-width: 0;
-}
-
-.obs-query p {
-  margin: 0;
-  font-weight: 600;
-  color: var(--text-h);
-}
-
-.obs-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: flex-start;
-}
-
-.obs-sub {
-  margin-top: var(--space-1);
-}
-
-.obs-ranks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: var(--space-3);
-}
-
-.rank-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  padding-right: var(--space-2);
-}
-
-.rank-num {
-  font-family: var(--mono);
-  font-weight: 600;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-
-.rank-self .rank-num {
-  color: var(--hl-self-line);
-}
-
-.rank-competitor .rank-num {
-  color: var(--hl-comp-line);
-}
-
-.rank-discovered .rank-num {
-  color: var(--hl-disc-line);
-}
-
-.legend-item .rank-chip {
-  padding: 2px;
-}
-
-.obs-response {
-  margin-top: var(--space-3);
-  padding: var(--space-3) 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: calc(14.5px * var(--z));
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .hl {
@@ -1768,31 +1192,6 @@ a.card:active {
 .hl-discovered {
   background: var(--hl-disc);
   border-color: var(--hl-disc-line);
-}
-
-/* =========================================================
-   Questions page
-   ========================================================= */
-
-.q-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) 28px;
-}
-
-.q-summary-count {
-  margin: 0;
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-.q-summary-state {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin-left: auto;
 }
 
 /* Intent groups: clear air above each heading so it never touches the card before it. */
@@ -1878,9 +1277,6 @@ a.card:active {
 }
 
 @media (max-width: 640px) {
-  .q-summary-state {
-    margin-left: 0;
-  }
 
   .q-row {
     padding: 10px var(--space-3);

@@ -17,7 +17,7 @@ from app.distribution.imagegen.compositor import (
     FontSet,
     _draw_words,
     _font,
-    _initials,
+    draw_monogram,
     fit_text,
     has_devanagari,
     headline_fonts,
@@ -46,12 +46,8 @@ def render_qr_poster(*, url: str, brand_name: str, headline: str) -> Image.Image
     d = ImageDraw.Draw(img)
     m = round(w * 0.074)
 
-    # monogram
-    dia = round(w * 0.075)
-    d.ellipse((m, m, m + dia, m + dia), fill=(*pal.accent, 255))
-    ini = _initials(brand_name)
-    ini_size = round(dia * (0.4 if len(ini) > 1 else 0.48))
-    d.text((m + dia / 2, m + dia / 2), ini, font=label_fonts(ini).for_word(ini, ini_size), fill=WHITE, anchor="mm")
+    dia = round(w * 0.08)
+    draw_monogram(img, (m, m), dia, brand_name, pal)
 
     # headline, centred per line
     head = headline.strip() or f"Loved {brand_name}? Tell others."
@@ -74,7 +70,6 @@ def render_qr_poster(*, url: str, brand_name: str, headline: str) -> Image.Image
     cx0, cy0 = (w - card) // 2, round(h * 0.34)
     d.rounded_rectangle((cx0, cy0, cx0 + card, cy0 + card), radius=round(card * 0.06), fill=WHITE)
     img.paste(code, (cx0 + pad, cy0 + pad))
-    d.rectangle((cx0 + card * 0.3, cy0 + card - 4, cx0 + card * 0.7, cy0 + card + 6), fill=(*pal.accent, 255))
 
     # brand name + short URL
     by = cy0 + card + round(h * 0.07)
@@ -82,7 +77,7 @@ def render_qr_poster(*, url: str, brand_name: str, headline: str) -> Image.Image
     bfonts: FontSet = label_fonts(brand_name)
     words = brand_name.split() or [brand_name]
     bw = _width(words, bfonts, bsize)
-    _draw_words(d, (w - bw) / 2, by, words, bfonts, bsize, WHITE)
+    _draw_words(d, (w - bw) / 2, by, words, bfonts, bsize, pal.words)
     usize = round(w * 0.028)
     ufont = _font(SANS_REGULAR, usize)
     short = _short_url(url)

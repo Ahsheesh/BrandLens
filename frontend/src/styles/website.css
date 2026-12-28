@@ -1,0 +1,44 @@
+/* The shop's own website: what AI can take from it, and what to change. */
+
+.site-form {
+  display: grid;
+  gap: 12px;
+}
+
+.site-none {
+  display: grid;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.site-fix {
+  color: var(--text-h);
+}
+
+#site-code {
+  scroll-margin-top: 32px;
+}
+
+.site-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+  padding-top: 14px;
+}
+
+.site-block h3 {
+  color: var(--text-h);
+}
+
+.site-block pre {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .site-block {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}

@@ -30,10 +30,10 @@ export function VisibilityTables({
 
   return (
     <>
-      <h3 className="dash-sub">{t("dashboard.v2.table.title")}</h3>
-      <p className="section-note">{t("dashboard.v2.table.intro")}</p>
-      <div className="card card-flush">
-        <table className="v2-table">
+      <h3>{t("dashboard.v2.table.title")}</h3>
+      <p className="lede">{t("dashboard.v2.table.intro")}</p>
+      <div className="table-scroll">
+        <table>
           <thead>
             <tr>
               <th>{t("dashboard.v2.table.ai")}</th>
@@ -55,8 +55,8 @@ export function VisibilityTables({
         </table>
       </div>
 
-      <div className="card card-flush">
-        <table className="v2-table">
+      <div className="table-scroll">
+        <table>
           <thead>
             <tr>
               <th>{t("dashboard.v2.table.intent")}</th>
@@ -79,8 +79,8 @@ export function VisibilityTables({
       </div>
 
       {Object.keys(m.head_to_head).length > 0 && (
-        <div className="card card-flush">
-          <table className="v2-table">
+        <div className="table-scroll">
+          <table>
             <thead>
               <tr>
                 <th>{t("dashboard.v2.h2h.competitor")}</th>
@@ -103,7 +103,7 @@ export function VisibilityTables({
         </div>
       )}
 
-      <p className="section-note">
+      <p className="small muted">
         {t("dashboard.v2.config", { version: m.metric_version, hash: m.metric_config_hash })}{" "}
         <a href={bundleUrl(brandKey, runId)} download>
           {t("dashboard.v2.bundle")}

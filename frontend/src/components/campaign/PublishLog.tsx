@@ -1,69 +1,41 @@
-import type { ChannelId, ChannelStatus, DistributionEvent } from "../../api/types";
+import type { DistributionEvent } from "../../api/types";
 import { useFormat, useT } from "../../i18n";
 import { Details } from "../../settings/details";
-import { OUTCOME_LABEL, OUTCOME_TONE, channelName, eventsNewestFirst, latestEventByChannel } from "./campaignModel";
+import { appName } from "./appName";
+import { OUTCOME_LABEL, eventsNewestFirst } from "./campaignModel";
 
-/**
- * AC-10: every publish/export attempt, success or failure, newest first — channel, outcome, time,
- * the post's link, and the error with a Retry on the channel's newest failed attempt.
- */
-export function PublishLog({
-  events,
-  statuses,
-  busy,
-  canRetry,
-  onRetry,
-}: {
-  events: DistributionEvent[];
-  statuses: ChannelStatus[];
-  busy: boolean;
-  canRetry: boolean;
-  onRetry: (channel: ChannelId) => void;
-}) {
+/** AC-10: every try, whether it went or not, newest first: where, what came of it, when, the post's link and the error. */
+export function PublishLog({ events }: { events: DistributionEvent[] }) {
   const t = useT();
   const fmt = useFormat();
-  const newest = latestEventByChannel(events);
   const list = eventsNewestFirst(events);
-
+  if (list.length === 0) return <p>{t("board.campaign.log.empty")}</p>;
   return (
-    <div className="cs-log-body">
-      <p className="muted small">{t("board.campaign.log.intro")}</p>
-      {list.length === 0 ? (
-        <p className="muted small">{t("board.campaign.log.empty")}</p>
-      ) : (
-        <ol className="cs-log">
-          {list.map((e) => {
-            const retry = (e.outcome === "failed" || e.outcome === "blocked") && newest.get(e.channel) === e;
-            return (
-              <li key={e.event_id} className="cs-log-row" data-tone={OUTCOME_TONE[e.outcome] ?? "muted"}>
-                <span className="cs-log-dot" aria-hidden="true" />
-                <span className="cs-log-channel">{channelName(e.channel, statuses)}</span>
-                <span className="cs-log-outcome">{OUTCOME_LABEL[e.outcome] ? t(OUTCOME_LABEL[e.outcome]) : e.outcome}</span>
-                <time className="cs-log-time" dateTime={e.at} title={e.at}>
-                  {fmt.relativeTime(e.at) || e.at}
-                </time>
-                <span className="cs-log-extra">
-                  {e.external_url && /^https?:\/\//i.test(e.external_url) && (
-                    <a href={e.external_url} target="_blank" rel="noreferrer">
-                      {e.channel === "whatsapp" ? t("board.campaign.log.openWa") : t("board.campaign.log.open")}
-                    </a>
-                  )}
-                  {e.error && (
-                    <Details>
-                      <span className="cs-log-error">{e.error}</span>
-                    </Details>
-                  )}
-                  {retry && canRetry && (
-                    <button type="button" className="btn btn-secondary btn-small" disabled={busy} onClick={() => onRetry(e.channel)}>
-                      {t("board.campaign.log.retry")}
-                    </button>
-                  )}
+    <>
+      <p>{t("board.campaign.log.intro")}</p>
+      <ol className="lines">
+        {list.map((e) => (
+          <li key={e.event_id} className="try">
+            <b>{appName(e.channel, t)}</b>
+            <span>{e.channel === "sandbox" && e.outcome === "published" ? t("board.campaign.result.kind.practice") : OUTCOME_LABEL[e.outcome] ? t(OUTCOME_LABEL[e.outcome]) : e.outcome}</span>
+            <time className="small muted" dateTime={e.at} title={e.at}>
+              {fmt.relativeTime(e.at) || e.at}
+            </time>
+            {e.external_url && /^https?:\/\//i.test(e.external_url) && (
+              <a href={e.external_url} target="_blank" rel="noreferrer">
+                {t(e.channel === "whatsapp" ? "board.campaign.log.openWa" : "board.campaign.log.open")}
+              </a>
+            )}
+            {e.error && (
+              <Details>
+                <span className="small" lang="en">
+                  {e.error}
                 </span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </div>
+              </Details>
+            )}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
